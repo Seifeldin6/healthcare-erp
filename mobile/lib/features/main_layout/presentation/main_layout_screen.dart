@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:healthcare_app/core/theme/app_colors.dart';
 import 'package:healthcare_app/features/home_screen.dart';
 import 'package:healthcare_app/features/main_layout/presentation/widgets/patient_bottom_nav_bar.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/patient_profile_screen.dart';
 
 class MainLayoutScreen extends StatefulWidget {
   final int initialIndex;
@@ -44,7 +45,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       case 2:
         return const _PlaceholderTab(title: 'Consultations');
       case 3:
-        return const _PlaceholderTab(title: 'Profile');
+        return const PatientProfileScreen();
       default:
         return const SizedBox.shrink();
     }

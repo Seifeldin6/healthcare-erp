@@ -5,4 +5,5 @@ class Routes {
   static const String loginScreen = '/loginScreen';
   static const String registerScreen = '/registerScreen';
   static const String homeScreen = '/home';
+  static const String patientProfileScreen = '/patientProfile';
 }

@@ -155,5 +155,13 @@
     "navHome": "الرئيسية",
     "navPharmacists": "الصيادلة",
     "navConsultations": "الاستشارات",
-    "navProfile": "حسابي"
+    "navProfile": "حسابي",
+    "profileTitle": "حسابي",
+    "personalInformationSection": "البيانات الشخصية",
+    "clinicalBasicsSection": "البيانات الصحية الأساسية",
+    "emergencyContactSection": "جهة اتصال للطوارئ",
+    "yearsOld": "{age} سنة",
+    "openClinicalSummaryTitle": "فتح الملخص الصحي",
+    "openClinicalSummarySubtitle": "الحساسية والأمراض والأدوية وغيرها",
+    "profileEditUnavailableNotice": "تعديل بيانات الحساب غير متاح في التطبيق حاليًا."
 }

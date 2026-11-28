@@ -6,8 +6,8 @@ import 'package:healthcare_app/features/auth/presentation/cubit/register_patient
 import 'package:healthcare_app/features/auth/presentation/screens/login_screen.dart';
 import 'package:healthcare_app/features/auth/presentation/screens/register_screen.dart';
 import 'package:healthcare_app/features/choose_language/presentation/screens/choose_language_screen.dart';
-import 'package:healthcare_app/features/home_screen.dart';
 import 'package:healthcare_app/features/main_layout/presentation/main_layout_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/patient_profile_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
 import 'routes.dart';
@@ -40,6 +40,8 @@ class AppRouter {
             child: const RegisterScreen(),
           ),
         );
+      case Routes.patientProfileScreen:
+        return MaterialPageRoute(builder: (_) => const PatientProfileScreen());
       default:
         return null;
     }

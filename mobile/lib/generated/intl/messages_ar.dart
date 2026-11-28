@@ -22,6 +22,8 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m0(current, total) => "الخطوة ${current} من ${total}";
 
+  static String m1(age) => "${age} سنة";
+
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "accountDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
@@ -69,6 +71,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "chooseLanguageTitleAr": MessageLookupByLibrary.simpleMessage("اختر لغتك"),
     "chooseLanguageTitleEn": MessageLookupByLibrary.simpleMessage(
       "Choose your language",
+    ),
+    "clinicalBasicsSection": MessageLookupByLibrary.simpleMessage(
+      "البيانات الصحية الأساسية",
     ),
     "clinicalBasicsSubtitle": MessageLookupByLibrary.simpleMessage(
       "تساعد الصيدلي على تقديم المشورة بأمان",
@@ -148,6 +153,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "emergencyContactPhoneLabel": MessageLookupByLibrary.simpleMessage(
       "هاتف جهة الاتصال",
+    ),
+    "emergencyContactSection": MessageLookupByLibrary.simpleMessage(
+      "جهة اتصال للطوارئ",
     ),
     "emergencyContactSubtitle": MessageLookupByLibrary.simpleMessage(
       "ثم راجع بياناتك وأنشئ حسابك",
@@ -236,6 +244,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "onboardingStep3Title": MessageLookupByLibrary.simpleMessage(
       "وصفتك وصحتك في مكان\nواحد",
     ),
+    "openClinicalSummarySubtitle": MessageLookupByLibrary.simpleMessage(
+      "الحساسية والأمراض والأدوية وغيرها",
+    ),
+    "openClinicalSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "فتح الملخص الصحي",
+    ),
     "passwordHint": MessageLookupByLibrary.simpleMessage("••••••••"),
     "passwordLabel": MessageLookupByLibrary.simpleMessage("كلمة المرور"),
     "passwordLengthError": MessageLookupByLibrary.simpleMessage(
@@ -254,6 +268,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "كما هي مدونة في بطاقة الرقم القومي",
     ),
     "personalDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "البيانات الشخصية",
+    ),
+    "personalInformationSection": MessageLookupByLibrary.simpleMessage(
       "البيانات الشخصية",
     ),
     "personalSectionTitle": MessageLookupByLibrary.simpleMessage(
@@ -329,6 +346,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "prescriptionMockupTitle": MessageLookupByLibrary.simpleMessage(
       "وصفة عشبية",
     ),
+    "profileEditUnavailableNotice": MessageLookupByLibrary.simpleMessage(
+      "تعديل بيانات الحساب غير متاح في التطبيق حاليًا.",
+    ),
+    "profileTitle": MessageLookupByLibrary.simpleMessage("حسابي"),
     "reEnterPasswordHint": MessageLookupByLibrary.simpleMessage(
       "أعد كتابة كلمة المرور",
     ),
@@ -360,5 +381,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("حاول مرة أخرى"),
     "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
     "weightLabel": MessageLookupByLibrary.simpleMessage("الوزن"),
+    "yearsOld": m1,
   };
 }

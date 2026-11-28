@@ -22,6 +22,8 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m0(current, total) => "Step ${current} of ${total}";
 
+  static String m1(age) => "${age} years";
+
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "accountDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
@@ -69,6 +71,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "chooseLanguageTitleAr": MessageLookupByLibrary.simpleMessage("اختر لغتك"),
     "chooseLanguageTitleEn": MessageLookupByLibrary.simpleMessage(
       "Choose your language",
+    ),
+    "clinicalBasicsSection": MessageLookupByLibrary.simpleMessage(
+      "CLINICAL BASICS",
     ),
     "clinicalBasicsSubtitle": MessageLookupByLibrary.simpleMessage(
       "Helps your pharmacist advise safely",
@@ -150,6 +155,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "emergencyContactPhoneLabel": MessageLookupByLibrary.simpleMessage(
       "Contact phone",
+    ),
+    "emergencyContactSection": MessageLookupByLibrary.simpleMessage(
+      "EMERGENCY CONTACT",
     ),
     "emergencyContactSubtitle": MessageLookupByLibrary.simpleMessage(
       "Then review and create your account",
@@ -242,6 +250,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "onboardingStep3Title": MessageLookupByLibrary.simpleMessage(
       "Your prescription and\nhealth, in one place",
     ),
+    "openClinicalSummarySubtitle": MessageLookupByLibrary.simpleMessage(
+      "Allergies, conditions, medications and more",
+    ),
+    "openClinicalSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "Open clinical summary",
+    ),
     "passwordHint": MessageLookupByLibrary.simpleMessage("Enter your password"),
     "passwordLabel": MessageLookupByLibrary.simpleMessage("Password"),
     "passwordLengthError": MessageLookupByLibrary.simpleMessage(
@@ -261,6 +275,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "personalDetailsTitle": MessageLookupByLibrary.simpleMessage(
       "Personal details",
+    ),
+    "personalInformationSection": MessageLookupByLibrary.simpleMessage(
+      "PERSONAL INFORMATION",
     ),
     "personalSectionTitle": MessageLookupByLibrary.simpleMessage(
       "2 · PERSONAL",
@@ -337,6 +354,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "prescriptionMockupTitle": MessageLookupByLibrary.simpleMessage(
       "Herbal prescription",
     ),
+    "profileEditUnavailableNotice": MessageLookupByLibrary.simpleMessage(
+      "Changing your profile details isn\'t available in the app yet.",
+    ),
+    "profileTitle": MessageLookupByLibrary.simpleMessage("Profile"),
     "reEnterPasswordHint": MessageLookupByLibrary.simpleMessage(
       "Re-enter your password",
     ),
@@ -364,5 +385,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("Try again"),
     "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
     "weightLabel": MessageLookupByLibrary.simpleMessage("Weight"),
+    "yearsOld": m1,
   };
 }

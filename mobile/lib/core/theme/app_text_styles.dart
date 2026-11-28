@@ -173,6 +173,12 @@ abstract final class AppTextStyles {
     fontWeight: FontWeightHelper.regular,
     color: AppColors.muted,
   );
+  static TextStyle body15InkSemiBold = _base(
+    fontSize: 15.sp,
+    height: 22 / 15,
+    fontWeight: FontWeightHelper.semiBold,
+    color: AppColors.ink,
+  );
   // Label (15.sp & 14.sp)
   static TextStyle label15InkBold = _base(
     fontSize: 15.sp,
@@ -356,6 +362,12 @@ abstract final class AppTextStyles {
   );
 
   static TextStyle caption13MutedRegular = _base(
+    fontSize: 13.sp,
+    fontWeight: FontWeightHelper.regular,
+    color: AppColors.muted,
+  );
+
+   static TextStyle caption14MutedRegular = _base(
     fontSize: 13.sp,
     fontWeight: FontWeightHelper.regular,
     color: AppColors.muted,

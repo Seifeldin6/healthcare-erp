@@ -1484,6 +1484,76 @@ class S {
   String get navProfile {
     return Intl.message('Profile', name: 'navProfile', desc: '', args: []);
   }
+
+  /// `Profile`
+  String get profileTitle {
+    return Intl.message('Profile', name: 'profileTitle', desc: '', args: []);
+  }
+
+  /// `PERSONAL INFORMATION`
+  String get personalInformationSection {
+    return Intl.message(
+      'PERSONAL INFORMATION',
+      name: 'personalInformationSection',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `CLINICAL BASICS`
+  String get clinicalBasicsSection {
+    return Intl.message(
+      'CLINICAL BASICS',
+      name: 'clinicalBasicsSection',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `EMERGENCY CONTACT`
+  String get emergencyContactSection {
+    return Intl.message(
+      'EMERGENCY CONTACT',
+      name: 'emergencyContactSection',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{age} years`
+  String yearsOld(int age) {
+    return Intl.message('$age years', name: 'yearsOld', desc: '', args: [age]);
+  }
+
+  /// `Open clinical summary`
+  String get openClinicalSummaryTitle {
+    return Intl.message(
+      'Open clinical summary',
+      name: 'openClinicalSummaryTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Allergies, conditions, medications and more`
+  String get openClinicalSummarySubtitle {
+    return Intl.message(
+      'Allergies, conditions, medications and more',
+      name: 'openClinicalSummarySubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Changing your profile details isn't available in the app yet.`
+  String get profileEditUnavailableNotice {
+    return Intl.message(
+      'Changing your profile details isn\'t available in the app yet.',
+      name: 'profileEditUnavailableNotice',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<S> {

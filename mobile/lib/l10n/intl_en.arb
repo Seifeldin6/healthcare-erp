@@ -165,5 +165,20 @@
     "navHome": "Home",
     "navPharmacists": "Pharmacists",
     "navConsultations": "Consultations",
-    "navProfile": "Profile"
+    "navProfile": "Profile",
+    "profileTitle": "Profile",
+    "personalInformationSection": "PERSONAL INFORMATION",
+    "clinicalBasicsSection": "CLINICAL BASICS",
+    "emergencyContactSection": "EMERGENCY CONTACT",
+    "yearsOld": "{age} years",
+    "@yearsOld": {
+        "placeholders": {
+            "age": {
+                "type": "int"
+            }
+        }
+    },
+    "openClinicalSummaryTitle": "Open clinical summary",
+    "openClinicalSummarySubtitle": "Allergies, conditions, medications and more",
+    "profileEditUnavailableNotice": "Changing your profile details isn't available in the app yet."
 }
