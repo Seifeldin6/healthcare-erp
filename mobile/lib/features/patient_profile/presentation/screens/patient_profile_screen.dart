@@ -10,6 +10,7 @@ import 'package:healthcare_app/features/patient_profile/presentation/cubits/pati
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/clinical_basics_row.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/clinical_summary_banner.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/emergency_contact_card.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/widgets/patient_profile_shimmer.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/personal_info_card.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/profile_header_card.dart';
 import 'package:healthcare_app/generated/l10n.dart';
@@ -28,8 +29,8 @@ class PatientProfileScreen extends StatelessWidget {
       child: BlocBuilder<PatientProfileCubit, PatientProfileState>(
         builder: (context, state) {
           return state.when(
-            initial: () => const Center(child: CircularProgressIndicator()),
-            loading: () => const Center(child: CircularProgressIndicator()),
+            initial: () => const PatientProfileShimmer(),
+            loading: () => const PatientProfileShimmer(),
             failure: (error) => Center(
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 24.w),
