@@ -12,6 +12,11 @@ import 'package:healthcare_app/features/auth/domain/usecases/login_use_case.dart
 import 'package:healthcare_app/features/auth/domain/usecases/register_patient_use_case.dart';
 import 'package:healthcare_app/features/auth/presentation/cubit/login_cubit.dart';
 import 'package:healthcare_app/features/auth/presentation/cubit/register_patient_cubit.dart';
+import 'package:healthcare_app/features/patient_profile/data/datasources/patient_remote_data_source.dart';
+import 'package:healthcare_app/features/patient_profile/data/repositories/patient_profile_repo_impl.dart';
+import 'package:healthcare_app/features/patient_profile/domain/repositories/patient_profile_repo.dart';
+import 'package:healthcare_app/features/patient_profile/domain/usecases/get_patient_clinical_profile_use_case.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final getIt = GetIt.instance;
@@ -60,5 +65,19 @@ Future<void> setupGetIt() async {
   );
   getIt.registerFactory<RegisterPatientCubit>(
     () => RegisterPatientCubit(getIt<RegisterPatientUseCase>()),
+  );
+
+  // Patient Profile Feature
+  getIt.registerLazySingleton<PatientRemoteDataSource>(
+    () => PatientRemoteDataSource(getIt<Dio>()),
+  );
+  getIt.registerLazySingleton<PatientProfileRepo>(
+    () => PatientProfileRepoImpl(getIt<PatientRemoteDataSource>()),
+  );
+  getIt.registerLazySingleton<GetPatientClinicalProfileUseCase>(
+    () => GetPatientClinicalProfileUseCase(getIt<PatientProfileRepo>()),
+  );
+  getIt.registerFactory<PatientProfileCubit>(
+    () => PatientProfileCubit(getIt<GetPatientClinicalProfileUseCase>()),
   );
 }

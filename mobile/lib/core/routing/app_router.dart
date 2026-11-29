@@ -7,6 +7,7 @@ import 'package:healthcare_app/features/auth/presentation/screens/login_screen.d
 import 'package:healthcare_app/features/auth/presentation/screens/register_screen.dart';
 import 'package:healthcare_app/features/choose_language/presentation/screens/choose_language_screen.dart';
 import 'package:healthcare_app/features/main_layout/presentation/main_layout_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/screens/patient_profile_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
@@ -41,7 +42,12 @@ class AppRouter {
           ),
         );
       case Routes.patientProfileScreen:
-        return MaterialPageRoute(builder: (_) => const PatientProfileScreen());
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider(
+            create: (_) => getIt<PatientProfileCubit>()..getPatientProfile(),
+            child: const PatientProfileScreen(),
+          ),
+        );
       default:
         return null;
     }
