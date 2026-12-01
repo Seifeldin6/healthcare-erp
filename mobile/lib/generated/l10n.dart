@@ -1554,6 +1554,529 @@ class S {
       args: [],
     );
   }
+
+  /// `Clinical summary`
+  String get clinicalSummaryTitle {
+    return Intl.message(
+      'Clinical summary',
+      name: 'clinicalSummaryTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Not updated yet`
+  String get notUpdatedYet {
+    return Intl.message(
+      'Not updated yet',
+      name: 'notUpdatedYet',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Last updated {date}`
+  String lastUpdatedAt(String date) {
+    return Intl.message(
+      'Last updated $date',
+      name: 'lastUpdatedAt',
+      desc: '',
+      args: [date],
+    );
+  }
+
+  /// `Nothing recorded yet`
+  String get nothingRecordedYetTitle {
+    return Intl.message(
+      'Nothing recorded yet',
+      name: 'nothingRecordedYetTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add your allergies, conditions, medicines and past surgeries so a pharmacist can advise you safely.`
+  String get nothingRecordedYetSubtitle {
+    return Intl.message(
+      'Add your allergies, conditions, medicines and past surgeries so a pharmacist can advise you safely.',
+      name: 'nothingRecordedYetSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Start with allergies`
+  String get startWithAllergies {
+    return Intl.message(
+      'Start with allergies',
+      name: 'startWithAllergies',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Allergies`
+  String get allergiesTitle {
+    return Intl.message(
+      'Allergies',
+      name: 'allergiesTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Chronic Conditions`
+  String get chronicConditionsTitle {
+    return Intl.message(
+      'Chronic Conditions',
+      name: 'chronicConditionsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Active Medications`
+  String get activeMedicationsTitle {
+    return Intl.message(
+      'Active Medications',
+      name: 'activeMedicationsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Active Herbal Prescriptions`
+  String get activeHerbalPrescriptionsTitle {
+    return Intl.message(
+      'Active Herbal Prescriptions',
+      name: 'activeHerbalPrescriptionsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Major Surgeries`
+  String get majorSurgeriesTitle {
+    return Intl.message(
+      'Major Surgeries',
+      name: 'majorSurgeriesTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Nothing recorded`
+  String get nothingRecorded {
+    return Intl.message(
+      'Nothing recorded',
+      name: 'nothingRecorded',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Added by your pharmacist after a prescription`
+  String get addedByPharmacistNote {
+    return Intl.message(
+      'Added by your pharmacist after a prescription',
+      name: 'addedByPharmacistNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `View only · added by your pharmacist`
+  String get viewOnlyAddedByPharmacist {
+    return Intl.message(
+      'View only · added by your pharmacist',
+      name: 'viewOnlyAddedByPharmacist',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add`
+  String get addAction {
+    return Intl.message('Add', name: 'addAction', desc: '', args: []);
+  }
+
+  /// `+{count} more`
+  String moreItemsCount(int count) {
+    return Intl.message(
+      '+$count more',
+      name: 'moreItemsCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `A pharmacist sees this summary only when you agree to share it in a consultation request.`
+  String get clinicalSummaryPrivacyNotice {
+    return Intl.message(
+      'A pharmacist sees this summary only when you agree to share it in a consultation request.',
+      name: 'clinicalSummaryPrivacyNotice',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Drug, food and herb allergies`
+  String get allergiesSubtitle {
+    return Intl.message(
+      'Drug, food and herb allergies',
+      name: 'allergiesSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Ongoing conditions like diabetes or hypertension`
+  String get chronicConditionsSubtitle {
+    return Intl.message(
+      'Ongoing conditions like diabetes or hypertension',
+      name: 'chronicConditionsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Medicines you take regularly`
+  String get activeMedicationsSubtitle {
+    return Intl.message(
+      'Medicines you take regularly',
+      name: 'activeMedicationsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Herbal remedies prescribed by your pharmacist`
+  String get activeHerbalPrescriptionsSubtitle {
+    return Intl.message(
+      'Herbal remedies prescribed by your pharmacist',
+      name: 'activeHerbalPrescriptionsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Past surgical procedures and operations`
+  String get majorSurgeriesSubtitle {
+    return Intl.message(
+      'Past surgical procedures and operations',
+      name: 'majorSurgeriesSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{count, plural, =0{0 items} =1{1 item} other{{count} items}}`
+  String itemsCount(int count) {
+    return Intl.plural(
+      count,
+      zero: '0 items',
+      one: '1 item',
+      other: '$count items',
+      name: 'itemsCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Updated {date}`
+  String updatedAtShort(String date) {
+    return Intl.message(
+      'Updated $date',
+      name: 'updatedAtShort',
+      desc: '',
+      args: [date],
+    );
+  }
+
+  /// `Keep this list up to date so your pharmacist can check every recommendation against it.`
+  String get categoryDetailHelperNote {
+    return Intl.message(
+      'Keep this list up to date so your pharmacist can check every recommendation against it.',
+      name: 'categoryDetailHelperNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This list is managed by your pharmacist after a consultation and cannot be edited directly.`
+  String get herbalDetailReadOnlyNote {
+    return Intl.message(
+      'This list is managed by your pharmacist after a consultation and cannot be edited directly.',
+      name: 'herbalDetailReadOnlyNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No items recorded in this category yet.`
+  String get noItemsInCategory {
+    return Intl.message(
+      'No items recorded in this category yet.',
+      name: 'noItemsInCategory',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Edit allergies`
+  String get editAllergies {
+    return Intl.message(
+      'Edit allergies',
+      name: 'editAllergies',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Edit chronic conditions`
+  String get editChronicConditions {
+    return Intl.message(
+      'Edit chronic conditions',
+      name: 'editChronicConditions',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Edit active medications`
+  String get editActiveMedications {
+    return Intl.message(
+      'Edit active medications',
+      name: 'editActiveMedications',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Edit major surgeries`
+  String get editMajorSurgeries {
+    return Intl.message(
+      'Edit major surgeries',
+      name: 'editMajorSurgeries',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Drug, food and herb allergies, one per item`
+  String get editAllergiesSubtitle {
+    return Intl.message(
+      'Drug, food and herb allergies, one per item',
+      name: 'editAllergiesSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Ongoing conditions like diabetes or hypertension, one per item`
+  String get editChronicConditionsSubtitle {
+    return Intl.message(
+      'Ongoing conditions like diabetes or hypertension, one per item',
+      name: 'editChronicConditionsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Medicines you take regularly, one per item`
+  String get editActiveMedicationsSubtitle {
+    return Intl.message(
+      'Medicines you take regularly, one per item',
+      name: 'editActiveMedicationsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Past surgical procedures and operations, one per item`
+  String get editMajorSurgeriesSubtitle {
+    return Intl.message(
+      'Past surgical procedures and operations, one per item',
+      name: 'editMajorSurgeriesSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Only a pharmacist you agree to share with can read your clinical summary.`
+  String get editPrivacyNotice {
+    return Intl.message(
+      'Only a pharmacist you agree to share with can read your clinical summary.',
+      name: 'editPrivacyNotice',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add an allergy`
+  String get addAllergyLabel {
+    return Intl.message(
+      'Add an allergy',
+      name: 'addAllergyLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add a chronic condition`
+  String get addChronicConditionLabel {
+    return Intl.message(
+      'Add a chronic condition',
+      name: 'addChronicConditionLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add an active medication`
+  String get addActiveMedicationLabel {
+    return Intl.message(
+      'Add an active medication',
+      name: 'addActiveMedicationLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add a major surgery`
+  String get addMajorSurgeryLabel {
+    return Intl.message(
+      'Add a major surgery',
+      name: 'addMajorSurgeryLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `e.g. Aspirin, shellfish`
+  String get addAllergyHint {
+    return Intl.message(
+      'e.g. Aspirin, shellfish',
+      name: 'addAllergyHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `e.g. Type 2 diabetes, asthma`
+  String get addChronicConditionHint {
+    return Intl.message(
+      'e.g. Type 2 diabetes, asthma',
+      name: 'addChronicConditionHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `e.g. Metformin 500mg`
+  String get addActiveMedicationHint {
+    return Intl.message(
+      'e.g. Metformin 500mg',
+      name: 'addActiveMedicationHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `e.g. Appendectomy (2021)`
+  String get addMajorSurgeryHint {
+    return Intl.message(
+      'e.g. Appendectomy (2021)',
+      name: 'addMajorSurgeryHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Write it as you would tell a pharmacist, in Arabic or English.`
+  String get editInputHelper {
+    return Intl.message(
+      'Write it as you would tell a pharmacist, in Arabic or English.',
+      name: 'editInputHelper',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your allergies ({count})`
+  String yourAllergiesCount(int count) {
+    return Intl.message(
+      'Your allergies ($count)',
+      name: 'yourAllergiesCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Your chronic conditions ({count})`
+  String yourChronicConditionsCount(int count) {
+    return Intl.message(
+      'Your chronic conditions ($count)',
+      name: 'yourChronicConditionsCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Your active medications ({count})`
+  String yourActiveMedicationsCount(int count) {
+    return Intl.message(
+      'Your active medications ($count)',
+      name: 'yourActiveMedicationsCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Your major surgeries ({count})`
+  String yourMajorSurgeriesCount(int count) {
+    return Intl.message(
+      'Your major surgeries ($count)',
+      name: 'yourMajorSurgeriesCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `New`
+  String get newBadge {
+    return Intl.message('New', name: 'newBadge', desc: '', args: []);
+  }
+
+  /// `Edit item`
+  String get editItemDialogTitle {
+    return Intl.message(
+      'Edit item',
+      name: 'editItemDialogTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Cancel`
+  String get cancelAction {
+    return Intl.message('Cancel', name: 'cancelAction', desc: '', args: []);
+  }
+
+  /// `Save changes`
+  String get saveChangesAction {
+    return Intl.message(
+      'Save changes',
+      name: 'saveChangesAction',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Update`
+  String get updateAction {
+    return Intl.message('Update', name: 'updateAction', desc: '', args: []);
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<S> {

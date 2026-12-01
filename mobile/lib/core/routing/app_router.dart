@@ -8,6 +8,9 @@ import 'package:healthcare_app/features/auth/presentation/screens/register_scree
 import 'package:healthcare_app/features/choose_language/presentation/screens/choose_language_screen.dart';
 import 'package:healthcare_app/features/main_layout/presentation/main_layout_screen.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/clinical_category_detail_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/clinical_summary_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/edit_clinical_category_screen.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/screens/patient_profile_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
@@ -46,6 +49,25 @@ class AppRouter {
           builder: (_) => BlocProvider(
             create: (_) => getIt<PatientProfileCubit>()..getPatientProfile(),
             child: const PatientProfileScreen(),
+          ),
+        );
+      case Routes.clinicalSummaryScreen:
+        return MaterialPageRoute(builder: (_) => ClinicalSummaryScreen());
+      case Routes.clinicalCategoryDetailScreen:
+        final args = settings.arguments as ClinicalCategoryDetailArgs;
+        return MaterialPageRoute(
+          builder: (_) => ClinicalCategoryDetailScreen(
+            category: args.category,
+            items: args.items,
+            lastUpdated: args.lastUpdated,
+          ),
+        );
+      case Routes.editClinicalCategoryScreen:
+        final args = settings.arguments as EditClinicalCategoryArgs;
+        return MaterialPageRoute(
+          builder: (_) => EditClinicalCategoryScreen(
+            category: args.category,
+            initialItems: args.initialItems,
           ),
         );
       default:

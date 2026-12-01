@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:healthcare_app/core/helpers/blood_type_helper.dart';
+import 'package:healthcare_app/core/helpers/extensions.dart';
+import 'package:healthcare_app/core/routing/routes.dart';
 import 'package:healthcare_app/core/theme/app_colors.dart';
 import 'package:healthcare_app/core/theme/app_text_styles.dart';
 import 'package:healthcare_app/features/patient_profile/domain/entities/patient_profile_entity.dart';
@@ -148,7 +150,11 @@ class PatientProfileScreen extends StatelessWidget {
             SizedBox(height: 18.h),
 
             // 5. Open Clinical Summary Banner
-            ClinicalSummaryBanner(onTap: () {}),
+            ClinicalSummaryBanner(
+              onTap: () {
+                context.pushNamed(Routes.clinicalSummaryScreen);
+              },
+            ),
           ],
         ),
       ),
