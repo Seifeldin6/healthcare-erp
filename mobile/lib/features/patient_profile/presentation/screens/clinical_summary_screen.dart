@@ -13,6 +13,7 @@ import 'package:healthcare_app/features/patient_profile/presentation/models/clin
 import 'package:healthcare_app/features/patient_profile/presentation/screens/clinical_category_detail_screen.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/screens/edit_clinical_category_screen.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/clinical_category_card.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/widgets/clinical_summary_shimmer.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/widgets/empty_clinical_summary_banner.dart';
 import 'package:healthcare_app/generated/l10n.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -73,8 +74,8 @@ class ClinicalSummaryScreen extends StatelessWidget {
         child: BlocBuilder<PatientProfileCubit, PatientProfileState>(
           builder: (context, state) {
             return state.when(
-              initial: () => const Center(child: CircularProgressIndicator()),
-              loading: () => const Center(child: CircularProgressIndicator()),
+              initial: () => const ClinicalSummaryShimmer(),
+              loading: () => const ClinicalSummaryShimmer(),
               failure: (error) => Center(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 24.w),
