@@ -9,4 +9,14 @@ class PatientClinicalProfileEntity {
     required this.patient,
     this.clinicalSummary,
   });
+
+  PatientClinicalProfileEntity copyWith({
+    PatientProfileEntity? patient,
+    ClinicalSummaryEntity? clinicalSummary,
+  }) {
+    return PatientClinicalProfileEntity(
+      patient: patient ?? this.patient,
+      clinicalSummary: clinicalSummary ?? this.clinicalSummary,
+    );
+  }
 }

@@ -128,12 +128,12 @@ return failure(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  initial,TResult Function()?  loading,TResult Function( PatientClinicalProfileEntity profile)?  success,TResult Function( String error)?  failure,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  initial,TResult Function()?  loading,TResult Function( PatientClinicalProfileEntity profile,  bool isUpdating,  String? updateError)?  success,TResult Function( String error)?  failure,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case PatientProfileInitial() when initial != null:
 return initial();case PatientProfileLoading() when loading != null:
 return loading();case PatientProfileSuccess() when success != null:
-return success(_that.profile);case PatientProfileFailure() when failure != null:
+return success(_that.profile,_that.isUpdating,_that.updateError);case PatientProfileFailure() when failure != null:
 return failure(_that.error);case _:
   return orElse();
 
@@ -152,12 +152,12 @@ return failure(_that.error);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  initial,required TResult Function()  loading,required TResult Function( PatientClinicalProfileEntity profile)  success,required TResult Function( String error)  failure,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  initial,required TResult Function()  loading,required TResult Function( PatientClinicalProfileEntity profile,  bool isUpdating,  String? updateError)  success,required TResult Function( String error)  failure,}) {final _that = this;
 switch (_that) {
 case PatientProfileInitial():
 return initial();case PatientProfileLoading():
 return loading();case PatientProfileSuccess():
-return success(_that.profile);case PatientProfileFailure():
+return success(_that.profile,_that.isUpdating,_that.updateError);case PatientProfileFailure():
 return failure(_that.error);case _:
   throw StateError('Unexpected subclass');
 
@@ -175,12 +175,12 @@ return failure(_that.error);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  initial,TResult? Function()?  loading,TResult? Function( PatientClinicalProfileEntity profile)?  success,TResult? Function( String error)?  failure,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  initial,TResult? Function()?  loading,TResult? Function( PatientClinicalProfileEntity profile,  bool isUpdating,  String? updateError)?  success,TResult? Function( String error)?  failure,}) {final _that = this;
 switch (_that) {
 case PatientProfileInitial() when initial != null:
 return initial();case PatientProfileLoading() when loading != null:
 return loading();case PatientProfileSuccess() when success != null:
-return success(_that.profile);case PatientProfileFailure() when failure != null:
+return success(_that.profile,_that.isUpdating,_that.updateError);case PatientProfileFailure() when failure != null:
 return failure(_that.error);case _:
   return null;
 
@@ -257,10 +257,12 @@ String toString() {
 
 
 class PatientProfileSuccess implements PatientProfileState {
-  const PatientProfileSuccess(this.profile);
+  const PatientProfileSuccess(this.profile, {this.isUpdating = false, this.updateError});
   
 
  final  PatientClinicalProfileEntity profile;
+@JsonKey() final  bool isUpdating;
+ final  String? updateError;
 
 /// Create a copy of PatientProfileState
 /// with the given fields replaced by the non-null parameter values.
@@ -272,16 +274,16 @@ $PatientProfileSuccessCopyWith<PatientProfileSuccess> get copyWith => _$PatientP
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PatientProfileSuccess&&(identical(other.profile, profile) || other.profile == profile));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PatientProfileSuccess&&(identical(other.profile, profile) || other.profile == profile)&&(identical(other.isUpdating, isUpdating) || other.isUpdating == isUpdating)&&(identical(other.updateError, updateError) || other.updateError == updateError));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,profile);
+int get hashCode => Object.hash(runtimeType,profile,isUpdating,updateError);
 
 @override
 String toString() {
-  return 'PatientProfileState.success(profile: $profile)';
+  return 'PatientProfileState.success(profile: $profile, isUpdating: $isUpdating, updateError: $updateError)';
 }
 
 
@@ -292,7 +294,7 @@ abstract mixin class $PatientProfileSuccessCopyWith<$Res> implements $PatientPro
   factory $PatientProfileSuccessCopyWith(PatientProfileSuccess value, $Res Function(PatientProfileSuccess) _then) = _$PatientProfileSuccessCopyWithImpl;
 @useResult
 $Res call({
- PatientClinicalProfileEntity profile
+ PatientClinicalProfileEntity profile, bool isUpdating, String? updateError
 });
 
 
@@ -309,10 +311,12 @@ class _$PatientProfileSuccessCopyWithImpl<$Res>
 
 /// Create a copy of PatientProfileState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? profile = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? profile = null,Object? isUpdating = null,Object? updateError = freezed,}) {
   return _then(PatientProfileSuccess(
 null == profile ? _self.profile : profile // ignore: cast_nullable_to_non_nullable
-as PatientClinicalProfileEntity,
+as PatientClinicalProfileEntity,isUpdating: null == isUpdating ? _self.isUpdating : isUpdating // ignore: cast_nullable_to_non_nullable
+as bool,updateError: freezed == updateError ? _self.updateError : updateError // ignore: cast_nullable_to_non_nullable
+as String?,
   ));
 }
 

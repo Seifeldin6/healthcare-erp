@@ -52,22 +52,32 @@ class AppRouter {
           ),
         );
       case Routes.clinicalSummaryScreen:
-        return MaterialPageRoute(builder: (_) => ClinicalSummaryScreen());
+        final cubit = settings.arguments as PatientProfileCubit;
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider.value(
+            value: cubit,
+            child: const ClinicalSummaryScreen(),
+          ),
+        );
       case Routes.clinicalCategoryDetailScreen:
         final args = settings.arguments as ClinicalCategoryDetailArgs;
         return MaterialPageRoute(
-          builder: (_) => ClinicalCategoryDetailScreen(
-            category: args.category,
-            items: args.items,
-            lastUpdated: args.lastUpdated,
+          builder: (_) => BlocProvider.value(
+            value: args.cubit,
+            child: ClinicalCategoryDetailScreen(
+              category: args.category,
+            ),
           ),
         );
       case Routes.editClinicalCategoryScreen:
         final args = settings.arguments as EditClinicalCategoryArgs;
         return MaterialPageRoute(
-          builder: (_) => EditClinicalCategoryScreen(
-            category: args.category,
-            initialItems: args.initialItems,
+          builder: (_) => BlocProvider.value(
+            value: args.cubit,
+            child: EditClinicalCategoryScreen(
+              category: args.category,
+              initialItems: args.initialItems,
+            ),
           ),
         );
       default:

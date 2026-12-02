@@ -8,8 +8,10 @@ class PatientProfileState with _$PatientProfileState {
   const factory PatientProfileState.initial() = PatientProfileInitial;
   const factory PatientProfileState.loading() = PatientProfileLoading;
   const factory PatientProfileState.success(
-    PatientClinicalProfileEntity profile,
-  ) = PatientProfileSuccess;
+    PatientClinicalProfileEntity profile, {
+    @Default(false) bool isUpdating,
+    String? updateError,
+  }) = PatientProfileSuccess;
   const factory PatientProfileState.failure(String error) =
       PatientProfileFailure;
 }

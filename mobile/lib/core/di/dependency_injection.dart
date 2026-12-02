@@ -16,6 +16,7 @@ import 'package:healthcare_app/features/patient_profile/data/datasources/patient
 import 'package:healthcare_app/features/patient_profile/data/repositories/patient_profile_repo_impl.dart';
 import 'package:healthcare_app/features/patient_profile/domain/repositories/patient_profile_repo.dart';
 import 'package:healthcare_app/features/patient_profile/domain/usecases/get_patient_clinical_profile_use_case.dart';
+import 'package:healthcare_app/features/patient_profile/domain/usecases/update_clinical_summary_usecase.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -77,7 +78,13 @@ Future<void> setupGetIt() async {
   getIt.registerLazySingleton<GetPatientClinicalProfileUseCase>(
     () => GetPatientClinicalProfileUseCase(getIt<PatientProfileRepo>()),
   );
+  getIt.registerLazySingleton<UpdateClinicalSummaryUseCase>(
+    () => UpdateClinicalSummaryUseCase(getIt<PatientProfileRepo>()),
+  );
   getIt.registerFactory<PatientProfileCubit>(
-    () => PatientProfileCubit(getIt<GetPatientClinicalProfileUseCase>()),
+    () => PatientProfileCubit(
+      getIt<GetPatientClinicalProfileUseCase>(),
+      getIt<UpdateClinicalSummaryUseCase>(),
+    ),
   );
 }

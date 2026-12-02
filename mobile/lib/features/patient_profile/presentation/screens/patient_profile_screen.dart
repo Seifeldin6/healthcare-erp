@@ -55,7 +55,7 @@ class PatientProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
-            success: (profile) => _buildContent(
+            success: (profile, isUpdating, updateError) => _buildContent(
               context: context,
               s: s,
               isRtl: isRtl,
@@ -152,7 +152,10 @@ class PatientProfileScreen extends StatelessWidget {
             // 5. Open Clinical Summary Banner
             ClinicalSummaryBanner(
               onTap: () {
-                context.pushNamed(Routes.clinicalSummaryScreen);
+                context.pushNamed(
+                  Routes.clinicalSummaryScreen,
+                  arguments: context.read<PatientProfileCubit>(),
+                );
               },
             ),
           ],
