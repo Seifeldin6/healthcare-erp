@@ -155,5 +155,124 @@
     "navHome": "الرئيسية",
     "navPharmacists": "الصيادلة",
     "navConsultations": "الاستشارات",
-    "navProfile": "حسابي"
+    "navProfile": "حسابي",
+    "profileTitle": "حسابي",
+    "personalInformationSection": "البيانات الشخصية",
+    "clinicalBasicsSection": "البيانات الصحية الأساسية",
+    "emergencyContactSection": "جهة اتصال للطوارئ",
+    "yearsOld": "{age} سنة",
+    "openClinicalSummaryTitle": "فتح الملخص الصحي",
+    "openClinicalSummarySubtitle": "الحساسية والأمراض والأدوية وغيرها",
+    "profileEditUnavailableNotice": "تعديل بيانات الحساب غير متاح في التطبيق حاليًا.",
+    "clinicalSummaryTitle": "الملخص الصحي",
+    "notUpdatedYet": "لم يُحدَّث بعد",
+    "lastUpdatedAt": "آخر تحديث {date}",
+    "@lastUpdatedAt": {
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "nothingRecordedYetTitle": "لم تُسجَّل أي معلومات بعد",
+    "nothingRecordedYetSubtitle": "أضف الحساسية والأمراض والأدوية والعمليات السابقة ليقدّم لك الصيدلي نصيحة آمنة.",
+    "startWithAllergies": "ابدأ بالحساسية",
+    "allergiesTitle": "الحساسية",
+    "chronicConditionsTitle": "الأمراض المزمنة",
+    "activeMedicationsTitle": "الأدوية الحالية",
+    "activeHerbalPrescriptionsTitle": "الوصفات العشبية الحالية",
+    "majorSurgeriesTitle": "العمليات الجراحية الكبرى",
+    "nothingRecorded": "لا شيء مسجّل",
+    "addedByPharmacistNote": "يضيفها الصيدلي بعد إصدار وصفة",
+    "viewOnlyAddedByPharmacist": "للعرض فقط · يضيفها الصيدلي",
+    "addAction": "إضافة",
+    "moreItemsCount": "+{count} أخرى",
+    "@moreItemsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "clinicalSummaryPrivacyNotice": "لا يطّلع الصيدلي على هذا الملخص إلا إذا وافقت على مشاركته عند طلب استشارة.",
+    "allergiesSubtitle": "حساسية الأدوية والأطعمة والأعشاب",
+    "chronicConditionsSubtitle": "الحالات المزمنة مثل السكري أو ارتفاع الضغط",
+    "activeMedicationsSubtitle": "الأدوية التي تتناولها بانتظام",
+    "activeHerbalPrescriptionsSubtitle": "الوصفات العشبية الموصوفة من الصيدلي",
+    "majorSurgeriesSubtitle": "العمليات الجراحية السابقة",
+    "itemsCount": "{count, plural, =0{0 عناصر} =1{عنصر واحد} =2{عنصران} few{{count} عناصر} other{{count} عنصر}}",
+    "@itemsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "updatedAtShort": "آخر تحديث {date}",
+    "@updatedAtShort": {
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "categoryDetailHelperNote": "حدّث هذه القائمة باستمرار ليتمكّن الصيدلي من مراجعة كل توصية في ضوئها.",
+    "herbalDetailReadOnlyNote": "تُدار هذه القائمة بواسطة الصيدلي بعد الاستشارة ولا يمكن تعديلها مباشرة.",
+    "noItemsInCategory": "لا توجد عناصر مسجلة في هذا القسم حتى الآن.",
+    "editAllergies": "تعديل الحساسية",
+    "editChronicConditions": "تعديل الأمراض المزمنة",
+    "editActiveMedications": "تعديل الأدوية الحالية",
+    "editMajorSurgeries": "تعديل العمليات الجراحية",
+    "editAllergiesSubtitle": "حساسية الأدوية والأطعمة والأعشاب، كل واحدة على حدة",
+    "editChronicConditionsSubtitle": "الحالات المزمنة مثل السكري أو الضغط، كل واحدة على حدة",
+    "editActiveMedicationsSubtitle": "الأدوية التي تتناولها بانتظام، كل دواء على حدة",
+    "editMajorSurgeriesSubtitle": "العمليات الجراحية السابقة، كل عملية على حدة",
+    "editPrivacyNotice": "لا يطّلع على ملخصك الصحي إلا الصيدلي الذي توافق على مشاركته معه.",
+    "addAllergyLabel": "أضف حساسية",
+    "addChronicConditionLabel": "أضف مرضاً مزمناً",
+    "addActiveMedicationLabel": "أضف دواءً حالياً",
+    "addMajorSurgeryLabel": "أضف عملية جراحية",
+    "addAllergyHint": "مثلاً: الأسبرين، المأكولات البحرية",
+    "addChronicConditionHint": "مثلاً: السكري من النوع الثاني",
+    "addActiveMedicationHint": "مثلاً: ميتفورمين 500 مجم",
+    "addMajorSurgeryHint": "مثلاً: استئصال الزائدة الدودية",
+    "editInputHelper": "اكتبها كما تقولها للصيدلي، بالعربية أو الإنجليزية.",
+    "yourAllergiesCount": "قائمة الحساسية ({count})",
+    "@yourAllergiesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourChronicConditionsCount": "قائمة الأمراض المزمنة ({count})",
+    "@yourChronicConditionsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourActiveMedicationsCount": "قائمة الأدوية الحالية ({count})",
+    "@yourActiveMedicationsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourMajorSurgeriesCount": "قائمة العمليات الجراحية ({count})",
+    "@yourMajorSurgeriesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newBadge": "جديد",
+    "editItemDialogTitle": "تعديل العنصر",
+    "cancelAction": "إلغاء",
+    "saveChangesAction": "حفظ التغييرات",
+    "updateAction": "تحديث",
+    "changesSavedSuccess": "تم حفظ التعديلات بنجاح"
 }

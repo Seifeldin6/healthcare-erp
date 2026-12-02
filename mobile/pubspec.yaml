@@ -74,6 +74,7 @@ flutter:
     - assets/splash/
     - assets/onboarding/
     - assets/auth/
+    - assets/clinical_category/
 
   fonts:
     - family: IBMPlexSansArabic
