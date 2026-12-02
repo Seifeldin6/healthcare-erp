@@ -101,6 +101,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "categoryDetailHelperNote": MessageLookupByLibrary.simpleMessage(
       "Keep this list up to date so your pharmacist can check every recommendation against it.",
     ),
+    "changesSavedSuccess": MessageLookupByLibrary.simpleMessage(
+      "Changes saved successfully",
+    ),
     "chatMockupActiveStatus": MessageLookupByLibrary.simpleMessage(
       "Active chat",
     ),

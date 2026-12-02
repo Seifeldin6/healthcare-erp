@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_svg/svg.dart';
 import 'package:healthcare_app/core/theme/app_colors.dart';
 import 'package:healthcare_app/core/theme/app_text_styles.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/models/clinical_category_type.dart';
@@ -32,7 +33,7 @@ class ClinicalCategoryCard extends StatelessWidget {
         onTap: isSummaryCompletelyEmpty
             ? (category.isReadOnly ? null : onAddTap)
             : onCardTap,
-       // borderRadius: BorderRadius.circular(20.r),
+        // borderRadius: BorderRadius.circular(20.r),
         child: Padding(
           padding: EdgeInsets.all(16.w),
           child: Row(
@@ -46,11 +47,21 @@ class ClinicalCategoryCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14.r),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  category.icon,
-                  size: 20.sp,
-                  color: category.iconColor,
-                ),
+                child: category.svgAsset != null
+                    ? SvgPicture.asset(
+                        category.svgAsset!,
+                        width: 20.sp,
+                        height: 20.sp,
+                        colorFilter: ColorFilter.mode(
+                          category.iconColor,
+                          BlendMode.srcIn,
+                        ),
+                      )
+                    : Icon(
+                        category.icon, 
+                        size: 20.sp,
+                        color: category.iconColor,
+                      ),
               ),
               SizedBox(width: 14.w),
 

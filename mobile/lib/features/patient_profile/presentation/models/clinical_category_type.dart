@@ -57,6 +57,21 @@ enum ClinicalCategoryType {
     }
   }
 
+  String? get svgAsset {
+    switch (this) {
+      case ClinicalCategoryType.allergies:
+        return null;
+      case ClinicalCategoryType.chronicConditions:
+        return 'assets/clinical_category/chronic.svg';
+      case ClinicalCategoryType.activeMedications:
+        return 'assets/clinical_category/medications.svg';
+      case ClinicalCategoryType.activeHerbalPrescriptions:
+        return 'assets/clinical_category/herbal.svg';
+      case ClinicalCategoryType.majorSurgeries:
+        return 'assets/clinical_category/major.svg';
+    }
+  }
+
   IconData get icon {
     switch (this) {
       case ClinicalCategoryType.allergies:

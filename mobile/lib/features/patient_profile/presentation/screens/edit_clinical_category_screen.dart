@@ -7,6 +7,7 @@ import 'package:healthcare_app/core/theme/app_colors.dart';
 import 'package:healthcare_app/core/theme/app_text_styles.dart';
 import 'package:healthcare_app/core/widgets/app_circle_icon_button.dart';
 import 'package:healthcare_app/core/widgets/app_primary_button.dart';
+import 'package:healthcare_app/core/widgets/app_snack_bar.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_state.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/models/clinical_category_type.dart';
@@ -125,6 +126,7 @@ class _EditClinicalCategoryScreenState
         );
 
     if (success && mounted) {
+      AppSnackBar.success(context, message: S.of(context).changesSavedSuccess);
       context.pop();
     }
   }
@@ -139,12 +141,7 @@ class _EditClinicalCategoryScreenState
           current is PatientProfileSuccess && current.updateError != null,
       listener: (context, state) {
         if (state is PatientProfileSuccess && state.updateError != null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(state.updateError!),
-              backgroundColor: AppColors.error,
-            ),
-          );
+          AppSnackBar.error(context, message: state.updateError!);
         }
       },
       builder: (context, state) {
@@ -221,7 +218,7 @@ class _EditClinicalCategoryScreenState
                         ),
                         SizedBox(height: 8.h),
 
-                        // Input Field (uses Theme InputDecorationTheme) + AppPrimaryButton
+                        // Input Field + AppPrimaryButton
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
@@ -240,7 +237,7 @@ class _EditClinicalCategoryScreenState
                             ),
                             SizedBox(width: 10.w),
                             SizedBox(
-                              width: 104.w,
+                              width: isRtl ? 120.w : 104.w,
                               child: AppPrimaryButton(
                                 text: s.addAction,
                                 prefixIcon: LucideIcons.plus,

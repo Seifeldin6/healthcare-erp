@@ -241,30 +241,55 @@
     "editActiveMedications": "Edit active medications",
     "editMajorSurgeries": "Edit major surgeries",
     "editAllergiesSubtitle": "Drug, food and herb allergies, one per item",
-  "editChronicConditionsSubtitle": "Ongoing conditions like diabetes or hypertension, one per item",
-  "editActiveMedicationsSubtitle": "Medicines you take regularly, one per item",
-  "editMajorSurgeriesSubtitle": "Past surgical procedures and operations, one per item",
-  "editPrivacyNotice": "Only a pharmacist you agree to share with can read your clinical summary.",
-  "addAllergyLabel": "Add an allergy",
-  "addChronicConditionLabel": "Add a chronic condition",
-  "addActiveMedicationLabel": "Add an active medication",
-  "addMajorSurgeryLabel": "Add a major surgery",
-  "addAllergyHint": "e.g. Aspirin, shellfish",
-  "addChronicConditionHint": "e.g. Type 2 diabetes, asthma",
-  "addActiveMedicationHint": "e.g. Metformin 500mg",
-  "addMajorSurgeryHint": "e.g. Appendectomy (2021)",
-  "editInputHelper": "Write it as you would tell a pharmacist, in Arabic or English.",
-  "yourAllergiesCount": "Your allergies ({count})",
-  "@yourAllergiesCount": { "placeholders": { "count": { "type": "int" } } },
-  "yourChronicConditionsCount": "Your chronic conditions ({count})",
-  "@yourChronicConditionsCount": { "placeholders": { "count": { "type": "int" } } },
-  "yourActiveMedicationsCount": "Your active medications ({count})",
-  "@yourActiveMedicationsCount": { "placeholders": { "count": { "type": "int" } } },
-  "yourMajorSurgeriesCount": "Your major surgeries ({count})",
-  "@yourMajorSurgeriesCount": { "placeholders": { "count": { "type": "int" } } },
-  "newBadge": "New",
-  "editItemDialogTitle": "Edit item",
-  "cancelAction": "Cancel",
-  "saveChangesAction": "Save changes",
-  "updateAction": "Update"
+    "editChronicConditionsSubtitle": "Ongoing conditions like diabetes or hypertension, one per item",
+    "editActiveMedicationsSubtitle": "Medicines you take regularly, one per item",
+    "editMajorSurgeriesSubtitle": "Past surgical procedures and operations, one per item",
+    "editPrivacyNotice": "Only a pharmacist you agree to share with can read your clinical summary.",
+    "addAllergyLabel": "Add an allergy",
+    "addChronicConditionLabel": "Add a chronic condition",
+    "addActiveMedicationLabel": "Add an active medication",
+    "addMajorSurgeryLabel": "Add a major surgery",
+    "addAllergyHint": "e.g. Aspirin, shellfish",
+    "addChronicConditionHint": "e.g. Type 2 diabetes, asthma",
+    "addActiveMedicationHint": "e.g. Metformin 500mg",
+    "addMajorSurgeryHint": "e.g. Appendectomy (2021)",
+    "editInputHelper": "Write it as you would tell a pharmacist, in Arabic or English.",
+    "yourAllergiesCount": "Your allergies ({count})",
+    "@yourAllergiesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourChronicConditionsCount": "Your chronic conditions ({count})",
+    "@yourChronicConditionsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourActiveMedicationsCount": "Your active medications ({count})",
+    "@yourActiveMedicationsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourMajorSurgeriesCount": "Your major surgeries ({count})",
+    "@yourMajorSurgeriesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newBadge": "New",
+    "editItemDialogTitle": "Edit item",
+    "cancelAction": "Cancel",
+    "saveChangesAction": "Save changes",
+    "updateAction": "Update",
+    "changesSavedSuccess": "Changes saved successfully"
 }

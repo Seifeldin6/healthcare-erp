@@ -2077,6 +2077,16 @@ class S {
   String get updateAction {
     return Intl.message('Update', name: 'updateAction', desc: '', args: []);
   }
+
+  /// `Changes saved successfully`
+  String get changesSavedSuccess {
+    return Intl.message(
+      'Changes saved successfully',
+      name: 'changesSavedSuccess',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<S> {

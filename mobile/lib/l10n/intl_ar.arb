@@ -273,5 +273,6 @@
     "editItemDialogTitle": "تعديل العنصر",
     "cancelAction": "إلغاء",
     "saveChangesAction": "حفظ التغييرات",
-    "updateAction": "تحديث"
+    "updateAction": "تحديث",
+    "changesSavedSuccess": "تم حفظ التعديلات بنجاح"
 }
