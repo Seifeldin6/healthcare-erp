@@ -1,109 +1,50 @@
-# Healthcare ERP
+# Healthcare ERP Platform
 
-A modular monolith healthcare platform designed for hospital management, tele-pharmacy consultations, herbal/complementary prescriptions, patient Electronic Health Records (EHR), and real-time telehealth video calling.
-
----
-
-## 1. Architecture Overview
-
-Healthcare ERP follows a Modular Monolith architecture pattern with Vertical Slice Architecture inside each module:
-
-```
-healthcare-erp/
-├── backend/
-│   ├── src/
-│   │   ├── Erp.Api/                 # Minimal APIs host, Swagger, JWT Auth, SignalR Hubs
-│   │   ├── Erp.SharedKernel/        # Domain primitives, common interfaces, pagination, events
-│   │   ├── Modules/
-│   │   │   ├── Erp.Modules.Core/    # Identity, Multi-Tenancy, Global Patient EHR, Audit Logs
-│   │   │   └── Erp.Modules.TelePharmacy/ # Consultations, Chat Rooms, Video Sessions, Herbal Catalog & Rx
-│   │   └── Erp.slnx                 # .NET 9 Solution file
-│   └── tests/
-│       └── Erp.Tests/               # Automated integration tests (xUnit + WebApplicationFactory)
-├── docs/                            # ERD, Architecture, Deployment & API Integration Guides
-└── rules.md                         # Architecture guidelines & engineering constraints
-```
-
-### Module Isolation & Database Boundaries
-- **PostgreSQL Isolated Schemas**: All modules share a single PostgreSQL database instance but write strictly to their own dedicated schema:
-  - `core`: Tenants, Users, Patients, Clinical Summaries, Payments, Audit Logs.
-  - `telepharmacy`: Pharmacist Profiles, Herbs Catalog, Consultations, Chat Rooms, Chat Messages, Video Sessions, Herbal Prescriptions.
-- **Cross-Module Communication**: No cross-module database joins or direct DbContext references. Inter-module communication occurs exclusively via immutable in-process integration events dispatched through MediatR (`ConsultationPaidIntegrationEvent`, `HerbalPrescriptionIssuedIntegrationEvent`).
+An integrated digital healthcare platform designed to connect patients, consultants and doctors, reception teams, and healthcare administrators across mobile and web applications.
 
 ---
 
-## 2. Technology Stack
+## What the Platform Does
 
-- **Framework**: .NET 9 Web API (Minimal APIs)
-- **Data Access**: Entity Framework Core 9 with Npgsql PostgreSQL Provider
-- **Database**: PostgreSQL 16+ (PostgreSQL 18 tested)
-- **Messaging & In-Process Events**: MediatR 12
-- **Real-Time WebSockets**: ASP.NET Core SignalR
-- **Validation**: FluentValidation
-- **Authentication**: JWT Bearer with custom claims (`sub`, `tenant_id`, `role`, `patient_id`)
-- **API Documentation**: OpenAPI / Swagger UI (Swashbuckle 10)
-- **Telehealth Video**: Jitsi Meet WebRTC integration (configurable via `IVideoProvider`)
-- **Testing**: xUnit 2.9, Microsoft.AspNetCore.Mvc.Testing
+The platform manages the full patient and clinical care journey in one connected system:
+
+- **For Patients**: Browse consultants and specialists across disciplines, pick available calendar slots or book hospital appointments, complete payments, chat with consultants and share lab results or X-ray images, join video consultations, receive unified prescriptions (medications and/or herbal remedies), and keep a clear record of past visits, diagnoses, and prescriptions on the app.
+- **For Consultants & Doctors**: Manage availability schedules and open calendar slots, review and approve booking requests, conduct real-time chats and video sessions, access patient clinical context, write and print structured prescriptions, monitor clinic/hospital visits through filtered dashboards, and explore aggregated, privacy-safe insights for operations and scientific research.
+- **For Reception & Front Desk**: Register walk-in patients arriving at the hospital or medical center, record payment methods (`Cash`, `Card`, `POS`), manage queues while protecting confirmed online appointments, handle reschedules or swaps according to configured permissions, and keep patients informed of schedule updates.
+- **For Administrators & Management**: Configure hospitals, medical centers, and departments, control operational permissions (such as whether reception can reschedule or swap appointments), oversee staff and specialists, and review visit reports and research analytics.
 
 ---
 
-## 3. Getting Started & Local Setup
+## Key Workflows
 
-### 3.1 Prerequisites
-- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) (v9.0.100 or newer)
-- [PostgreSQL](https://www.postgresql.org/) (running locally on port 5432)
+### 1. Multi-Specialty Consultations
+- Patients view open calendar slots for specialists (such as herbal pharmacists, orthopedic doctors, and other medical specialties) and request a specific time.
+- Once the consultant approves the request, the patient completes payment to confirm the booking.
+- During the session, patients can send text messages as well as lab test and imaging attachments, join video calls, and receive a unified prescription covering medications, herbs, or both.
 
-### 3.2 Database Initialization
-Ensure PostgreSQL is running and a database named `HealthcareErp` exists:
+### 2. Hospital & Medical Center Appointments
+- Supports both **online paid bookings** and **manual walk-in bookings** registered at reception with immediate payment method tracking (`Cash`, `Card`, `POS`).
+- Protects confirmed/paid online appointment slots against arbitrary displacement by earlier walk-ins while maintaining a clear queue order.
+- Enables rescheduling and appointment swaps with configurable reception permissions, automatic patient notifications, and full history tracking.
 
-```bash
-# Example PostgreSQL database creation
-psql -h localhost -U postgres -c "CREATE DATABASE \"HealthcareErp\";"
-```
-
-The database connection string in `backend/src/Erp.Api/appsettings.json`:
-```json
-"ConnectionStrings": {
-  "DefaultConnection": "Host=localhost;Port=5432;Database=HealthcareErp;Username=postgres;Password=postgres"
-}
-```
-
-### 3.3 Running the Application
-From the repository root:
-
-```bash
-dotnet run --project backend/src/Erp.Api/Erp.Api.csproj
-```
-
-In Development mode, the application automatically:
-1. Applies pending EF Core database migrations for both `core` and `telepharmacy` schemas.
-2. Seeds initial test tenants, pharmacists, patients, and herbs idempotently.
-3. Serves Swagger UI at `http://localhost:5000/swagger` (Root `/` redirects directly to `/swagger`).
-4. Exposes the SignalR real-time hub at `ws://localhost:5000/hubs/consultation`.
-
-### 3.4 Running Automated Integration Tests
-Execute the entire end-to-end integration test suite:
-
-```bash
-dotnet test backend/src/Erp.slnx -v normal
-```
+### 3. Clinical Visits, Prescriptions & Patient Records
+- Doctors record visit findings and diagnoses, build and print prescriptions, and complete visits.
+- Completed visit summaries—including date and time, hospital or center, doctor and specialty, diagnosis, and prescription—remain accessible to the patient on the app and feed into filtered dashboards and de-identified research analytics.
 
 ---
 
-## 4. Seeded Test Credentials
+## Platform Components
 
-The development database seeds verified accounts upon startup:
-
-| Role | Email | Password | Details |
-|---|---|---|---|
-| Pharmacist | `pharmacist@erp.local` | `Password123!` | Specialized in Herbal & Complementary Medicine. Approved, fee 150.00 EGP. |
-| Patient | `patient@erp.local` | `Password123!` | Complete clinical profile with seeded allergies, chronic conditions, and meds. |
+- **Mobile App (`mobile/`)**: Flutter application built around patient and clinical care experiences, onboarding, profile/clinical summaries, consultations, chat, and real-time updates.
+- **Web Portal (`web/`)**: Web interface for operational dashboards, reception and administrative workflows, and clinical management.
+- **Backend & Services (`backend/`)**: Modular service layer and data store handling authentication, roles, scheduling, payments, real-time messaging, clinical records, and reporting.
+- **Documentation (`docs/`)**: System architecture, database schemas and diagrams, API integration guide, and deployment instructions.
 
 ---
 
-## 5. Documentation Directory
+## Getting Started
 
-- [Architecture Guide](docs/Architecture.md): Modular Monolith design, sequence diagrams, and module boundaries.
-- [Database Schema (ERD)](docs/ERD.md): Entity-Relationship diagrams and schema definitions.
-- [API Integration Guide](docs/API_Integration_Guide.md): Complete REST endpoint reference, JSON payloads, SignalR Hub methods/events, and React/Flutter SDK examples.
-- [Docker Deployment Guide](docs/DOCKER_DEPLOYMENT_GUIDE.md): Multi-stage Docker build, environment variables, Nginx reverse proxy configuration with WebSocket support, and Jitsi VPS hosting setup.
+1. **Configure Environment**: Copy `.env.example` to `.env` and set your environment values.
+2. **Start Services**: Run `docker compose up --build -d` to launch the platform stack.
+3. **Run Mobile App**: Inside `mobile/`, run `flutter pub get` and `flutter run`.
+4. **Explore Documentation**: Check [`docs/Architecture.md`](./docs/Architecture.md) and [`docs/API_Integration_Guide.md`](./docs/API_Integration_Guide.md) for detailed guides.
