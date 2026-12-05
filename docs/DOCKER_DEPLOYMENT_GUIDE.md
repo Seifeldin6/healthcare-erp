@@ -44,6 +44,9 @@ Production deployments override configuration using standard ASP.NET Core double
 | `Video__ServerUrl` | Jitsi Meet server base URL | Yes | `https://meet.jit.si` or `https://jitsi.yourdomain.com` |
 | `Jitsi__AppId` | Optional Jitsi JWT application identifier | No | `healthcare-erp` |
 | `Jitsi__AppSecret` | Optional Jitsi JWT secret key for private authentication | No | `<OPTIONAL_SECRET>` |
+| `FileStorage__RootPath` | Private root directory (outside `wwwroot`) for consultation chat medical attachments | No | `/app/App_Data/uploads` |
+| `RateLimiting__AuthPermitLimit` | Fixed-window permit limit per IP for auth endpoints | No | `10` |
+| `RateLimiting__AuthWindowSeconds` | Fixed-window duration in seconds for auth rate limiting | No | `60` |
 
 ---
 
@@ -247,10 +250,15 @@ services:
       - Jwt__Issuer=healthcare-erp-api
       - Jwt__Audience=healthcare-erp-clients
       - Video__ServerUrl=https://meet.jit.si
+      - FileStorage__RootPath=/app/App_Data/uploads
+    volumes:
+      - uploads_data:/app/App_Data/uploads
     ports:
       - "5000:5000"
 
 volumes:
   postgres_data:
+    driver: local
+  uploads_data:
     driver: local
 ```

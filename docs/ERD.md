@@ -44,7 +44,7 @@ erDiagram
         varchar PhoneNumber UK
         varchar PasswordHash
         varchar FullName
-        varchar Role "SuperAdmin | TenantAdmin | Doctor | Pharmacist | Nurse | Patient"
+        varchar Role "SuperAdmin | TenantAdmin | Doctor | Pharmacist | Nurse | Reception | Patient"
         boolean IsActive
         boolean IsDeleted
         timestamptz CreatedAtUtc
@@ -91,7 +91,7 @@ erDiagram
         uuid PatientId FK "References CORE_PATIENTS"
         uuid TenantId FK "Nullable if Freelance Consultant"
         uuid ReferenceEntityId "Loose Ref to ConsultationId or Future InvoiceId"
-        varchar ReferenceModule "Consultations | Inpatient | Outpatient"
+        varchar ReferenceModule "Consultations | HospitalBookings | Inpatient | Outpatient"
         decimal Amount
         varchar Currency "EGP | USD"
         varchar GatewayProvider "MockGateway | Paymob | Stripe"

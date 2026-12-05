@@ -336,16 +336,22 @@ classDiagram
         <<event>>
         +Guid BookingId
         +Guid PatientId
+        +Guid? TenantId
         +decimal Amount
+        +string Currency
         +string GatewayTransactionId
+        +DateTimeOffset PaidAtUtc
     }
 
     class BookingRescheduledIntegrationEvent {
         <<event>>
         +Guid BookingId
         +Guid PatientId
+        +Guid HospitalCenterId
         +DateTimeOffset PreviousStartUtc
         +DateTimeOffset NewStartUtc
+        +string Reason
+        +DateTimeOffset OccurredAtUtc
     }
 
     class BookingsSwappedIntegrationEvent {
@@ -354,6 +360,9 @@ classDiagram
         +Guid FirstPatientId
         +Guid SecondBookingId
         +Guid SecondPatientId
+        +Guid HospitalCenterId
+        +string Reason
+        +DateTimeOffset OccurredAtUtc
     }
 
     class HospitalVisitCompletedIntegrationEvent {
@@ -361,10 +370,16 @@ classDiagram
         +Guid VisitId
         +Guid BookingId
         +Guid PatientId
+        +Guid HospitalCenterId
         +string HospitalName
+        +Guid DoctorUserId
         +string DoctorName
+        +string Specialty
+        +DateTimeOffset VisitDateUtc
         +string Diagnosis
+        +string? PrescriptionNumber
         +string PrescribedMedicationsJson
+        +DateTimeOffset IssuedAtUtc
     }
 
     HospitalCenter "1" --> "0..*" Department

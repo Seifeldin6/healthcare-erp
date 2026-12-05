@@ -69,6 +69,8 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 | `BookingPriority` | `"Normal"`, `"Urgent"`, `"Emergency"` | Hospital queue priority |
 | `BookingStatus` | `"Confirmed"`, `"CheckedIn"`, `"InProgress"`, `"Completed"`, `"Cancelled"`, `"NoShow"` | Hospital booking lifecycle status |
 | `BookingPaymentMethod` | `"OnlineGateway"`, `"Cash"`, `"Card"`, `"POS"` | Hospital booking payment method |
+| `BookingPaymentStatus` | `"Paid"`, `"Pending"`, `"Refunded"` | Hospital booking payment state |
+| `BookingHistoryAction` | `"Created"`, `"Rescheduled"`, `"Swapped"`, `"CheckedIn"`, `"Started"`, `"Completed"`, `"Cancelled"`, `"NoShow"` | Immutable hospital booking history action |
 
 ---
 
@@ -170,6 +172,34 @@ Registers a new multi-specialty consultant (`Pharmacist`, `Doctor`, or `Speciali
   "userId": "443f5860-26cd-4d80-8777-a8a439366d48",
   "role": "Doctor",
   "tenantId": null
+}
+```
+
+---
+
+#### `POST /api/core/auth/register-staff` (`TenantAdmin` / `SuperAdmin`)
+Provisions hospital or tenant staff (`TenantAdmin`, `Reception`, `Doctor`, or `Nurse`) under policy `HospitalAdmin`.
+
+- Headers: `Authorization: Bearer <Admin_JWT>`
+- Request Body:
+```json
+{
+  "email": "nurse.mona@erp.local",
+  "phoneNumber": "+201055559999",
+  "password": "Password123!",
+  "fullName": "Mona Adel, RN",
+  "role": "Nurse",
+  "tenantId": "11111111-1111-1111-1111-111111111111"
+}
+```
+- Response `200 OK`:
+```json
+{
+  "userId": "993f5860-26cd-4d80-8777-a8a439366d48",
+  "email": "nurse.mona@erp.local",
+  "fullName": "Mona Adel, RN",
+  "role": "Nurse",
+  "tenantId": "11111111-1111-1111-1111-111111111111"
 }
 ```
 
@@ -509,6 +539,11 @@ Toggles consultant online availability for incoming requests.
 
 ---
 
+#### `GET /api/consultations/consultants/me` & `POST`/`PUT /api/consultations/consultants/me/profile` (`ClinicalStaff`)
+Retrieves or creates/updates the authenticated consultant's profile (`syndicateLicenseNumber`, `licenseDocumentUrl`, `specialization`, `bio`, `consultationFee`, `consultantType`). Also includes `POST /api/consultations/consultants/{id}/verify` (`{ "approve": true, "reason": null }`) to approve or reject consultant license verification.
+
+---
+
 ### 3.6 Consultations Module (`/api/consultations`)
 
 #### `POST /api/consultations`
@@ -580,6 +615,11 @@ Consultant accepts a pending request and locks in the agreed fee amount.
 ```
 
 - Response `200 OK`: Returns `ConsultationResponse` with `status: "AcceptedAwaitingPayment"`.
+
+---
+
+#### `POST /api/consultations/{id}/reject` (`ClinicalStaff`)
+Consultant rejects a `Pending` or `PendingApproval` consultation with a required `reason`, setting `status: "Rejected"` and releasing any held calendar `AvailabilitySlot` back to `Available`.
 
 ---
 
@@ -818,6 +858,9 @@ Creates single or bulk schedule slots (`slotDurationMinutes`), rejecting overlap
 #### `GET /api/hospital-bookings/schedules/slots`
 Returns paginated `Available` future schedule slots filterable by `hospitalCenterId`, `departmentId`, `doctorUserId`, `specialty`, `from`, `to`.
 
+#### `DELETE /api/hospital-bookings/schedules/slots/{slotId}` (`HospitalFrontDesk`)
+Soft-deletes an unbooked schedule slot (`409 INVALID_STATUS_TRANSITION` if `Booked`).
+
 #### `POST /api/hospital-bookings/bookings/online` (`Patient`)
 Books an available slot with immediate online payment (`OnlineGateway`, `Paid`), protecting the slot from displacement (`409 ONLINE_PAID_SLOT_PROTECTED` against walk-ins).
 ```json
@@ -833,6 +876,9 @@ Books an available slot with immediate online payment (`OnlineGateway`, `Paid`),
 
 #### `POST /api/hospital-bookings/bookings/walk-in` (`TenantAdmin` / `Reception`)
 Registers a manual walk-in patient arrival with immediate payment recording (`"Cash"`, `"Card"`, or `"POS"`). Can target an available `scheduleSlotId` or an open ad-hoc time window (`scheduledStartUtc` / `scheduledEndUtc`). Never displaces confirmed/paid online slots (`409 ONLINE_PAID_SLOT_PROTECTED`).
+
+#### `GET /api/hospital-bookings/bookings` & `GET /api/hospital-bookings/bookings/{id}`
+Lists paginated hospital bookings ordered by `scheduledStartUtc`, descending `priority`, and `bookedAtUtc` (`from`, `to`, `hospitalCenterId`, `doctorUserId`, `bookingType`, `status`; `Patient` sees own bookings only and `Doctor` defaults to own bookings). `GET .../bookings/{id}` returns `booking` details alongside its immutable `BookingHistory` audit trail.
 
 #### `POST /api/hospital-bookings/bookings/{id}/reschedule` & `POST /api/hospital-bookings/bookings/swap` (`TenantAdmin` / `Reception`)
 Reschedules a booking to `newScheduleSlotId` or swaps two bookings atomically inside a transaction, logs `BookingHistory`, creates patient `BookingNotification`s, and publishes integration events. Returns `403 RECEPTION_PERMISSION_DENIED` if called by `Reception` when `allowReceptionRescheduleOrSwap` is `false`.
@@ -1151,7 +1197,7 @@ class VideoCallService {
       configOverrides: {
         'startWithAudioMuted': false,
         'startWithVideoMuted': false,
-        'subject': 'Tele-Pharmacy Consultation',
+        'subject': 'Healthcare Consultation',
       },
       featureFlags: {
         'welcomepage.enabled': false,
