@@ -71,6 +71,8 @@ classDiagram
     class Payment {
         +Guid Id
         +Guid PatientId
+        +Guid? TenantId
+        +Guid? ProviderUserId
         +Guid ReferenceEntityId
         +decimal Amount
         +PaymentStatus Status
@@ -83,6 +85,19 @@ classDiagram
         +MarkRefundPending(reason) void
         +MarkAsRefunded(refundRefId, approvedByUserId, reason) void
         +MarkRequiresManualReview(reason) void
+    }
+
+    class Notification {
+        +Guid Id
+        +Guid RecipientUserId
+        +string Type
+        +string Title
+        +string Message
+        +string? MetadataJson
+        +bool IsRead
+        +DateTimeOffset? ReadAtUtc
+        +DateTimeOffset CreatedAtUtc
+        +MarkAsRead() void
     }
 
     class ConsultantProfile {
@@ -206,6 +221,28 @@ classDiagram
         <<interface>>
         +SaveAsync(content, fileName, contentType, subDir) StoredFileResult
         +OpenReadAsync(subDir, storedFileName) (Stream, string)?
+    }
+
+    class IPushNotificationSender {
+        <<interface>>
+        +SendAsync(recipientUserId, type, title, message, metadataJson) void
+    }
+
+    class IConsultantMetricsReader {
+        <<interface>>
+        +GetSubscriptionMetricsAsync() ConsultantSubscriptionMetrics
+        +GetConsultationPaymentTargetAsync(consultationId) ConsultationPaymentTarget?
+    }
+
+    class SubscriptionStatusChangedIntegrationEvent {
+        <<event>>
+        +Guid RecipientUserId
+        +string TargetType
+        +Guid TargetId
+        +string NewStatus
+        +DateTimeOffset? ExpiresAtUtc
+        +string? Reason
+        +DateTimeOffset OccurredAtUtc
     }
 
     class IUserLookupService {
@@ -410,15 +447,6 @@ classDiagram
         +DateTimeOffset OccurredAtUtc
     }
 
-    class BookingNotification {
-        +Guid Id
-        +Guid BookingId
-        +Guid PatientId
-        +string NotificationType
-        +string Message
-        +bool IsRead
-    }
-
     class ClinicalVisit {
         +Guid Id
         +Guid BookingId
@@ -504,7 +532,6 @@ classDiagram
     Department "1" --> "0..*" PractitionerScheduleSlot
     PractitionerScheduleSlot "0..1" <-- "0..*" HospitalBooking
     HospitalBooking "1" --> "0..*" BookingHistory
-    HospitalBooking "1" --> "0..*" BookingNotification
     HospitalBooking "1" --> "0..1" ClinicalVisit
     ClinicalVisit "1" --> "0..1" VisitPrescription
     VisitPrescription "1" *-- "0..*" VisitPrescriptionItem

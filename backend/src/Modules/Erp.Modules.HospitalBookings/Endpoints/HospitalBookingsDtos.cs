@@ -157,15 +157,6 @@ public sealed record BookingDetailResponse(
     BookingResponse Booking,
     IReadOnlyList<BookingHistoryDto> History);
 
-public sealed record BookingNotificationResponse(
-    Guid Id,
-    Guid BookingId,
-    Guid PatientId,
-    string NotificationType,
-    string Message,
-    bool IsRead,
-    DateTimeOffset CreatedAtUtc);
-
 public sealed record PrescriptionItemInput(
     string MedicationName,
     string Dosage,

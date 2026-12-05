@@ -91,11 +91,6 @@ public static class BookingEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
-        group.MapGet("/notifications/me", GetMyNotifications)
-            .RequireAuthorization("PatientOnly")
-            .WithName("GetMyHospitalBookingNotifications")
-            .Produces<PagedResult<BookingNotificationResponse>>(StatusCodes.Status200OK);
-
         return app;
     }
 
@@ -189,16 +184,6 @@ public static class BookingEndpoints
         var paymentId = Guid.NewGuid();
         var paidAtUtc = DateTimeOffset.UtcNow;
 
-        await publisher.Publish(new HospitalBookingPaidIntegrationEvent(
-            booking.Id,
-            patientId,
-            hospital.TenantId,
-            slot.ConsultationFee,
-            request.Currency,
-            transactionId,
-            paidAtUtc,
-            paymentId), ct);
-
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         var claimed = await db.ScheduleSlots
@@ -217,6 +202,18 @@ public static class BookingEndpoints
         if (claimed == 0)
         {
             await tx.RollbackAsync(ct);
+            await publisher.Publish(new HospitalBookingPaidIntegrationEvent(
+                booking.Id,
+                patientId,
+                hospital.TenantId,
+                slot.ConsultationFee,
+                request.Currency,
+                transactionId,
+                paidAtUtc,
+                paymentId,
+                booking.DoctorUserId,
+                IsConfirmed: false), ct);
+
             const string failureReason = "Schedule slot was claimed or hold expired before booking confirmation.";
             await publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
                 paymentId,
@@ -243,6 +240,18 @@ public static class BookingEndpoints
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+
+        await publisher.Publish(new HospitalBookingPaidIntegrationEvent(
+            booking.Id,
+            patientId,
+            hospital.TenantId,
+            slot.ConsultationFee,
+            request.Currency,
+            transactionId,
+            paidAtUtc,
+            paymentId,
+            booking.DoctorUserId,
+            IsConfirmed: true), ct);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Created($"/api/hospital-bookings/bookings/{booking.Id}", enriched[0]);
@@ -656,12 +665,6 @@ public static class BookingEndpoints
                     .SetProperty(s => s.HeldByPatientId, (Guid?)null), ct);
         }
 
-        db.BookingNotifications.Add(BookingNotification.Create(
-            booking.Id,
-            booking.PatientId,
-            BookingStatus.Cancelled.ToString(),
-            $"Booking {booking.BookingNumber} status updated to Cancelled. Reason: {reason}"));
-
         db.BookingHistories.Add(BookingHistory.Create(
             booking.Id,
             BookingHistoryAction.Cancelled,
@@ -700,7 +703,9 @@ public static class BookingEndpoints
             currentUser.Role ?? "Staff",
             currentUser.UserId.Value,
             reason,
-            now), ct);
+            now,
+            hospital.TenantId,
+            booking.DoctorUserId), ct);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Ok(enriched[0]);
@@ -744,12 +749,6 @@ public static class BookingEndpoints
                 var slot = await db.ScheduleSlots.FirstOrDefaultAsync(s => s.Id == booking.ScheduleSlotId.Value && !s.IsDeleted, ct);
                 slot?.Release();
             }
-
-            db.BookingNotifications.Add(BookingNotification.Create(
-                booking.Id,
-                booking.PatientId,
-                targetStatus.ToString(),
-                $"Booking {booking.BookingNumber} status updated to {targetStatus}."));
         }
 
         db.BookingHistories.Add(BookingHistory.Create(
@@ -845,12 +844,6 @@ public static class BookingEndpoints
             newStartUtc: newSlot.StartAtUtc,
             notes: request.Reason.Trim()));
 
-        db.BookingNotifications.Add(BookingNotification.Create(
-            booking.Id,
-            booking.PatientId,
-            "Rescheduled",
-            $"Your booking {booking.BookingNumber} has been rescheduled from {oldStart:yyyy-MM-dd HH:mm} UTC to {newSlot.StartAtUtc:yyyy-MM-dd HH:mm} UTC. Reason: {request.Reason.Trim()}"));
-
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
@@ -929,10 +922,6 @@ public static class BookingEndpoints
             BookingHistory.Create(first.Id, BookingHistoryAction.Swapped, currentUser.UserId.Value, currentUser.Role ?? "Admin", firstSlotId, secondSlotId, firstStart, secondStart, second.Id, reason),
             BookingHistory.Create(second.Id, BookingHistoryAction.Swapped, currentUser.UserId.Value, currentUser.Role ?? "Admin", secondSlotId, firstSlotId, secondStart, firstStart, first.Id, reason));
 
-        db.BookingNotifications.AddRange(
-            BookingNotification.Create(first.Id, first.PatientId, "Swapped", $"Your booking {first.BookingNumber} time has been updated to {secondStart:yyyy-MM-dd HH:mm} UTC. Reason: {reason}"),
-            BookingNotification.Create(second.Id, second.PatientId, "Swapped", $"Your booking {second.BookingNumber} time has been updated to {firstStart:yyyy-MM-dd HH:mm} UTC. Reason: {reason}"));
-
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
@@ -947,33 +936,6 @@ public static class BookingEndpoints
 
         var enriched = await EnrichBookingsAsync([first, second], db, userLookup, ct);
         return Results.Ok(enriched);
-    }
-
-    private static async Task<IResult> GetMyNotifications(
-        [AsParameters] PagedRequest pagedRequest,
-        ICurrentUserService currentUser,
-        HospitalBookingsDbContext db,
-        HttpContext httpContext,
-        CancellationToken ct)
-    {
-        if (!currentUser.IsAuthenticated || !currentUser.PatientId.HasValue)
-            return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status401Unauthorized);
-
-        var result = await db.BookingNotifications
-            .AsNoTracking()
-            .Where(n => n.PatientId == currentUser.PatientId.Value && !n.IsDeleted)
-            .OrderByDescending(n => n.CreatedAtUtc)
-            .Select(n => new BookingNotificationResponse(
-                n.Id,
-                n.BookingId,
-                n.PatientId,
-                n.NotificationType,
-                n.Message,
-                n.IsRead,
-                n.CreatedAtUtc))
-            .ToPagedResultAsync(pagedRequest, ct);
-
-        return Results.Ok(result);
     }
 
     private static async Task<int> GetNextQueueNumberAsync(

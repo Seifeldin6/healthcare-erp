@@ -67,6 +67,10 @@ public static class AdminEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
+        group.MapGet("/dashboard", GetDashboard)
+            .WithName("GetAdminDashboard")
+            .Produces<DashboardResponse>(StatusCodes.Status200OK);
+
         return app;
     }
 
@@ -326,6 +330,7 @@ public static class AdminEndpoints
         UpdateTenantSubscriptionRequest request,
         ICurrentUserService currentUser,
         CoreDbContext db,
+        IPublisher publisher,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -365,7 +370,83 @@ public static class AdminEndpoints
 
         await db.SaveChangesAsync(ct);
 
+        var tenantAdminIds = await db.Users
+            .AsNoTracking()
+            .Where(u => u.TenantId == tenant.Id && u.Role == UserRole.TenantAdmin && u.IsActive && !u.IsDeleted)
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+
+        foreach (var adminUserId in tenantAdminIds)
+        {
+            await publisher.Publish(
+                new SubscriptionStatusChangedIntegrationEvent(
+                    adminUserId,
+                    "Tenant",
+                    tenant.Id,
+                    tenant.SubscriptionStatus.ToString(),
+                    tenant.SubscriptionExpiresAtUtc,
+                    request.Reason.Trim(),
+                    DateTimeOffset.UtcNow),
+                ct);
+        }
+
         return Results.Ok(MapTenant(tenant));
+    }
+
+    private static async Task<IResult> GetDashboard(
+        CoreDbContext db,
+        IConsultantMetricsReader consultantMetricsReader,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var soonCutoff = now.AddDays(30);
+
+        var tenantGrouped = await db.Tenants
+            .AsNoTracking()
+            .Where(t => !t.IsDeleted)
+            .GroupBy(t => t.SubscriptionStatus)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var tenantsExpiringSoon = await db.Tenants
+            .AsNoTracking()
+            .CountAsync(
+                t => !t.IsDeleted
+                     && t.SubscriptionStatus == SubscriptionStatus.Active
+                     && t.SubscriptionExpiresAtUtc != null
+                     && t.SubscriptionExpiresAtUtc <= soonCutoff,
+                ct);
+
+        var tenantCounts = tenantGrouped.ToDictionary(x => x.Status, x => x.Count);
+        var tenantMetrics = new TenantDashboardMetrics(
+            Total: tenantCounts.Values.Sum(),
+            Active: tenantCounts.GetValueOrDefault(SubscriptionStatus.Active),
+            Pending: tenantCounts.GetValueOrDefault(SubscriptionStatus.Pending),
+            Suspended: tenantCounts.GetValueOrDefault(SubscriptionStatus.Suspended),
+            Expired: tenantCounts.GetValueOrDefault(SubscriptionStatus.Expired),
+            ExpiringWithin30Days: tenantsExpiringSoon);
+
+        var consultantMetrics = await consultantMetricsReader.GetSubscriptionMetricsAsync(ct);
+
+        var userGrouped = await db.Users
+            .AsNoTracking()
+            .Where(u => u.IsActive && !u.IsDeleted)
+            .GroupBy(u => u.Role)
+            .Select(g => new { Role = g.Key, Count = g.Count() })
+            .ToListAsync(ct);
+
+        var roleCounts = userGrouped.ToDictionary(x => x.Role, x => x.Count);
+        var userMetrics = new UserRoleMetrics(
+            TotalActive: roleCounts.Values.Sum(),
+            SuperAdmins: roleCounts.GetValueOrDefault(UserRole.SuperAdmin),
+            TenantAdmins: roleCounts.GetValueOrDefault(UserRole.TenantAdmin),
+            Doctors: roleCounts.GetValueOrDefault(UserRole.Doctor),
+            Receptionists: roleCounts.GetValueOrDefault(UserRole.Reception),
+            Nurses: roleCounts.GetValueOrDefault(UserRole.Nurse),
+            Consultants: roleCounts.GetValueOrDefault(UserRole.Consultant),
+            Patients: roleCounts.GetValueOrDefault(UserRole.Patient));
+
+        return Results.Ok(new DashboardResponse(tenantMetrics, consultantMetrics, userMetrics, now));
     }
 
     private static async Task<IResult> CreateStaffUser(
@@ -595,4 +676,28 @@ public static class AdminEndpoints
         string FullName,
         UserRole Role,
         string? Reason = null);
+
+    public sealed record TenantDashboardMetrics(
+        int Total,
+        int Active,
+        int Pending,
+        int Suspended,
+        int Expired,
+        int ExpiringWithin30Days);
+
+    public sealed record UserRoleMetrics(
+        int TotalActive,
+        int SuperAdmins,
+        int TenantAdmins,
+        int Doctors,
+        int Receptionists,
+        int Nurses,
+        int Consultants,
+        int Patients);
+
+    public sealed record DashboardResponse(
+        TenantDashboardMetrics Tenants,
+        ConsultantSubscriptionMetrics Consultants,
+        UserRoleMetrics ActiveUsers,
+        DateTimeOffset GeneratedAtUtc);
 }

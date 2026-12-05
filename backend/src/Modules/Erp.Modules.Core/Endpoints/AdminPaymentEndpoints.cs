@@ -1,12 +1,8 @@
-using System.Text.Json;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
-using Erp.SharedKernel.Events;
-using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
-using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -26,12 +22,6 @@ public static class AdminPaymentEndpoints
             .Produces<PagedResult<AdminPaymentResponse>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
 
-        group.MapPost("/{paymentId:guid}/approve-refund", ApproveRefund)
-            .WithName("AdminApproveRefund")
-            .Produces<AdminPaymentResponse>(StatusCodes.Status200OK)
-            .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
-            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
-
         return app;
     }
 
@@ -42,39 +32,53 @@ public static class AdminPaymentEndpoints
         HttpContext httpContext,
         CancellationToken ct)
     {
-        List<PaymentStatus> targetStatuses;
-        if (string.IsNullOrWhiteSpace(status))
-        {
-            targetStatuses = [PaymentStatus.RefundPending, PaymentStatus.RequiresManualReview];
-        }
-        else
-        {
-            targetStatuses = [];
-            var parts = status.Split([',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var part in parts)
-            {
-                if (!Enum.TryParse<PaymentStatus>(part, true, out var parsed))
-                {
-                    return Results.BadRequest(ErrorResponse.BadRequest(
-                        $"Invalid payment status filter '{part}'.",
-                        code: "VALIDATION_ERROR",
-                        traceId: httpContext.TraceIdentifier));
-                }
-                targetStatuses.Add(parsed);
-            }
-        }
+        var (targetStatuses, parseError) = ParseStatusFilter(status, httpContext.TraceIdentifier);
+        if (parseError is not null)
+            return parseError;
 
         var query = db.Payments
             .AsNoTracking()
-            .Where(p => !p.IsDeleted && targetStatuses.Contains(p.Status))
+            .Where(p => !p.IsDeleted && targetStatuses!.Contains(p.Status))
             .OrderByDescending(p => p.CreatedAtUtc);
 
+        return Results.Ok(await ProjectAndEnrichPaymentsAsync(query, pagedRequest, db, ct));
+    }
+
+    internal static (List<PaymentStatus>? Statuses, IResult? Error) ParseStatusFilter(string? status, string traceId)
+    {
+        if (string.IsNullOrWhiteSpace(status))
+            return ([PaymentStatus.RefundPending, PaymentStatus.RequiresManualReview], null);
+
+        var targetStatuses = new List<PaymentStatus>();
+        var parts = status.Split([',', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var part in parts)
+        {
+            if (!Enum.TryParse<PaymentStatus>(part, true, out var parsed))
+            {
+                return (null, Results.BadRequest(ErrorResponse.BadRequest(
+                    $"Invalid payment status filter '{part}'.",
+                    code: "VALIDATION_ERROR",
+                    traceId: traceId)));
+            }
+            targetStatuses.Add(parsed);
+        }
+
+        return (targetStatuses, null);
+    }
+
+    internal static async Task<PagedResult<AdminPaymentResponse>> ProjectAndEnrichPaymentsAsync(
+        IQueryable<Payment> query,
+        PagedRequest pagedRequest,
+        CoreDbContext db,
+        CancellationToken ct)
+    {
         var paged = await query
             .Select(p => new AdminPaymentResponse(
                 p.Id,
                 p.PatientId,
                 null,
                 p.TenantId,
+                p.ProviderUserId,
                 p.ReferenceEntityId,
                 p.ReferenceModule,
                 p.Amount,
@@ -92,7 +96,7 @@ public static class AdminPaymentEndpoints
             .ToPagedResultAsync(pagedRequest, ct);
 
         if (paged.Items.Count == 0)
-            return Results.Ok(paged);
+            return paged;
 
         var patientIds = paged.Items.Select(i => i.PatientId).Distinct().ToArray();
         var patientNames = await (
@@ -106,97 +110,19 @@ public static class AdminPaymentEndpoints
             .Select(i => i with { PatientName = patientNames.GetValueOrDefault(i.PatientId) })
             .ToList();
 
-        return Results.Ok(PagedResult<AdminPaymentResponse>.Create(
+        return PagedResult<AdminPaymentResponse>.Create(
             enriched,
             paged.TotalCount,
             paged.PageNumber,
-            paged.PageSize));
+            paged.PageSize);
     }
 
-    private static async Task<IResult> ApproveRefund(
+    internal static async Task<AdminPaymentResponse> ProjectAndEnrichSinglePaymentAsync(
         Guid paymentId,
-        ApproveRefundRequest? request,
-        ICurrentUserService currentUser,
         CoreDbContext db,
-        IPaymentGateway paymentGateway,
-        IPublisher publisher,
-        HttpContext httpContext,
         CancellationToken ct)
     {
-        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
-            return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status401Unauthorized);
-
-        var payment = await db.Payments
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == paymentId && !p.IsDeleted, ct);
-
-        if (payment is null)
-            return Results.NotFound(ErrorResponse.NotFound("Payment record could not be found.", code: "PAYMENT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
-
-        if (payment.Status == PaymentStatus.Refunded)
-            return Results.Conflict(ErrorResponse.Conflict("This payment has already been refunded.", code: "PAYMENT_ALREADY_REFUNDED", traceId: httpContext.TraceIdentifier));
-
-        if (payment.Status is not (PaymentStatus.RefundPending or PaymentStatus.RequiresManualReview))
-            return Results.Conflict(ErrorResponse.Conflict($"Payment cannot be refunded from status '{payment.Status}'.", code: "INVALID_PAYMENT_STATE", traceId: httpContext.TraceIdentifier));
-
-        var reason = !string.IsNullOrWhiteSpace(request?.Reason)
-            ? request.Reason.Trim()
-            : payment.RefundReason ?? payment.ManualReviewReason ?? "SuperAdmin approved refund";
-
-        var gatewayResult = await paymentGateway.RefundAsync(
-            payment.GatewayTransactionId ?? string.Empty,
-            payment.Amount,
-            reason,
-            ct);
-
-        if (!gatewayResult.Success || string.IsNullOrWhiteSpace(gatewayResult.RefundReferenceId))
-            return Results.Conflict(ErrorResponse.Conflict(gatewayResult.ErrorMessage ?? "Payment gateway refund failed.", code: "REFUND_GATEWAY_FAILED", traceId: httpContext.TraceIdentifier));
-
-        var now = DateTimeOffset.UtcNow;
-        var adminUserId = currentUser.UserId.Value;
-
-        // Atomic conditional status guard ensures idempotency under concurrent refund approvals.
-        var updatedRows = await db.Payments
-            .Where(p => p.Id == paymentId &&
-                        !p.IsDeleted &&
-                        (p.Status == PaymentStatus.RefundPending || p.Status == PaymentStatus.RequiresManualReview))
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(p => p.Status, PaymentStatus.Refunded)
-                .SetProperty(p => p.RefundReferenceId, gatewayResult.RefundReferenceId)
-                .SetProperty(p => p.RefundReason, reason)
-                .SetProperty(p => p.RefundedAtUtc, now)
-                .SetProperty(p => p.RefundApprovedByUserId, adminUserId)
-                .SetProperty(p => p.UpdatedAt, now), ct);
-
-        if (updatedRows == 0)
-            return Results.Conflict(ErrorResponse.Conflict("This payment has already been refunded.", code: "PAYMENT_ALREADY_REFUNDED", traceId: httpContext.TraceIdentifier));
-
-        db.AuditLogs.Add(AuditLog.Create(
-            adminUserId,
-            payment.TenantId,
-            "Core",
-            "Payment",
-            payment.Id.ToString(),
-            AuditActionType.ApproveRefund,
-            JsonSerializer.Serialize(new { Status = payment.Status.ToString() }),
-            JsonSerializer.Serialize(new
-            {
-                Status = PaymentStatus.Refunded.ToString(),
-                RefundReferenceId = gatewayResult.RefundReferenceId,
-                RefundedAtUtc = now
-            }),
-            reason));
-
-        await db.SaveChangesAsync(ct);
-
-        await publisher.Publish(new PaymentRefundedIntegrationEvent(
-            payment.Id,
-            payment.ReferenceModule,
-            payment.ReferenceEntityId,
-            gatewayResult.RefundReferenceId,
-            now), ct);
-
-        var refreshed = await db.Payments
+        var item = await db.Payments
             .AsNoTracking()
             .Where(p => p.Id == paymentId)
             .Select(p => new AdminPaymentResponse(
@@ -204,6 +130,7 @@ public static class AdminPaymentEndpoints
                 p.PatientId,
                 null,
                 p.TenantId,
+                p.ProviderUserId,
                 p.ReferenceEntityId,
                 p.ReferenceModule,
                 p.Amount,
@@ -220,16 +147,22 @@ public static class AdminPaymentEndpoints
                 p.PaidAtUtc))
             .FirstAsync(ct);
 
-        return Results.Ok(refreshed);
-    }
+        var patientName = await (
+            from p in db.Patients.AsNoTracking()
+            join u in db.Users.AsNoTracking() on p.UserId equals u.Id
+            where p.Id == item.PatientId
+            select u.FullName
+        ).FirstOrDefaultAsync(ct);
 
-    public sealed record ApproveRefundRequest(string? Reason = null);
+        return item with { PatientName = patientName };
+    }
 
     public sealed record AdminPaymentResponse(
         Guid Id,
         Guid PatientId,
         string? PatientName,
         Guid? TenantId,
+        Guid? ProviderUserId,
         Guid ReferenceEntityId,
         string ReferenceModule,
         decimal Amount,

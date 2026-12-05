@@ -446,6 +446,12 @@ public static partial class ConsultationEndpoints
             reason,
             ct);
 
+        var consultantUserId = await db.ConsultantProfiles
+            .AsNoTracking()
+            .Where(p => p.Id == consultation.ConsultantProfileId)
+            .Select(p => (Guid?)p.UserId)
+            .FirstOrDefaultAsync(ct);
+
         await publisher.Publish(new ConsultationCancelledIntegrationEvent(
             consultation.Id,
             consultation.PatientId,
@@ -454,7 +460,9 @@ public static partial class ConsultationEndpoints
             currentUser.Role ?? "User",
             currentUser.UserId.Value,
             reason,
-            now), ct);
+            now,
+            consultantUserId,
+            consultation.TenantId), ct);
 
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
         return Results.Ok(enriched[0]);

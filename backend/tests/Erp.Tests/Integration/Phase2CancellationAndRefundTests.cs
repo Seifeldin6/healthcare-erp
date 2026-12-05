@@ -96,23 +96,36 @@ public class Phase2CancellationAndRefundTests
         Assert.Equal(HttpStatusCode.Conflict, dupCancelRes.StatusCode);
         Assert.Equal("ALREADY_CANCELLED", (await dupCancelRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
 
-        // SuperAdmin lists RefundPending payments and approves refund
+        // SuperAdmin can inspect RefundPending payments (read-only), and POST approve-refund is removed
         var pendingList = await saClient.GetFromJsonAsync<PagedResult<AdminPaymentEndpoints.AdminPaymentResponse>>(
             "/api/admin/payments?status=RefundPending&pageNumber=1&pageSize=50",
             TestAuthHelper.JsonOptions);
         Assert.NotNull(pendingList);
         var payment = Assert.Single(pendingList.Items, p => p.ReferenceEntityId == booking.Id);
 
-        var approveRes = await saClient.PostAsJsonAsync(
+        var removedSuperAdminApproveRes = await saClient.PostAsJsonAsync(
             $"/api/admin/payments/{payment.Id}/approve-refund",
-            new AdminPaymentEndpoints.ApproveRefundRequest("Approved per 24h policy"),
+            new RefundEndpoints.ApproveRefundRequest("Removed endpoint"),
+            TestAuthHelper.JsonOptions);
+        Assert.True(removedSuperAdminApproveRes.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
+
+        // TenantAdmin lists their tenant's RefundPending payments and approves refund
+        var tenantPendingList = await adminClient.GetFromJsonAsync<PagedResult<AdminPaymentEndpoints.AdminPaymentResponse>>(
+            "/api/tenant/payments?status=RefundPending&pageNumber=1&pageSize=50",
+            TestAuthHelper.JsonOptions);
+        Assert.NotNull(tenantPendingList);
+        Assert.Contains(tenantPendingList.Items, p => p.Id == payment.Id);
+
+        var approveRes = await adminClient.PostAsJsonAsync(
+            $"/api/tenant/payments/{payment.Id}/approve-refund",
+            new RefundEndpoints.ApproveRefundRequest("Approved per 24h policy"),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, approveRes.StatusCode);
         var refunded = await approveRes.Content.ReadFromJsonAsync<AdminPaymentEndpoints.AdminPaymentResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(refunded);
         Assert.Equal("Refunded", refunded.Status);
         Assert.False(string.IsNullOrWhiteSpace(refunded.RefundReferenceId));
-        Assert.Equal(saLogin.UserId, refunded.RefundApprovedByUserId);
+        Assert.Equal(adminLogin.UserId, refunded.RefundApprovedByUserId);
 
         // Booking PaymentStatus synchronized to Refunded
         var refreshedBooking = await patientClient.GetFromJsonAsync<BookingDetailResponse>(
@@ -122,9 +135,9 @@ public class Phase2CancellationAndRefundTests
         Assert.Equal("Refunded", refreshedBooking.Booking.PaymentStatus);
 
         // Second approve-refund call must be idempotently rejected
-        var secondApproveRes = await saClient.PostAsJsonAsync(
-            $"/api/admin/payments/{payment.Id}/approve-refund",
-            new AdminPaymentEndpoints.ApproveRefundRequest("Duplicate click"),
+        var secondApproveRes = await adminClient.PostAsJsonAsync(
+            $"/api/tenant/payments/{payment.Id}/approve-refund",
+            new RefundEndpoints.ApproveRefundRequest("Duplicate click"),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.Conflict, secondApproveRes.StatusCode);
         Assert.Equal("PAYMENT_ALREADY_REFUNDED", (await secondApproveRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
@@ -141,9 +154,8 @@ public class Phase2CancellationAndRefundTests
         var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local");
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.AccessToken);
 
-        // Create two consultation slots < 24h in the future
-        var slot1Start = DateTimeOffset.UtcNow.AddHours(6);
-        var slot2Start = DateTimeOffset.UtcNow.AddHours(8);
+        // Create two non-overlapping consultation slots < 24h in the future
+        var (slot1Start, slot2Start) = await FindTwoFreeConsultationWindowsUnder24HoursAsync(_factory);
 
         var s1Res = await consultantClient.PostAsJsonAsync(
             "/api/consultations/consultants/me/slots",
@@ -188,10 +200,10 @@ public class Phase2CancellationAndRefundTests
             .FirstOrDefaultAsync(a => a.EntityId == p1.Id.ToString() && a.ActionType == AuditActionType.NoRefundCancellation);
         Assert.NotNull(noRefundAudit);
 
-        // SuperAdmin can approve refund for provider-cancelled p2
-        var approveRes = await saClient.PostAsJsonAsync(
-            $"/api/admin/payments/{p2.Id}/approve-refund",
-            new AdminPaymentEndpoints.ApproveRefundRequest("Provider cancelled"),
+        // Consultant can approve refund for provider-cancelled p2
+        var approveRes = await consultantClient.PostAsJsonAsync(
+            $"/api/consultations/payments/{p2.Id}/approve-refund",
+            new RefundEndpoints.ApproveRefundRequest("Provider cancelled"),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, approveRes.StatusCode);
     }
@@ -286,8 +298,8 @@ public class Phase2CancellationAndRefundTests
         var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local");
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.AccessToken);
 
-        var slotStart = DateTimeOffset.UtcNow.AddDays(5);
-        slotStart = new DateTimeOffset(slotStart.Year, slotStart.Month, slotStart.Day, 16, 0, 0, TimeSpan.Zero);
+        var slotDay = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(Random.Shared.Next(2701, 3200));
+        var slotStart = new DateTimeOffset(slotDay.Year, slotDay.Month, slotDay.Day, Random.Shared.Next(9, 20), 0, 0, TimeSpan.Zero);
 
         var slotRes = await consultantClient.PostAsJsonAsync(
             "/api/consultations/consultants/me/slots",
@@ -337,9 +349,9 @@ public class Phase2CancellationAndRefundTests
         var flaggedPayment = Assert.Single(reviewList.Items, p => p.ReferenceEntityId == consultation.Id);
         Assert.False(string.IsNullOrWhiteSpace(flaggedPayment.ManualReviewReason));
 
-        var refundRes = await saClient.PostAsJsonAsync(
-            $"/api/admin/payments/{flaggedPayment.Id}/approve-refund",
-            new AdminPaymentEndpoints.ApproveRefundRequest("Slot lost before confirmation"),
+        var refundRes = await consultantClient.PostAsJsonAsync(
+            $"/api/consultations/payments/{flaggedPayment.Id}/approve-refund",
+            new RefundEndpoints.ApproveRefundRequest("Slot lost before confirmation"),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, refundRes.StatusCode);
         var refunded = await refundRes.Content.ReadFromJsonAsync<AdminPaymentEndpoints.AdminPaymentResponse>(TestAuthHelper.JsonOptions);
@@ -404,6 +416,39 @@ public class Phase2CancellationAndRefundTests
         var staleBooking = await hospitalDb.Bookings.AsNoTracking().FirstAsync(b => b.ScheduleSlotId == slot.Id);
         Assert.Equal(BookingStatus.Cancelled, staleBooking.Status);
         Assert.Equal(BookingPaymentStatus.Pending, staleBooking.PaymentStatus);
+    }
+
+    private static async Task<(DateTimeOffset First, DateTimeOffset Second)> FindTwoFreeConsultationWindowsUnder24HoursAsync(
+        ErpTestWebApplicationFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var consultDb = scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
+
+        var minStart = DateTimeOffset.UtcNow.AddHours(1);
+        var maxEnd = DateTimeOffset.UtcNow.AddHours(23);
+
+        var existing = await consultDb.AvailabilitySlots
+            .AsNoTracking()
+            .Where(s => s.ConsultantProfileId == ConsultationsDbSeeder.DefaultConsultantProfileId
+                        && !s.IsDeleted
+                        && s.EndAtUtc > minStart
+                        && s.StartAtUtc < maxEnd)
+            .Select(s => new { s.StartAtUtc, s.EndAtUtc })
+            .ToListAsync();
+
+        var free = new List<DateTimeOffset>(2);
+        for (var candidate = minStart; candidate.AddMinutes(30) <= maxEnd && free.Count < 2; candidate = candidate.AddMinutes(35))
+        {
+            var candidateEnd = candidate.AddMinutes(30);
+            var overlapsExisting = existing.Any(e => candidate < e.EndAtUtc && candidateEnd > e.StartAtUtc);
+            if (!overlapsExisting)
+                free.Add(candidate);
+        }
+
+        if (free.Count < 2)
+            throw new InvalidOperationException("Could not find two free <24h consultation slot windows.");
+
+        return (free[0], free[1]);
     }
 
     private static async Task<ConsultationEndpoints.ConsultationResponse> CreateAcceptAndPayConsultationAsync(

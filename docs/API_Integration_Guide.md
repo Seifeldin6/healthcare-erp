@@ -302,9 +302,25 @@ All `SuperAdmin` and `TenantAdmin` mutations write an immutable entry to `core.a
 - `PATCH /api/tenant/staff/{userId}/status` — Activates or deactivates staff (`Doctor`, `Reception`, `Nurse`) within the caller's `TenantId`. Cross-tenant targets return `403 FORBIDDEN`.
 - `PATCH /api/tenant/settings` — Updates the hospital's `allowReceptionRescheduleOrSwap` setting (`{ "allowReceptionRescheduleOrSwap": true, "hospitalCenterId": null, "reason": "Enable front desk rescheduling" }`) with strict tenant IDOR protection.
 
-#### SuperAdmin Refund Approval & Manual Review (`/api/admin/payments`, Policy: `SuperAdmin`)
-- `GET /api/admin/payments?status=RefundPending|RequiresManualReview&pageNumber=1&pageSize=20` — Paginated list of payments awaiting refund approval or manual review (defaults to `RefundPending` and `RequiresManualReview` when `status` is omitted).
-- `POST /api/admin/payments/{paymentId}/approve-refund` — Idempotently executes `IPaymentGateway.RefundAsync(...)` for a payment in `RefundPending` or `RequiresManualReview`, stores `refundReferenceId`, `refundedAtUtc`, `refundApprovedByUserId`, transitions status to `Refunded`, writes an `AuditLog`, and publishes `PaymentRefundedIntegrationEvent`. Duplicate calls return `409 PAYMENT_ALREADY_REFUNDED`.
+#### SuperAdmin Platform Overview & Read-Only Payments (`/api/admin/dashboard`, `/api/admin/payments`, Policy: `SuperAdmin`)
+- `GET /api/admin/dashboard` — Returns platform overview metrics (`tenants` grouped by `SubscriptionStatus` + `expiringWithin30Days`, `consultants` grouped by `SubscriptionStatus` + `expiringWithin30Days`, and `activeUsers` grouped by `UserRole`).
+- `GET /api/admin/payments?status=RefundPending|RequiresManualReview&pageNumber=1&pageSize=20` — Strictly **Read-Only** paginated list of platform payments for oversight and audit (defaults to `RefundPending` and `RequiresManualReview` when `status` is omitted). Refund execution is delegated to `TenantAdmin` (hospital bookings) and `Consultant` (consultations).
+
+#### Operational Refund Approval (`/api/tenant/payments` & `/api/consultations/payments`)
+- **Hospital Payments (`TenantAdmin`):**
+  - `GET /api/tenant/payments?status=RefundPending|RequiresManualReview&pageNumber=1&pageSize=20` — Lists payments scoped strictly to the caller's `TenantId`.
+  - `POST /api/tenant/payments/{paymentId}/approve-refund` — Atomically claims the payment into `PaymentStatus.Refunding` (`ExecuteUpdateAsync` from `RefundPending` or `RequiresManualReview`), calls `IPaymentGateway.RefundAsync(...)`, reverts to the prior status if the gateway fails, or transitions to `Refunded` with `refundReferenceId`, `refundedAtUtc`, `refundApprovedByUserId`, `AuditLog`, and `PaymentRefundedIntegrationEvent`. Enforces tenant IDOR (`403 FORBIDDEN` if `payment.TenantId != currentUser.TenantId`). Concurrent or duplicate calls return `409 Conflict` (`PAYMENT_ALREADY_REFUNDED` or `INVALID_PAYMENT_STATE`).
+- **Consultation Payments (`Consultant`, Policy: `ClinicalStaff`):**
+  - `GET /api/consultations/payments?status=RefundPending|RequiresManualReview&pageNumber=1&pageSize=20` — Lists consultation payments owned by the logged-in `Consultant` (`ProviderUserId == currentUser.UserId`).
+  - `POST /api/consultations/payments/{paymentId}/approve-refund` — Atomically claims into `Refunding` and refunds via `IPaymentGateway.RefundAsync(...)` with strict ownership enforcement (`403 FORBIDDEN` if `payment.ProviderUserId != currentUser.UserId`).
+
+#### Unified Notifications (`/api/core/notifications` & SignalR `/hubs/notifications`)
+- **SignalR Hub `/hubs/notifications`:** Authenticated clients automatically join `user:{userId}` and receive real-time `ReceiveNotification` events persisted in `core.notifications` (wrapping SignalR and push dispatch safely after database persistence).
+- `GET /api/core/notifications?unreadOnly=false&pageNumber=1&pageSize=20` — Paginated inbox for the authenticated user.
+- `GET /api/core/notifications/unread-count` — Returns `{ "unreadCount": 3 }`.
+- `PATCH /api/core/notifications/{id}/read` — Marks a single notification read (`readAtUtc`).
+- `PATCH /api/core/notifications/read-all` — Marks all unread notifications read for the current user.
+- `DELETE /api/core/notifications/{id}` — Soft-deletes a notification owned by the current user (`404 NOTIFICATION_NOT_FOUND` for missing or cross-user targets).
 
 #### Cancellations & Hospital Slot Holds
 - `POST /api/consultations/{id}/cancel` (`Patient` owner, assigned `Consultant`/`Pharmacist`/`Doctor`, or `SuperAdmin`):
@@ -315,7 +331,7 @@ All `SuperAdmin` and `TenantAdmin` mutations write an immutable entry to `core.a
   - Places a `PractitionerScheduleSlot` in `Held` state for `HospitalBookings:SlotHoldMinutes` (default `15` minutes) and creates a `PendingPayment` booking cleaned up automatically by `ExpiredHospitalSlotCleanupService` if unpaid on expiry.
 - `POST /api/hospital-bookings/bookings/{id}/cancel` (`Patient` owner of online booking, same-tenant `Reception`/`TenantAdmin`, or `SuperAdmin`):
   - Body: `{ "cancellationReason": "..." }` (required; `reason` also accepted).
-  - Applies 24-hour cutoff for patient cancellations; sets `BookingPaymentStatus` to `RefundPending` (online) or `RefundedAtDesk` (walk-in) when eligible, releases future `PractitionerScheduleSlot`, appends `BookingHistory` + `BookingNotification`, writes `AuditLog`, and publishes `HospitalBookingCancelledIntegrationEvent` after commit.
+  - Applies 24-hour cutoff for patient cancellations; sets `BookingPaymentStatus` to `RefundPending` (online) or `RefundedAtDesk` (walk-in) when eligible, releases future `PractitionerScheduleSlot`, appends `BookingHistory`, writes `AuditLog`, and publishes `HospitalBookingCancelledIntegrationEvent` after commit (triggering unified `Core` notifications).
 
 > [!IMPORTANT]
 > **Subscription Guard (`403 SUBSCRIPTION_INACTIVE`)**: When a hospital (`Tenant`) or consultant (`ConsultantProfile`) has `subscriptionStatus != "Active"` or `subscriptionExpiresAtUtc <= UtcNow`, creating new bookings, holding slots, or publishing availability slots returns `403 Forbidden` with code `SUBSCRIPTION_INACTIVE`. Login, read-only history/dashboards, and completing already-paid/confirmed bookings remain permitted.
@@ -912,13 +928,13 @@ Registers a manual walk-in patient arrival with immediate payment recording (`"C
 Lists paginated hospital bookings ordered by `scheduledStartUtc`, descending `priority`, and `bookedAtUtc` (`from`, `to`, `hospitalCenterId`, `doctorUserId`, `bookingType`, `status`; `Patient` sees own bookings only and `Doctor` defaults to own bookings). `GET .../bookings/{id}` returns `booking` details alongside its immutable `BookingHistory` audit trail.
 
 #### `POST /api/hospital-bookings/bookings/{id}/reschedule` & `POST /api/hospital-bookings/bookings/swap` (`TenantAdmin` / `Reception`)
-Reschedules a booking to `newScheduleSlotId` or swaps two bookings atomically inside a transaction, logs `BookingHistory`, creates patient `BookingNotification`s, and publishes integration events. Returns `403 RECEPTION_PERMISSION_DENIED` if called by `Reception` when `allowReceptionRescheduleOrSwap` is `false`.
+Reschedules a booking to `newScheduleSlotId` or swaps two bookings atomically inside a transaction, logs `BookingHistory`, and publishes integration events (delivered via unified `/api/core/notifications` and SignalR `/hubs/notifications`). Returns `403 RECEPTION_PERMISSION_DENIED` if called by `Reception` when `allowReceptionRescheduleOrSwap` is `false`.
 
 #### `POST /api/hospital-bookings/bookings/{id}/check-in`, `/no-show`, `/cancel`
 Updates booking status, releases slots on `NoShow`/`Cancelled`, and records audit history.
 
-#### `GET /api/hospital-bookings/notifications/me` (`Patient`)
-Returns paged notifications for rescheduled/swapped/cancelled bookings.
+#### `GET /api/core/notifications` (`Authenticated`)
+Replaced the legacy module-specific `/api/hospital-bookings/notifications/me` endpoint with unified platform inbox endpoints (`/api/core/notifications`, `/unread-count`, `/{id}/read`, `/read-all`, `/{id}`) and real-time SignalR delivery at `/hubs/notifications`.
 
 #### `POST /api/hospital-bookings/bookings/{bookingId}/visit` (`Doctor` / `Admin`)
 Completes the clinical visit with `diagnosis`, `clinicalNotes`, `vitalsJson`, and structured `prescriptionItems`, updating `PatientClinicalSummary` in `Core`.

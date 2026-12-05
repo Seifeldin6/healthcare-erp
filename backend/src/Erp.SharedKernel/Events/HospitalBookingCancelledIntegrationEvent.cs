@@ -11,4 +11,6 @@ public sealed record HospitalBookingCancelledIntegrationEvent(
     string CancelledByRole,
     Guid CancelledByUserId,
     string CancellationReason,
-    DateTimeOffset OccurredAtUtc) : INotification;
+    DateTimeOffset OccurredAtUtc,
+    Guid? TenantId = null,
+    Guid? DoctorUserId = null) : INotification;

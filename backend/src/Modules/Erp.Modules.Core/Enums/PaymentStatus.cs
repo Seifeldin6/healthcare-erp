@@ -7,6 +7,7 @@ public enum PaymentStatus
     Completed,
     Failed,
     RefundPending,
+    Refunding,
     Refunded,
     RequiresManualReview
 }

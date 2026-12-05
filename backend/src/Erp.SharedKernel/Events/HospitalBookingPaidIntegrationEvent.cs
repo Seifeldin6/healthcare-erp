@@ -10,4 +10,6 @@ public sealed record HospitalBookingPaidIntegrationEvent(
     string Currency,
     string GatewayTransactionId,
     DateTimeOffset PaidAtUtc,
-    Guid? PaymentId = null) : INotification;
+    Guid? PaymentId = null,
+    Guid? DoctorUserId = null,
+    bool IsConfirmed = true) : INotification;

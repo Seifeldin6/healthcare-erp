@@ -23,6 +23,7 @@ public static class ConsultationsModule
                 npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "consultations")));
 
         services.AddScoped<IVideoProvider, JitsiVideoProvider>();
+        services.AddScoped<IConsultantMetricsReader, ConsultantMetricsReader>();
         services.AddHostedService<ExpiredSlotCleanupService>();
 
         services.AddSignalR();

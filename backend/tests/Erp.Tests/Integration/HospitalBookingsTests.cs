@@ -10,6 +10,8 @@ using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
 using Erp.Tests.Helpers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Erp.Tests.Integration;
@@ -62,10 +64,31 @@ public class HospitalBookingsTests
         var department = await deptRes.Content.ReadFromJsonAsync<DepartmentResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(department);
 
-        // Create 3 schedule slots on an isolated future UTC day window to avoid cross-run collisions
-        var day = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(Random.Shared.Next(5, 3650));
-        var startHour = Random.Shared.Next(8, 20);
-        var slotBaseStart = new DateTimeOffset(day.Year, day.Month, day.Day, startHour, 0, 0, TimeSpan.Zero);
+        // Pick a guaranteed collision-free 90-minute future UTC window for this doctor
+        DateTimeOffset slotBaseStart;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var hospitalDb = scope.ServiceProvider.GetRequiredService<HospitalBookingsDbContext>();
+            while (true)
+            {
+                var day = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(Random.Shared.Next(3700, 9000));
+                var startHour = Random.Shared.Next(8, 20);
+                var candidate = new DateTimeOffset(day.Year, day.Month, day.Day, startHour, 0, 0, TimeSpan.Zero);
+                var candidateEnd = candidate.AddMinutes(90);
+
+                var overlaps = await hospitalDb.ScheduleSlots
+                    .AsNoTracking()
+                    .AnyAsync(s => s.DoctorUserId == CoreDbSeeder.DefaultHospitalDoctorUserId
+                                   && !s.IsDeleted
+                                   && s.StartAtUtc < candidateEnd
+                                   && s.EndAtUtc > candidate);
+                if (!overlaps)
+                {
+                    slotBaseStart = candidate;
+                    break;
+                }
+            }
+        }
 
         var slotsRes = await adminClient.PostAsJsonAsync(
             "/api/hospital-bookings/schedules/slots",
@@ -198,18 +221,26 @@ public class HospitalBookingsTests
         Assert.Equal(slot1130.Id, swappedList[0].ScheduleSlotId);
         Assert.Equal(slot1100.Id, swappedList[1].ScheduleSlotId);
 
-        // Verify both affected patients received swap notifications
-        var patientNotifRes = await patientClient.GetFromJsonAsync<PagedResult<BookingNotificationResponse>>(
-            "/api/hospital-bookings/notifications/me?pageNumber=1&pageSize=10",
+        // Verify both affected patients received unified swap notifications
+        var patientNotifRes = await patientClient.GetFromJsonAsync<PagedResult<NotificationEndpoints.NotificationResponse>>(
+            "/api/core/notifications?pageNumber=1&pageSize=20",
             TestAuthHelper.JsonOptions);
         Assert.NotNull(patientNotifRes);
-        Assert.Contains(patientNotifRes.Items, n => n.BookingId == onlineBooking.Id && n.NotificationType == "Swapped");
+        Assert.Contains(
+            patientNotifRes.Items,
+            n => n.Type == "BOOKINGS_SWAPPED"
+                 && n.MetadataJson != null
+                 && n.MetadataJson.Contains(onlineBooking.Id.ToString(), StringComparison.OrdinalIgnoreCase));
 
-        var walkInNotifRes = await walkInPatientClient.GetFromJsonAsync<PagedResult<BookingNotificationResponse>>(
-            "/api/hospital-bookings/notifications/me?pageNumber=1&pageSize=10",
+        var walkInNotifRes = await walkInPatientClient.GetFromJsonAsync<PagedResult<NotificationEndpoints.NotificationResponse>>(
+            "/api/core/notifications?pageNumber=1&pageSize=20",
             TestAuthHelper.JsonOptions);
         Assert.NotNull(walkInNotifRes);
-        Assert.Contains(walkInNotifRes.Items, n => n.BookingId == posWalkIn.Id && n.NotificationType == "Swapped");
+        Assert.Contains(
+            walkInNotifRes.Items,
+            n => n.Type == "BOOKINGS_SWAPPED"
+                 && n.MetadataJson != null
+                 && n.MetadataJson.Contains(posWalkIn.Id.ToString(), StringComparison.OrdinalIgnoreCase));
 
         // Reception reschedules posWalkIn to 12:00 slot (releasing 11:00)
         var rescheduleRes = await receptionClient.PostAsJsonAsync(

@@ -3,9 +3,11 @@ using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
 using Erp.SharedKernel.Enums;
+using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
+using MediatR;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -183,6 +185,7 @@ public static class AdminConsultantEndpoints
         ConsultationsDbContext db,
         IUserLookupService userLookup,
         IAuditLogService auditLogService,
+        IPublisher publisher,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -219,6 +222,15 @@ public static class AdminConsultantEndpoints
             }),
             request.Reason.Trim(),
             ct);
+
+        await publisher.Publish(new SubscriptionStatusChangedIntegrationEvent(
+            profile.UserId,
+            "ConsultantProfile",
+            profile.Id,
+            profile.SubscriptionStatus.ToString(),
+            profile.SubscriptionExpiresAtUtc,
+            request.Reason.Trim(),
+            DateTimeOffset.UtcNow), ct);
 
         var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);
         return Results.Ok(ConsultantEndpoints.MapProfile(profile, userNames.GetValueOrDefault(profile.UserId)));

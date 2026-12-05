@@ -24,6 +24,7 @@ erDiagram
 
     CONSULTATIONS_CONSULTATIONS ||..o| CORE_PAYMENTS : "polymorphic_payment_ref"
     CORE_USERS ||..o{ CORE_AUDIT_LOGS : "logged_in_audit"
+    CORE_USERS ||--o{ CORE_NOTIFICATIONS : "receives"
 
     CORE_TENANTS {
         uuid Id PK
@@ -91,13 +92,14 @@ erDiagram
         uuid Id PK
         uuid PatientId FK "References CORE_PATIENTS"
         uuid TenantId FK "Nullable if Freelance Consultant"
+        uuid ProviderUserId FK "Nullable Consultant or Doctor UserId"
         uuid ReferenceEntityId "Loose Ref to ConsultationId or BookingId"
         varchar ReferenceModule "Consultations | HospitalBookings | Inpatient | Outpatient"
         decimal Amount
         varchar Currency "EGP | USD"
         varchar GatewayProvider "MockGateway | Paymob | Stripe"
         varchar GatewayTransactionId
-        varchar Status "Pending | Paid | Completed | Failed | RefundPending | Refunded | RequiresManualReview"
+        varchar Status "Pending | Paid | Completed | Failed | RefundPending | Refunding | Refunded | RequiresManualReview"
         varchar RefundReferenceId
         varchar RefundReason
         timestamptz RefundedAtUtc
@@ -106,6 +108,20 @@ erDiagram
         uint xmin "PostgreSQL optimistic concurrency token"
         timestamptz CreatedAtUtc
         timestamptz PaidAtUtc
+    }
+
+    CORE_NOTIFICATIONS {
+        uuid Id PK
+        uuid RecipientUserId FK "References CORE_USERS"
+        varchar Type "UPPER_SNAKE_CASE notification type"
+        varchar Title
+        varchar Message
+        jsonb MetadataJson
+        boolean IsRead
+        timestamptz ReadAtUtc
+        timestamptz CreatedAtUtc
+        boolean IsDeleted
+        timestamptz DeletedAt
     }
 
     CORE_AUDIT_LOGS {
@@ -256,7 +272,6 @@ erDiagram
     HOSPITAL_BOOKINGS_SCHEDULE_SLOTS ||--o| HOSPITAL_BOOKINGS_BOOKINGS : "reserves_slot"
     CORE_PATIENTS ||--o{ HOSPITAL_BOOKINGS_BOOKINGS : "books_appointment"
     HOSPITAL_BOOKINGS_BOOKINGS ||--o{ HOSPITAL_BOOKINGS_BOOKING_HISTORIES : "tracks_changes"
-    HOSPITAL_BOOKINGS_BOOKINGS ||--o{ HOSPITAL_BOOKINGS_BOOKING_NOTIFICATIONS : "emits_notifications"
     HOSPITAL_BOOKINGS_BOOKINGS ||--o| HOSPITAL_BOOKINGS_CLINICAL_VISITS : "produces_visit"
     HOSPITAL_BOOKINGS_CLINICAL_VISITS ||--o| HOSPITAL_BOOKINGS_VISIT_PRESCRIPTIONS : "issues_rx"
     HOSPITAL_BOOKINGS_VISIT_PRESCRIPTIONS ||--|{ HOSPITAL_BOOKINGS_VISIT_PRESCRIPTION_ITEMS : "contains_items"
@@ -348,16 +363,6 @@ erDiagram
         uuid SwappedWithBookingId
         text Notes
         timestamptz OccurredAtUtc
-    }
-
-    HOSPITAL_BOOKINGS_BOOKING_NOTIFICATIONS {
-        uuid Id PK
-        uuid BookingId FK
-        uuid PatientId FK
-        varchar NotificationType "Rescheduled | Swapped | Cancelled"
-        text Message
-        boolean IsRead
-        timestamptz CreatedAtUtc
     }
 
     HOSPITAL_BOOKINGS_CLINICAL_VISITS {

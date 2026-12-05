@@ -10,4 +10,6 @@ public sealed record ConsultationCancelledIntegrationEvent(
     string CancelledByRole,
     Guid CancelledByUserId,
     string CancellationReason,
-    DateTimeOffset OccurredAtUtc) : INotification;
+    DateTimeOffset OccurredAtUtc,
+    Guid? ConsultantUserId = null,
+    Guid? TenantId = null) : INotification;

@@ -28,6 +28,7 @@ public static class CoreModule
         services.AddScoped<IUserProvisioningService, UserProvisioningService>();
         services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<IPaymentGateway, MockPaymentGateway>();
+        services.AddScoped<Services.NotificationDispatcher>();
 
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(CoreModule).Assembly));
 
@@ -39,6 +40,8 @@ public static class CoreModule
         app.MapAuthEndpoints();
         app.MapPatientEndpoints();
         app.MapPaymentEndpoints();
+        app.MapRefundEndpoints();
+        app.MapNotificationEndpoints();
         app.MapAdminEndpoints();
         app.MapAdminPaymentEndpoints();
         app.MapTenantEndpoints();

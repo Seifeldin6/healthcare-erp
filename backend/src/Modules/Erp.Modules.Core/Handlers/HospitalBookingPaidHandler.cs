@@ -36,7 +36,8 @@ public sealed class HospitalBookingPaidHandler : INotificationHandler<HospitalBo
                 notification.Amount,
                 notification.Currency,
                 gatewayProvider: "MockGateway",
-                gatewayTransactionId: notification.GatewayTransactionId)
+                gatewayTransactionId: notification.GatewayTransactionId,
+                providerUserId: notification.DoctorUserId)
             : Payment.Create(
                 notification.PatientId,
                 notification.TenantId,
@@ -45,7 +46,8 @@ public sealed class HospitalBookingPaidHandler : INotificationHandler<HospitalBo
                 notification.Amount,
                 notification.Currency,
                 gatewayProvider: "MockGateway",
-                gatewayTransactionId: notification.GatewayTransactionId);
+                gatewayTransactionId: notification.GatewayTransactionId,
+                providerUserId: notification.DoctorUserId);
 
         payment.MarkAsPaid(notification.GatewayTransactionId);
         _db.Payments.Add(payment);

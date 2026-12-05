@@ -7,6 +7,7 @@ public class Payment : BaseEntity
 {
     public Guid PatientId { get; private set; }
     public Guid? TenantId { get; private set; }
+    public Guid? ProviderUserId { get; private set; }
     public Guid ReferenceEntityId { get; private set; }
     public string ReferenceModule { get; private set; } = string.Empty;
     public decimal Amount { get; private set; }
@@ -33,12 +34,14 @@ public class Payment : BaseEntity
         decimal amount,
         string currency,
         string gatewayProvider,
-        string? gatewayTransactionId)
+        string? gatewayTransactionId,
+        Guid? providerUserId = null)
     {
         return new Payment
         {
             PatientId = patientId,
             TenantId = tenantId,
+            ProviderUserId = providerUserId,
             ReferenceEntityId = referenceEntityId,
             ReferenceModule = referenceModule,
             Amount = amount,
@@ -57,7 +60,8 @@ public class Payment : BaseEntity
         decimal amount,
         string currency,
         string gatewayProvider,
-        string? gatewayTransactionId)
+        string? gatewayTransactionId,
+        Guid? providerUserId = null)
     {
         var payment = Create(
             patientId,
@@ -67,7 +71,8 @@ public class Payment : BaseEntity
             amount,
             currency,
             gatewayProvider,
-            gatewayTransactionId);
+            gatewayTransactionId,
+            providerUserId);
         payment.Id = id;
         return payment;
     }

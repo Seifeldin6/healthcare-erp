@@ -44,6 +44,7 @@ public static class PaymentEndpoints
         ICurrentUserService currentUser,
         CoreDbContext db,
         IPaymentGateway paymentGateway,
+        IConsultantMetricsReader consultantLookup,
         IPublisher publisher,
         HttpContext httpContext,
         CancellationToken ct)
@@ -59,19 +60,22 @@ public static class PaymentEndpoints
         if (request.Amount <= 0)
             return Results.BadRequest(ErrorResponse.BadRequest("Payment amount must be greater than zero.", code: "INVALID_AMOUNT", traceId: httpContext.TraceIdentifier));
 
+        var target = await consultantLookup.GetConsultationPaymentTargetAsync(request.ConsultationId, ct);
+
         var transactionId = await paymentGateway.CreatePaymentIntentAsync(
             request.Amount, request.Currency, $"Consultation {request.ConsultationId}", ct);
         await paymentGateway.ConfirmPaymentAsync(transactionId, ct);
 
         var payment = Payment.Create(
             patient.Id,
-            currentUser.TenantId,
+            target?.TenantId ?? currentUser.TenantId,
             request.ConsultationId,
             referenceModule: "Consultations",
             request.Amount,
             request.Currency,
             gatewayProvider: "MockGateway",
-            gatewayTransactionId: transactionId);
+            gatewayTransactionId: transactionId,
+            providerUserId: target?.ConsultantUserId);
 
         payment.MarkAsPaid(transactionId);
 
@@ -86,7 +90,9 @@ public static class PaymentEndpoints
             request.Amount,
             payment.PaidAtUtc.HasValue
                 ? new DateTimeOffset(payment.PaidAtUtc.Value, TimeSpan.Zero)
-                : DateTimeOffset.UtcNow);
+                : DateTimeOffset.UtcNow,
+            target?.ConsultantUserId,
+            target?.TenantId ?? currentUser.TenantId);
 
         try
         {

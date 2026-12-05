@@ -9,6 +9,7 @@ using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Hubs;
 using Erp.Modules.Core;
 using Erp.Modules.Core.Data;
+using Erp.Modules.Core.Hubs;
 using Erp.Modules.HospitalBookings;
 using Erp.Modules.HospitalBookings.Data;
 using Erp.SharedKernel.Interfaces;
@@ -171,6 +172,7 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddSingleton<IFileStorageService, LocalFileStorageService>();
+builder.Services.AddSingleton<IPushNotificationSender, NoOpPushNotificationSender>();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -282,6 +284,7 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHub<ConsultationHub>("/hubs/consultation");
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.MapCoreEndpoints();
 app.MapConsultationsEndpoints();

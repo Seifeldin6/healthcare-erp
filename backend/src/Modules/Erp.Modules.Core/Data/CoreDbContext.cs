@@ -15,6 +15,7 @@ public class CoreDbContext : DbContext
     public DbSet<PatientClinicalSummary> PatientClinicalSummaries => Set<PatientClinicalSummary>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,5 +30,6 @@ public class CoreDbContext : DbContext
         modelBuilder.ApplyConfiguration(new PatientClinicalSummaryConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentConfiguration());
         modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
+        modelBuilder.ApplyConfiguration(new NotificationConfiguration());
     }
 }

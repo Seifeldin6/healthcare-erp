@@ -7,4 +7,6 @@ public sealed record ConsultationPaidIntegrationEvent(
     Guid PatientId,
     Guid PaymentId,
     decimal Amount,
-    DateTimeOffset PaidAtUtc) : INotification;
+    DateTimeOffset PaidAtUtc,
+    Guid? ProviderUserId = null,
+    Guid? TenantId = null) : INotification;

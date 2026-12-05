@@ -21,6 +21,10 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.HasIndex(p => p.PatientId);
 
         builder.Property(p => p.TenantId);
+        builder.HasIndex(p => p.TenantId);
+
+        builder.Property(p => p.ProviderUserId);
+        builder.HasIndex(p => p.ProviderUserId);
 
         builder.Property(p => p.ReferenceEntityId)
             .IsRequired();

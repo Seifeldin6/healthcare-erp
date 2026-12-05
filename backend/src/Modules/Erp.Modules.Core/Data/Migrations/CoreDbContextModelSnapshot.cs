@@ -95,6 +95,68 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.ToTable("audit_logs", "core");
                 });
 
+            modelBuilder.Entity("Erp.Modules.Core.Entities.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("MetadataJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ReadAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("RecipientUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientUserId", "IsRead", "CreatedAtUtc")
+                        .IsDescending(false, false, true)
+                        .HasFilter("\"IsDeleted\" = false");
+
+                    b.ToTable("notifications", "core");
+                });
+
             modelBuilder.Entity("Erp.Modules.Core.Entities.Patient", b =>
                 {
                     b.Property<Guid>("Id")
@@ -272,6 +334,9 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ProviderUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("ReferenceEntityId")
                         .HasColumnType("uuid");
 
@@ -317,7 +382,11 @@ namespace Erp.Modules.Core.Data.Migrations
 
                     b.HasIndex("PatientId");
 
+                    b.HasIndex("ProviderUserId");
+
                     b.HasIndex("Status");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("ReferenceModule", "ReferenceEntityId");
 

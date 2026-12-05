@@ -90,60 +90,6 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.ToTable("booking_histories", "hospital_bookings");
                 });
 
-            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingNotification", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("BookingId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamptz");
-
-                    b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<DateTimeOffset?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<bool>("IsRead")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Message")
-                        .IsRequired()
-                        .HasMaxLength(1024)
-                        .HasColumnType("character varying(1024)");
-
-                    b.Property<string>("NotificationType")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<Guid>("PatientId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("BookingId");
-
-                    b.HasIndex("PatientId");
-
-                    b.ToTable("booking_notifications", "hospital_bookings");
-                });
-
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.ClinicalVisit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -688,15 +634,6 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                 });
 
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingHistory", b =>
-                {
-                    b.HasOne("Erp.Modules.HospitalBookings.Entities.HospitalBooking", null)
-                        .WithMany()
-                        .HasForeignKey("BookingId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingNotification", b =>
                 {
                     b.HasOne("Erp.Modules.HospitalBookings.Entities.HospitalBooking", null)
                         .WithMany()

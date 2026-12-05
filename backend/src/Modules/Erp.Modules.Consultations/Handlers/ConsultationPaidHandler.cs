@@ -97,5 +97,19 @@ public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationP
                 DateTimeOffset.UtcNow), cancellationToken);
             throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
         }
+
+        var providerUserId = notification.ProviderUserId ?? await _db.ConsultantProfiles
+            .AsNoTracking()
+            .Where(p => p.Id == consultation.ConsultantProfileId)
+            .Select(p => (Guid?)p.UserId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        await _publisher.Publish(new ConsultationConfirmedIntegrationEvent(
+            consultation.Id,
+            consultation.PatientId,
+            providerUserId,
+            notification.TenantId ?? consultation.TenantId,
+            consultation.AgreedFeeAmount,
+            DateTimeOffset.UtcNow), cancellationToken);
     }
 }
