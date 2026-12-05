@@ -10,7 +10,14 @@ public sealed record CreateHospitalCenterRequest(
     bool AllowReceptionRescheduleOrSwap = false,
     Guid? TenantId = null);
 
-public sealed record UpdateHospitalSettingsRequest(bool AllowReceptionRescheduleOrSwap);
+public sealed record UpdateHospitalSettingsRequest(
+    bool AllowReceptionRescheduleOrSwap,
+    string? Reason = null);
+
+public sealed record UpdateTenantSettingsRequest(
+    bool AllowReceptionRescheduleOrSwap,
+    Guid? HospitalCenterId = null,
+    string? Reason = null);
 
 public sealed record CreateDepartmentRequest(
     string Name,

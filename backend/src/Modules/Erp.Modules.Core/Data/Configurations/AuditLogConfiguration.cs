@@ -35,6 +35,9 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
             .IsRequired()
             .HasConversion<string>();
 
+        builder.Property(a => a.Reason)
+            .HasMaxLength(1000);
+
         builder.Property(a => a.OldValuesJson)
             .HasColumnType("jsonb");
 

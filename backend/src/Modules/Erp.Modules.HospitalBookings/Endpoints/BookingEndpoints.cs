@@ -103,6 +103,7 @@ public static class BookingEndpoints
         ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
+        ISubscriptionStatusChecker subscriptionChecker,
         IPaymentGateway paymentGateway,
         IPublisher publisher,
         HttpContext httpContext,
@@ -129,6 +130,14 @@ public static class BookingEndpoints
             .FirstOrDefaultAsync(h => h.Id == slot.HospitalCenterId && !h.IsDeleted, ct);
         if (hospital is null)
             return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        if (hospital.TenantId.HasValue &&
+            !await subscriptionChecker.IsTenantSubscriptionActiveAsync(hospital.TenantId.Value, ct))
+        {
+            return Results.Json(
+                ErrorResponse.Forbidden("Hospital subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden);
+        }
 
         var transactionId = await paymentGateway.CreatePaymentIntentAsync(
             slot.ConsultationFee, request.Currency, $"Hospital Booking {slot.Id}", ct);
@@ -205,6 +214,7 @@ public static class BookingEndpoints
         ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
+        ISubscriptionStatusChecker subscriptionChecker,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -229,6 +239,20 @@ public static class BookingEndpoints
 
             if (slot is null)
                 return Results.NotFound(ErrorResponse.NotFound("Schedule slot could not be found.", code: "SLOT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+            var slotHospital = await db.HospitalCenters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(h => h.Id == slot.HospitalCenterId && !h.IsDeleted, ct);
+            if (slotHospital is null)
+                return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+            if (slotHospital.TenantId.HasValue &&
+                !await subscriptionChecker.IsTenantSubscriptionActiveAsync(slotHospital.TenantId.Value, ct))
+            {
+                return Results.Json(
+                    ErrorResponse.Forbidden("Hospital subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
 
             var hasOnlinePaidBooking = await db.Bookings
                 .AsNoTracking()
@@ -305,6 +329,20 @@ public static class BookingEndpoints
                 request.ScheduledStartUtc.Value >= request.ScheduledEndUtc.Value)
             {
                 return Results.BadRequest(ErrorResponse.BadRequest("HospitalCenterId, DepartmentId, DoctorUserId, and valid ScheduledStartUtc/ScheduledEndUtc are required when ScheduleSlotId is omitted.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
+            }
+
+            var hospital = await db.HospitalCenters
+                .AsNoTracking()
+                .FirstOrDefaultAsync(h => h.Id == request.HospitalCenterId.Value && !h.IsDeleted, ct);
+            if (hospital is null)
+                return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+            if (hospital.TenantId.HasValue &&
+                !await subscriptionChecker.IsTenantSubscriptionActiveAsync(hospital.TenantId.Value, ct))
+            {
+                return Results.Json(
+                    ErrorResponse.Forbidden("Hospital subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
+                    statusCode: StatusCodes.Status403Forbidden);
             }
 
             var department = await db.Departments

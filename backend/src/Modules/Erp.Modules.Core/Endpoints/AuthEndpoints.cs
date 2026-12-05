@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
@@ -22,24 +23,6 @@ public static class AuthEndpoints
             .RequireRateLimiting("auth")
             .WithName("RegisterPatient")
             .Produces<RegisterPatientResponse>(StatusCodes.Status200OK)
-            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
-            .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
-            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
-
-        group.MapPost("/register-pharmacist", RegisterPharmacist)
-            .AllowAnonymous()
-            .RequireRateLimiting("auth")
-            .WithName("RegisterPharmacist")
-            .Produces<RegisterPharmacistResponse>(StatusCodes.Status200OK)
-            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
-            .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
-            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
-
-        group.MapPost("/register-consultant", RegisterConsultant)
-            .AllowAnonymous()
-            .RequireRateLimiting("auth")
-            .WithName("RegisterConsultant")
-            .Produces<RegisterConsultantResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
             .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
@@ -125,89 +108,6 @@ public static class AuthEndpoints
             user.Role.ToString()));
     }
 
-    private static async Task<IResult> RegisterPharmacist(
-        RegisterPharmacistRequest request,
-        CoreDbContext db,
-        IPasswordHasher passwordHasher,
-        JwtTokenGenerator tokenGenerator,
-        HttpContext httpContext,
-        CancellationToken ct)
-    {
-        if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == request.Email, ct))
-            return Results.Conflict(ErrorResponse.Conflict("This email address is already registered.", code: "EMAIL_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
-
-        var passwordHash = passwordHasher.Hash(request.Password);
-        var user = User.Create(request.TenantId, request.Email, request.PhoneNumber, passwordHash, request.FullName, UserRole.Pharmacist);
-
-        db.Users.Add(user);
-        await db.SaveChangesAsync(ct);
-
-        var token = tokenGenerator.GenerateToken(user);
-
-        return Results.Ok(new RegisterPharmacistResponse(
-            token,
-            user.Id,
-            user.Role.ToString(),
-            user.TenantId));
-    }
-
-    private static async Task<IResult> RegisterConsultant(
-        RegisterConsultantRequest request,
-        CoreDbContext db,
-        IPasswordHasher passwordHasher,
-        JwtTokenGenerator tokenGenerator,
-        HttpContext httpContext,
-        CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(request.Email) ||
-            string.IsNullOrWhiteSpace(request.PhoneNumber) ||
-            string.IsNullOrWhiteSpace(request.Password) ||
-            string.IsNullOrWhiteSpace(request.FullName))
-        {
-            return Results.BadRequest(ErrorResponse.BadRequest(
-                "Email, phone number, password, and full name are required.",
-                code: "VALIDATION_ERROR",
-                traceId: httpContext.TraceIdentifier));
-        }
-
-        var roleInput = !string.IsNullOrWhiteSpace(request.Role)
-            ? request.Role.Trim()
-            : request.ConsultantType?.Trim() ?? "Pharmacist";
-
-        UserRole userRole;
-        if (string.Equals(roleInput, "Pharmacist", StringComparison.OrdinalIgnoreCase))
-            userRole = UserRole.Pharmacist;
-        else if (string.Equals(roleInput, "Doctor", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(roleInput, "Specialist", StringComparison.OrdinalIgnoreCase))
-            userRole = UserRole.Doctor;
-        else
-            return Results.BadRequest(ErrorResponse.BadRequest(
-                "Consultant role must be Pharmacist, Doctor, or Specialist.",
-                code: "VALIDATION_ERROR",
-                traceId: httpContext.TraceIdentifier));
-
-        if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == request.Email, ct))
-            return Results.Conflict(ErrorResponse.Conflict("This email address is already registered.", code: "EMAIL_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
-
-        var passwordHash = passwordHasher.Hash(request.Password);
-        var user = User.Create(request.TenantId, request.Email, request.PhoneNumber, passwordHash, request.FullName, userRole);
-
-        var (refreshToken, rawRefreshToken) = RefreshToken.Create(user.Id);
-        db.Users.Add(user);
-        db.RefreshTokens.Add(refreshToken);
-        await db.SaveChangesAsync(ct);
-
-        var token = tokenGenerator.GenerateToken(user);
-
-        return Results.Ok(new RegisterConsultantResponse(
-            token,
-            token,
-            rawRefreshToken,
-            user.Id,
-            user.Role.ToString(),
-            user.TenantId));
-    }
-
     private static async Task<IResult> RegisterStaff(
         RegisterStaffRequest request,
         ICurrentUserService currentUser,
@@ -236,14 +136,38 @@ public static class AuthEndpoints
                 traceId: httpContext.TraceIdentifier));
         }
 
+        var isTenantAdmin = string.Equals(currentUser.Role, "TenantAdmin", StringComparison.OrdinalIgnoreCase);
+        if (isTenantAdmin)
+        {
+            if (role == UserRole.TenantAdmin)
+                return Results.Json(ErrorResponse.Forbidden("Tenant admins can only provision Doctor, Reception, or Nurse accounts.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+
+            if (!currentUser.TenantId.HasValue || (request.TenantId.HasValue && request.TenantId.Value != currentUser.TenantId.Value))
+                return Results.Json(ErrorResponse.Forbidden("You do not have permission to provision staff for another tenant.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+        }
+
         if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == request.Email, ct))
             return Results.Conflict(ErrorResponse.Conflict("This email address is already registered.", code: "EMAIL_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
 
+        if (await db.Users.AsNoTracking().AnyAsync(u => u.PhoneNumber == request.PhoneNumber, ct))
+            return Results.Conflict(ErrorResponse.Conflict("This phone number is already registered.", code: "PHONE_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
+
         var passwordHash = passwordHasher.Hash(request.Password);
-        var tenantId = request.TenantId ?? currentUser.TenantId;
+        var tenantId = isTenantAdmin ? currentUser.TenantId : (request.TenantId ?? currentUser.TenantId);
         var user = User.Create(tenantId, request.Email, request.PhoneNumber, passwordHash, request.FullName, role);
 
         db.Users.Add(user);
+        db.AuditLogs.Add(AuditLog.Create(
+            currentUser.UserId,
+            tenantId,
+            "Core",
+            "User",
+            user.Id.ToString(),
+            AuditActionType.CreateUser,
+            null,
+            JsonSerializer.Serialize(new { user.Email, Role = user.Role.ToString(), user.TenantId }),
+            "Staff provisioned via register-staff"));
+
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(new RegisterStaffResponse(user.Id, user.Email, user.FullName, user.Role.ToString(), user.TenantId));
@@ -405,36 +329,6 @@ public static class AuthEndpoints
         Guid UserId,
         Guid PatientId,
         string Role);
-
-    public sealed record RegisterPharmacistRequest(
-        string Email,
-        string PhoneNumber,
-        string Password,
-        string FullName,
-        Guid? TenantId = null);
-
-    public sealed record RegisterPharmacistResponse(
-        string Token,
-        Guid UserId,
-        string Role,
-        Guid? TenantId);
-
-    public sealed record RegisterConsultantRequest(
-        string Email,
-        string PhoneNumber,
-        string Password,
-        string FullName,
-        string? Role = null,
-        string? ConsultantType = null,
-        Guid? TenantId = null);
-
-    public sealed record RegisterConsultantResponse(
-        string Token,
-        string AccessToken,
-        string RefreshToken,
-        Guid UserId,
-        string Role,
-        Guid? TenantId);
 
     public sealed record LoginRequest(
         string EmailOrPhone,

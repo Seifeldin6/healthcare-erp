@@ -193,12 +193,6 @@ namespace Erp.Modules.Consultations.Data.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
-                    b.Property<string>("ConsultantType")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("Pharmacist");
-
                     b.Property<decimal>("ConsultationFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -225,6 +219,15 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<string>("Specialization")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("SubscriptionExpiresAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("SubscriptionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending");
 
                     b.Property<string>("SyndicateLicenseNumber")
                         .IsRequired()

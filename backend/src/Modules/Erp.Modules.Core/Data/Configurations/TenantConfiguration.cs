@@ -27,6 +27,11 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
             .IsRequired()
             .HasConversion<string>();
 
+        builder.Property(t => t.SubscriptionStatus)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasDefaultValue(Erp.SharedKernel.Enums.SubscriptionStatus.Pending);
+
         builder.Property(t => t.EnabledModulesJson)
             .IsRequired()
             .HasColumnType("jsonb");
@@ -37,7 +42,7 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.Property(t => t.IsDeleted)
             .IsRequired();
 
-        builder.Property(t => t.SubscriptionEndsAtUtc)
+        builder.Property(t => t.SubscriptionExpiresAtUtc)
             .HasColumnType("timestamptz");
 
         builder.Property(t => t.CreatedAtUtc)

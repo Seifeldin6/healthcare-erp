@@ -1,13 +1,16 @@
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
+using Erp.SharedKernel.Enums;
 using Erp.SharedKernel.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Erp.Modules.Core.Data;
 
 public static class CoreDbSeeder
 {
     public static readonly Guid DefaultTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    public static readonly Guid DefaultSuperAdminUserId = Guid.Parse("99999999-9999-9999-9999-999999999999");
     public static readonly Guid DefaultPharmacistUserId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     public static readonly Guid DefaultPatientUserId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     public static readonly Guid DefaultPatientId = Guid.Parse("44444444-4444-4444-4444-444444444444");
@@ -15,9 +18,59 @@ public static class CoreDbSeeder
     public static readonly Guid DefaultReceptionUserId = Guid.Parse("77777777-7777-7777-7777-777777777777");
     public static readonly Guid DefaultHospitalDoctorUserId = Guid.Parse("88888888-8888-8888-8888-888888888888");
 
-    public static async Task SeedAsync(CoreDbContext db, IPasswordHasher passwordHasher, CancellationToken ct = default)
+    public static Task SeedAsync(
+        CoreDbContext db,
+        IPasswordHasher passwordHasher,
+        CancellationToken ct = default)
+        => SeedAsync(db, passwordHasher, null, null, ct);
+
+    public static async Task SeedAsync(
+        CoreDbContext db,
+        IPasswordHasher passwordHasher,
+        IConfiguration? configuration,
+        bool? isDevelopment,
+        CancellationToken ct = default)
     {
-        if (!await db.Tenants.AnyAsync(t => t.Id == DefaultTenantId, ct))
+        var devMode = isDevelopment ??
+            string.Equals(
+                Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"),
+                "Development",
+                StringComparison.OrdinalIgnoreCase);
+
+        var superAdminEmail = Environment.GetEnvironmentVariable("SUPERADMIN_EMAIL")
+            ?? configuration?["SUPERADMIN_EMAIL"];
+        var superAdminPassword = Environment.GetEnvironmentVariable("SUPERADMIN_PASSWORD")
+            ?? configuration?["SUPERADMIN_PASSWORD"];
+
+        if (string.IsNullOrWhiteSpace(superAdminEmail) && devMode)
+            superAdminEmail = "superadmin@erp.local";
+
+        if (string.IsNullOrWhiteSpace(superAdminPassword) && devMode)
+            superAdminPassword = "Password123!";
+
+        if (!string.IsNullOrWhiteSpace(superAdminEmail) &&
+            !string.IsNullOrWhiteSpace(superAdminPassword) &&
+            !await db.Users.AnyAsync(u => u.Role == UserRole.SuperAdmin && !u.IsDeleted, ct))
+        {
+            var emailNormalized = superAdminEmail.Trim();
+            if (!await db.Users.AnyAsync(u => u.Email == emailNormalized, ct))
+            {
+                var superAdmin = User.Create(
+                    DefaultSuperAdminUserId,
+                    tenantId: null,
+                    email: emailNormalized,
+                    phoneNumber: "+201000000000",
+                    passwordHash: passwordHasher.Hash(superAdminPassword),
+                    fullName: "Platform Super Administrator",
+                    role: UserRole.SuperAdmin);
+
+                db.Users.Add(superAdmin);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        var existingTenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == DefaultTenantId, ct);
+        if (existingTenant is null)
         {
             var tenant = Tenant.Create(
                 DefaultTenantId,
@@ -25,9 +78,18 @@ public static class CoreDbSeeder
                 tenantType: TenantType.Hospital,
                 subscriptionPlan: SubscriptionPlan.Enterprise,
                 enabledModulesJson: "[\"Core\", \"Consultations\", \"HospitalBookings\"]",
-                subscriptionEndsAtUtc: DateTime.UtcNow.AddYears(1));
+                subscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddYears(1),
+                subscriptionStatus: SubscriptionStatus.Active);
 
             db.Tenants.Add(tenant);
+            await db.SaveChangesAsync(ct);
+        }
+        else if (existingTenant.SubscriptionStatus == SubscriptionStatus.Pending)
+        {
+            existingTenant.UpdateSubscription(
+                SubscriptionStatus.Active,
+                existingTenant.SubscriptionPlan,
+                existingTenant.SubscriptionExpiresAtUtc ?? DateTimeOffset.UtcNow.AddYears(1));
             await db.SaveChangesAsync(ct);
         }
 

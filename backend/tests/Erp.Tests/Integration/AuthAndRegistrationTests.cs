@@ -74,27 +74,41 @@ public class AuthAndRegistrationTests
     }
 
     [Fact]
-    public async Task RegisterPharmacist_Succeeds_And_ReturnsValidToken()
+    public async Task PublicNonPatientRegistration_Endpoints_AreDisabled()
     {
         var client = _factory.CreateClient();
-        var suffix = Guid.NewGuid().ToString("N")[..8];
-        var email = $"pharmacist_{suffix}@erp.local";
-        var phone = $"+2010{Random.Shared.Next(10000000, 99999999)}";
 
-        var response = await client.PostAsJsonAsync("/api/core/auth/register-pharmacist", new AuthEndpoints.RegisterPharmacistRequest(
-            Email: email,
-            PhoneNumber: phone,
-            Password: "Password123!",
-            FullName: $"Dr. Pharmacist {suffix}",
-            TenantId: null), TestAuthHelper.JsonOptions);
+        var pharmRes = await client.PostAsJsonAsync("/api/core/auth/register-pharmacist", new
+        {
+            Email = "blocked.pharm@erp.local",
+            PhoneNumber = "+201099990001",
+            Password = "Password123!",
+            FullName = "Blocked Pharm"
+        }, TestAuthHelper.JsonOptions);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, pharmRes.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<AuthEndpoints.RegisterPharmacistResponse>(TestAuthHelper.JsonOptions);
-        Assert.NotNull(result);
-        Assert.False(string.IsNullOrWhiteSpace(result.Token));
-        Assert.NotEqual(Guid.Empty, result.UserId);
-        Assert.Equal("Pharmacist", result.Role);
+        var consultantRes = await client.PostAsJsonAsync("/api/core/auth/register-consultant", new
+        {
+            Email = "blocked.consultant@erp.local",
+            PhoneNumber = "+201099990002",
+            Password = "Password123!",
+            FullName = "Blocked Consultant"
+        }, TestAuthHelper.JsonOptions);
+
+        Assert.Equal(HttpStatusCode.NotFound, consultantRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_WithSeededSuperAdmin_Succeeds_And_VerifiesJwtClaims()
+    {
+        var client = _factory.CreateClient();
+        var login = await TestAuthHelper.LoginAsync(client, "superadmin@erp.local", "Password123!");
+
+        Assert.NotNull(login);
+        Assert.Equal("SuperAdmin", login.Role);
+        Assert.Null(login.TenantId);
+        Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
     }
 
     [Fact]

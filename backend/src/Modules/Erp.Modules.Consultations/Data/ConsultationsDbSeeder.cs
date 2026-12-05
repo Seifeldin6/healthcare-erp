@@ -1,5 +1,6 @@
 using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
+using Erp.SharedKernel.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Modules.Consultations.Data;
@@ -12,7 +13,8 @@ public static class ConsultationsDbSeeder
 
     public static async Task SeedAsync(ConsultationsDbContext db, CancellationToken ct = default)
     {
-        if (!await db.ConsultantProfiles.AnyAsync(p => p.UserId == DefaultConsultantUserId, ct))
+        var existingProfile = await db.ConsultantProfiles.FirstOrDefaultAsync(p => p.UserId == DefaultConsultantUserId, ct);
+        if (existingProfile is null)
         {
             var profile = ConsultantProfile.Create(
                 DefaultConsultantProfileId,
@@ -23,12 +25,20 @@ public static class ConsultationsDbSeeder
                 specialization: ConsultationSpecialization.HerbalAndComplementaryMedicine,
                 bio: "Licensed clinical pharmacist specializing in herbal pharmacology, natural remedies, and drug-herb interactions.",
                 consultationFee: 150.00m,
-                consultantType: ConsultantType.Pharmacist);
+                subscriptionStatus: SubscriptionStatus.Active,
+                subscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddYears(1));
 
             profile.Approve();
             profile.SetAvailability(true);
 
             db.ConsultantProfiles.Add(profile);
+            await db.SaveChangesAsync(ct);
+        }
+        else if (existingProfile.SubscriptionStatus == SubscriptionStatus.Pending)
+        {
+            existingProfile.UpdateSubscription(
+                SubscriptionStatus.Active,
+                existingProfile.SubscriptionExpiresAtUtc ?? DateTimeOffset.UtcNow.AddYears(1));
             await db.SaveChangesAsync(ct);
         }
 

@@ -2,6 +2,30 @@
 
 ```mermaid
 classDiagram
+    class Tenant {
+        +Guid Id
+        +string Name
+        +TenantType TenantType
+        +SubscriptionPlan SubscriptionPlan
+        +SubscriptionStatus SubscriptionStatus
+        +DateTimeOffset? SubscriptionExpiresAtUtc
+        +bool IsActive
+        +UpdateSubscription(status, plan, expiresAtUtc) void
+        +SetActive(isActive) void
+    }
+
+    class AuditLog {
+        +Guid Id
+        +Guid? UserId
+        +Guid? TenantId
+        +string ModuleName
+        +string EntityName
+        +string EntityId
+        +AuditActionType ActionType
+        +string? Reason
+        +DateTime OccurredAtUtc
+    }
+
     class User {
         +Guid Id
         +Guid? TenantId
@@ -11,6 +35,7 @@ classDiagram
         +UserRole Role
         +bool IsActive
         +Create() User
+        +SetActive(isActive) void
     }
 
     class RefreshToken {
@@ -55,13 +80,16 @@ classDiagram
     class ConsultantProfile {
         +Guid Id
         +Guid UserId
-        +ConsultantType ConsultantType
         +ConsultationSpecialization Specialization
         +VerificationStatus VerificationStatus
+        +SubscriptionStatus SubscriptionStatus
+        +DateTimeOffset? SubscriptionExpiresAtUtc
         +decimal ConsultationFee
         +bool IsAvailableForRequests
         +Approve() void
         +SetAvailability(isAvailable) void
+        +UpdateSubscription(status, expiresAtUtc) void
+        +HasActiveSubscription(utcNow) bool
         +UpdateDetails(...) void
     }
 
@@ -172,6 +200,30 @@ classDiagram
         <<interface>>
         +GetUserNamesByIdsAsync(userIds) Dictionary
         +GetPatientNamesByIdsAsync(patientIds) Dictionary
+    }
+
+    class ISubscriptionStatusChecker {
+        <<interface>>
+        +IsTenantSubscriptionActiveAsync(tenantId) bool
+    }
+
+    class IUserProvisioningService {
+        <<interface>>
+        +ProvisionUserAsync(request) ProvisionUserResult
+        +CompensateDeleteUserAsync(userId) void
+    }
+
+    class IAuditLogService {
+        <<interface>>
+        +LogAsync(actorUserId, tenantId, moduleName, entityName, entityId, actionType, oldValuesJson, newValuesJson, reason) void
+    }
+
+    class TenantProvisionedIntegrationEvent {
+        <<event>>
+        +Guid TenantId
+        +string TenantName
+        +string TenantType
+        +DateTimeOffset OccurredAtUtc
     }
 
     class IVideoProvider {

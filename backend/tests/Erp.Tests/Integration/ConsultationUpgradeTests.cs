@@ -6,6 +6,7 @@ using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Endpoints;
 using Erp.Modules.Consultations.Enums;
 using Erp.Modules.Core.Endpoints;
+using Erp.SharedKernel.Enums;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
@@ -30,44 +31,41 @@ public class ConsultationUpgradeTests
         var rootClient = _factory.CreateClient();
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
-        var docRegRes = await rootClient.PostAsJsonAsync(
-            "/api/core/auth/register-consultant",
-            new AuthEndpoints.RegisterConsultantRequest(
-                Email: $"dr.ortho.{suffix}@erp.local",
+        var superAdminLogin = await TestAuthHelper.LoginAsync(rootClient, "superadmin@erp.local", "Password123!");
+        var superAdminClient = TestAuthHelper.CreateAuthenticatedClient(_factory, superAdminLogin.AccessToken);
+
+        var docEmail = $"dr.ortho.{suffix}@erp.local";
+        var docRes = await superAdminClient.PostAsJsonAsync(
+            "/api/admin/consultants",
+            new AdminConsultantEndpoints.ProvisionConsultantRequest(
+                Email: docEmail,
                 PhoneNumber: $"+2011{Random.Shared.Next(10000000, 99999999)}",
                 Password: "Password123!",
                 FullName: $"Dr. Ortho {suffix}",
-                Role: "Doctor",
-                ConsultantType: "Doctor"),
-            TestAuthHelper.JsonOptions);
-
-        Assert.Equal(HttpStatusCode.OK, docRegRes.StatusCode);
-        var docAuth = await docRegRes.Content.ReadFromJsonAsync<AuthEndpoints.RegisterConsultantResponse>(TestAuthHelper.JsonOptions);
-        Assert.NotNull(docAuth);
-        Assert.Equal("Doctor", docAuth.Role);
-
-        var docClient = TestAuthHelper.CreateAuthenticatedClient(_factory, docAuth.AccessToken);
-
-        var profileRes = await docClient.PostAsJsonAsync(
-            "/api/consultations/consultants/me/profile",
-            new ConsultantEndpoints.UpsertConsultantProfileRequest(
                 SyndicateLicenseNumber: $"DOC-ORTHO-{suffix}",
                 Specialization: ConsultationSpecialization.Orthopedics,
-                Bio: "Orthopedic spine and joint specialist.",
                 ConsultationFee: 300.00m,
-                ConsultantType: ConsultantType.Doctor),
+                SubscriptionStatus: SubscriptionStatus.Active,
+                SubscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(30),
+                Bio: "Orthopedic spine and joint specialist.",
+                AutoApprove: true,
+                Reason: "Integration test provisioning"),
             TestAuthHelper.JsonOptions);
 
-        Assert.Equal(HttpStatusCode.OK, profileRes.StatusCode);
-        var docProfile = await profileRes.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, docRes.StatusCode);
+        var docProfile = await docRes.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(docProfile);
-        Assert.Equal("Doctor", docProfile.ConsultantType);
         Assert.Equal("Orthopedics", docProfile.Specialization);
+        Assert.Equal("Active", docProfile.SubscriptionStatus);
+
+        var docLogin = await TestAuthHelper.LoginAsync(rootClient, docEmail, "Password123!");
+        Assert.Equal("Consultant", docLogin.Role);
+        var docClient = TestAuthHelper.CreateAuthenticatedClient(_factory, docLogin.AccessToken);
 
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.AccessToken);
 
-        var orthoListRes = await patientClient.GetAsync("/api/consultations/consultants?consultantType=Doctor&specialization=Orthopedics&pageNumber=1&pageSize=20");
+        var orthoListRes = await patientClient.GetAsync("/api/consultations/consultants?specialization=Orthopedics&pageNumber=1&pageSize=20");
         Assert.Equal(HttpStatusCode.OK, orthoListRes.StatusCode);
         var orthoList = await orthoListRes.Content.ReadFromJsonAsync<PagedResult<ConsultantEndpoints.ConsultantResponse>>(TestAuthHelper.JsonOptions);
         Assert.NotNull(orthoList);

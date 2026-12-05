@@ -30,21 +30,22 @@ erDiagram
         varchar Name
         varchar TenantType "Hospital | Clinic | Pharmacy"
         varchar SubscriptionPlan "Basic | Pro | Enterprise"
+        varchar SubscriptionStatus "Pending | Active | Suspended | Expired"
         jsonb EnabledModulesJson
         boolean IsActive
         boolean IsDeleted
-        timestamptz SubscriptionEndsAtUtc
+        timestamptz SubscriptionExpiresAtUtc
         timestamptz CreatedAtUtc
     }
 
     CORE_USERS {
         uuid Id PK
-        uuid TenantId FK "Nullable for Global Patients and Freelance Consultants"
+        uuid TenantId FK "Nullable for Global Patients, SuperAdmins, and Freelance Consultants"
         varchar Email UK
         varchar PhoneNumber UK
         varchar PasswordHash
         varchar FullName
-        varchar Role "SuperAdmin | TenantAdmin | Doctor | Pharmacist | Nurse | Reception | Patient"
+        varchar Role "SuperAdmin | TenantAdmin | Doctor | Pharmacist | Consultant | Nurse | Reception | Patient"
         boolean IsActive
         boolean IsDeleted
         timestamptz CreatedAtUtc
@@ -103,12 +104,13 @@ erDiagram
 
     CORE_AUDIT_LOGS {
         uuid Id PK
-        uuid UserId "Loose Reference to User or System"
+        uuid UserId "ActorUserId - Loose Reference to User or System"
         uuid TenantId "Nullable"
         varchar ModuleName
         varchar EntityName
-        varchar EntityId
-        varchar ActionType "Create | Update | SoftDelete | AccessClinicalSummary"
+        varchar EntityId "TargetEntityId"
+        varchar ActionType "Create | Update | SoftDelete | AccessClinicalSummary | CreateSuperAdmin | UpdateSuperAdminStatus | CreateTenant | UpdateTenantSubscription | CreateUser | UpdateUserStatus | CreateConsultant | UpdateConsultantSubscription | UpdateHospitalSettings"
+        varchar Reason "Nullable audit reason"
         jsonb OldValuesJson
         jsonb NewValuesJson
         timestamptz OccurredAtUtc
@@ -118,11 +120,12 @@ erDiagram
         uuid Id PK
         uuid UserId FK "Unique Reference to CORE_USERS"
         uuid TenantId FK "Nullable for Independent Freelance Consultant"
-        varchar ConsultantType "Pharmacist | Doctor | Specialist"
         varchar SyndicateLicenseNumber UK
         varchar LicenseDocumentUrl
         varchar VerificationStatus "PendingReview | Approved | Rejected | Suspended"
-        varchar Specialization "ClinicalPharmacy | HerbalAndComplementaryMedicine | HerbalMedicine | Orthopedics | InternalMedicine | Dermatology | Nutrition | GeneralPractice"
+        varchar Specialization "GeneralMedicine | Nutrition | Orthopedics | Cardiology | Pulmonology | Dermatology | Pediatrics | InternalMedicine | Neurology | Psychiatry | Gynecology | Ophthalmology | ENT | Urology | ClinicalPharmacy | HerbalAndComplementaryMedicine | HerbalMedicine | GeneralPractice"
+        varchar SubscriptionStatus "Pending | Active | Suspended | Expired"
+        timestamptz SubscriptionExpiresAtUtc
         varchar Bio
         decimal ConsultationFee
         boolean IsAvailableForRequests
@@ -186,7 +189,7 @@ erDiagram
         uuid Id PK
         uuid ChatRoomId FK
         uuid SenderUserId FK
-        varchar SenderRole "Patient | Pharmacist | Doctor | System"
+        varchar SenderRole "Patient | Pharmacist | Consultant | Doctor | System"
         varchar MessageType "Text | Image | File | SystemNotice"
         text MessageContent
         varchar AttachmentUrl

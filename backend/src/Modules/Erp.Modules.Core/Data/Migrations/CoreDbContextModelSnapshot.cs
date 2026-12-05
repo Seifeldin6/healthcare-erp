@@ -68,6 +68,10 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<string>("OldValuesJson")
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid");
 
@@ -374,12 +378,18 @@ namespace Erp.Modules.Core.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
-                    b.Property<DateTime?>("SubscriptionEndsAtUtc")
+                    b.Property<DateTimeOffset?>("SubscriptionExpiresAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<string>("SubscriptionPlan")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("SubscriptionStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending");
 
                     b.Property<string>("TenantType")
                         .IsRequired()

@@ -48,4 +48,10 @@ public class User : BaseEntity
         user.Id = id;
         return user;
     }
+
+    public void SetActive(bool isActive)
+    {
+        IsActive = isActive;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 }

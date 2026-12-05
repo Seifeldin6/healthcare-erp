@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.Modules.HospitalBookings.Data;
 using Erp.Modules.HospitalBookings.Entities;
 using Erp.Modules.HospitalBookings.Enums;
@@ -26,12 +27,14 @@ public static class HospitalDirectoryEndpoints
             .RequireAuthorization("HospitalAdmin")
             .WithName("CreateHospitalCenter")
             .Produces<HospitalCenterResponse>(StatusCodes.Status201Created)
-            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest);
+            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden);
 
         group.MapPut("/hospitals/{id:guid}/settings", UpdateHospitalSettings)
             .RequireAuthorization("HospitalAdmin")
             .WithName("UpdateHospitalSettings")
             .Produces<HospitalCenterResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
         group.MapPost("/hospitals/{id:guid}/departments", AddDepartment)
@@ -39,6 +42,7 @@ public static class HospitalDirectoryEndpoints
             .WithName("AddHospitalDepartment")
             .Produces<DepartmentResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
         group.MapPost("/schedules/slots", CreateScheduleSlots)
@@ -46,6 +50,7 @@ public static class HospitalDirectoryEndpoints
             .WithName("CreateHospitalScheduleSlots")
             .Produces<IReadOnlyList<ScheduleSlotResponse>>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
@@ -60,6 +65,13 @@ public static class HospitalDirectoryEndpoints
             .RequireAuthorization()
             .WithName("GetHospitalScheduleSlots")
             .Produces<PagedResult<ScheduleSlotResponse>>(StatusCodes.Status200OK);
+
+        app.MapPatch("/api/tenant/settings", UpdateTenantSettings)
+            .RequireAuthorization("TenantAdmin")
+            .WithName("UpdateTenantHospitalSettings")
+            .Produces<HospitalCenterResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
         return app;
     }
@@ -98,14 +110,21 @@ public static class HospitalDirectoryEndpoints
         CreateHospitalCenterRequest request,
         ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
+        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             return Results.BadRequest(ErrorResponse.BadRequest("Hospital or center name is required.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
 
+        var isTenantAdmin = string.Equals(currentUser.Role, "TenantAdmin", StringComparison.OrdinalIgnoreCase);
+        if (isTenantAdmin && (!currentUser.TenantId.HasValue || (request.TenantId.HasValue && request.TenantId.Value != currentUser.TenantId.Value)))
+            return Results.Json(ErrorResponse.Forbidden("You do not have permission to create a hospital for another tenant.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+
+        var tenantId = isTenantAdmin ? currentUser.TenantId : (request.TenantId ?? currentUser.TenantId);
+
         var center = HospitalCenter.Create(
-            request.TenantId ?? currentUser.TenantId,
+            tenantId,
             request.Name.Trim(),
             request.CenterType,
             request.Address,
@@ -115,13 +134,27 @@ public static class HospitalDirectoryEndpoints
         db.HospitalCenters.Add(center);
         await db.SaveChangesAsync(ct);
 
+        await auditLogService.LogAsync(
+            currentUser.UserId,
+            center.TenantId,
+            "HospitalBookings",
+            "HospitalCenter",
+            center.Id.ToString(),
+            "Create",
+            null,
+            JsonSerializer.Serialize(new { center.Name, center.AllowReceptionRescheduleOrSwap }),
+            null,
+            ct);
+
         return Results.Created($"/api/hospital-bookings/hospitals/{center.Id}", MapHospital(center, []));
     }
 
     private static async Task<IResult> UpdateHospitalSettings(
         Guid id,
         UpdateHospitalSettingsRequest request,
+        ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
+        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -129,8 +162,27 @@ public static class HospitalDirectoryEndpoints
         if (center is null)
             return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
 
+        if (string.Equals(currentUser.Role, "TenantAdmin", StringComparison.OrdinalIgnoreCase) &&
+            (!currentUser.TenantId.HasValue || center.TenantId != currentUser.TenantId.Value))
+        {
+            return Results.Json(ErrorResponse.Forbidden("You do not have permission to modify another tenant's hospital settings.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var oldJson = JsonSerializer.Serialize(new { center.AllowReceptionRescheduleOrSwap });
         center.SetReceptionPermission(request.AllowReceptionRescheduleOrSwap);
         await db.SaveChangesAsync(ct);
+
+        await auditLogService.LogAsync(
+            currentUser.UserId,
+            center.TenantId,
+            "HospitalBookings",
+            "HospitalCenter",
+            center.Id.ToString(),
+            "UpdateHospitalSettings",
+            oldJson,
+            JsonSerializer.Serialize(new { center.AllowReceptionRescheduleOrSwap }),
+            request.Reason,
+            ct);
 
         var departments = await db.Departments
             .AsNoTracking()
@@ -141,9 +193,90 @@ public static class HospitalDirectoryEndpoints
         return Results.Ok(MapHospital(center, departments));
     }
 
+    private static async Task<IResult> UpdateTenantSettings(
+        UpdateTenantSettingsRequest request,
+        ICurrentUserService currentUser,
+        HospitalBookingsDbContext db,
+        IAuditLogService auditLogService,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (!currentUser.TenantId.HasValue || currentUser.TenantId.Value == Guid.Empty)
+            return Results.Json(ErrorResponse.Forbidden("Tenant context is missing for this account.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+
+        var tenantId = currentUser.TenantId.Value;
+
+        HospitalCenter? targetCenter;
+        if (request.HospitalCenterId.HasValue)
+        {
+            targetCenter = await db.HospitalCenters
+                .FirstOrDefaultAsync(h => h.Id == request.HospitalCenterId.Value && !h.IsDeleted, ct);
+
+            if (targetCenter is null)
+                return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+            if (targetCenter.TenantId != tenantId)
+                return Results.Json(ErrorResponse.Forbidden("You do not have permission to modify another tenant's hospital settings.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+
+            var oldJson = JsonSerializer.Serialize(new { targetCenter.AllowReceptionRescheduleOrSwap });
+            targetCenter.SetReceptionPermission(request.AllowReceptionRescheduleOrSwap);
+            await db.SaveChangesAsync(ct);
+
+            await auditLogService.LogAsync(
+                currentUser.UserId,
+                tenantId,
+                "HospitalBookings",
+                "HospitalCenter",
+                targetCenter.Id.ToString(),
+                "UpdateHospitalSettings",
+                oldJson,
+                JsonSerializer.Serialize(new { targetCenter.AllowReceptionRescheduleOrSwap }),
+                request.Reason,
+                ct);
+        }
+        else
+        {
+            var tenantCenters = await db.HospitalCenters
+                .Where(h => h.TenantId == tenantId && !h.IsDeleted)
+                .OrderBy(h => h.CreatedAtUtc)
+                .ToListAsync(ct);
+
+            if (tenantCenters.Count == 0)
+                return Results.NotFound(ErrorResponse.NotFound("No hospital center was found for this tenant.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+            var oldValues = tenantCenters.Select(c => new { c.Id, c.AllowReceptionRescheduleOrSwap }).ToList();
+            foreach (var center in tenantCenters)
+                center.SetReceptionPermission(request.AllowReceptionRescheduleOrSwap);
+
+            await db.SaveChangesAsync(ct);
+
+            targetCenter = tenantCenters[0];
+            await auditLogService.LogAsync(
+                currentUser.UserId,
+                tenantId,
+                "HospitalBookings",
+                "HospitalCenter",
+                targetCenter.Id.ToString(),
+                "UpdateHospitalSettings",
+                JsonSerializer.Serialize(oldValues),
+                JsonSerializer.Serialize(new { AllowReceptionRescheduleOrSwap = request.AllowReceptionRescheduleOrSwap }),
+                request.Reason,
+                ct);
+        }
+
+        var departments = await db.Departments
+            .AsNoTracking()
+            .Where(d => d.HospitalCenterId == targetCenter.Id && !d.IsDeleted)
+            .Select(d => new DepartmentResponse(d.Id, d.HospitalCenterId, d.Name, d.Specialty, d.RoomNumber, d.IsActive))
+            .ToListAsync(ct);
+
+        return Results.Ok(MapHospital(targetCenter, departments));
+    }
+
     private static async Task<IResult> AddDepartment(
         Guid id,
         CreateDepartmentRequest request,
+        ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
         HttpContext httpContext,
         CancellationToken ct)
@@ -151,9 +284,15 @@ public static class HospitalDirectoryEndpoints
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Specialty))
             return Results.BadRequest(ErrorResponse.BadRequest("Department name and specialty are required.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
 
-        var hospitalExists = await db.HospitalCenters.AsNoTracking().AnyAsync(h => h.Id == id && !h.IsDeleted, ct);
-        if (!hospitalExists)
+        var hospital = await db.HospitalCenters.AsNoTracking().FirstOrDefaultAsync(h => h.Id == id && !h.IsDeleted, ct);
+        if (hospital is null)
             return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        if (string.Equals(currentUser.Role, "TenantAdmin", StringComparison.OrdinalIgnoreCase) &&
+            (!currentUser.TenantId.HasValue || hospital.TenantId != currentUser.TenantId.Value))
+        {
+            return Results.Json(ErrorResponse.Forbidden("You do not have permission to modify another tenant's hospital.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+        }
 
         var department = Department.Create(id, request.Name.Trim(), request.Specialty.Trim(), request.RoomNumber);
         db.Departments.Add(department);
@@ -166,13 +305,31 @@ public static class HospitalDirectoryEndpoints
 
     private static async Task<IResult> CreateScheduleSlots(
         CreateScheduleSlotsRequest request,
+        ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
+        ISubscriptionStatusChecker subscriptionChecker,
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var hospitalExists = await db.HospitalCenters.AsNoTracking().AnyAsync(h => h.Id == request.HospitalCenterId && !h.IsDeleted, ct);
-        if (!hospitalExists)
+        var hospital = await db.HospitalCenters.AsNoTracking().FirstOrDefaultAsync(h => h.Id == request.HospitalCenterId && !h.IsDeleted, ct);
+        if (hospital is null)
             return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        if (!string.Equals(currentUser.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+            currentUser.TenantId.HasValue &&
+            hospital.TenantId.HasValue &&
+            hospital.TenantId.Value != currentUser.TenantId.Value)
+        {
+            return Results.Json(ErrorResponse.Forbidden("You do not have permission to publish slots for another tenant's hospital.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        if (hospital.TenantId.HasValue &&
+            !await subscriptionChecker.IsTenantSubscriptionActiveAsync(hospital.TenantId.Value, ct))
+        {
+            return Results.Json(
+                ErrorResponse.Forbidden("Hospital subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden);
+        }
 
         var deptExists = await db.Departments.AsNoTracking().AnyAsync(d => d.Id == request.DepartmentId && d.HospitalCenterId == request.HospitalCenterId && !d.IsDeleted, ct);
         if (!deptExists)

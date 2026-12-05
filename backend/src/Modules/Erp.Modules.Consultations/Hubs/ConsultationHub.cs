@@ -175,7 +175,8 @@ public class ConsultationHub : Hub
             throw new HubException("Access denied.");
         }
 
-        if (string.Equals(role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
+        if (string.Equals(role, "Consultant", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(role, "Doctor", StringComparison.OrdinalIgnoreCase))
         {
             var userIdStr = Context.User?.FindFirstValue("sub")

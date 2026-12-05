@@ -6,6 +6,7 @@ public enum UserRole
     TenantAdmin,
     Doctor,
     Pharmacist,
+    Consultant,
     Nurse,
     Reception,
     Patient

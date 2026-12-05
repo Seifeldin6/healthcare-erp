@@ -1,6 +1,7 @@
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
+using Erp.SharedKernel.Enums;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
@@ -54,6 +55,7 @@ public static class ConsultantEndpoints
             .Produces<ConsultantAvailabilityResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
         group.MapPost("/{id:guid}/verify", VerifyConsultant)
@@ -69,6 +71,7 @@ public static class ConsultantEndpoints
             .Produces<IReadOnlyList<AvailabilitySlotResponse>>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
@@ -93,7 +96,6 @@ public static class ConsultantEndpoints
 
     private static async Task<IResult> GetApprovedAvailableConsultants(
         [AsParameters] PagedRequest pagedRequest,
-        ConsultantType? consultantType,
         ConsultationSpecialization? specialization,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
@@ -104,9 +106,6 @@ public static class ConsultantEndpoints
             .Where(p => !p.IsDeleted &&
                         p.VerificationStatus == VerificationStatus.Approved &&
                         p.IsAvailableForRequests);
-
-        if (consultantType.HasValue)
-            query = query.Where(p => p.ConsultantType == consultantType.Value);
 
         if (specialization.HasValue)
             query = query.Where(p => p.Specialization == specialization.Value);
@@ -165,11 +164,6 @@ public static class ConsultantEndpoints
         var profile = await db.ConsultantProfiles
             .FirstOrDefaultAsync(p => p.UserId == currentUser.UserId.Value && !p.IsDeleted, ct);
 
-        var resolvedType = request.ConsultantType ??
-            (string.Equals(currentUser.Role, "Doctor", StringComparison.OrdinalIgnoreCase)
-                ? ConsultantType.Doctor
-                : ConsultantType.Pharmacist);
-
         if (profile is null)
         {
             if (string.IsNullOrWhiteSpace(request.SyndicateLicenseNumber))
@@ -189,8 +183,7 @@ public static class ConsultantEndpoints
                 request.LicenseDocumentUrl,
                 request.Specialization,
                 request.Bio,
-                request.ConsultationFee,
-                resolvedType);
+                request.ConsultationFee);
 
             if (environment.IsDevelopment())
             {
@@ -206,8 +199,7 @@ public static class ConsultantEndpoints
                 request.Bio,
                 request.ConsultationFee,
                 request.Specialization,
-                request.LicenseDocumentUrl,
-                request.ConsultantType);
+                request.LicenseDocumentUrl);
         }
 
         await db.SaveChangesAsync(ct);
@@ -236,6 +228,13 @@ public static class ConsultantEndpoints
         if (targetAvailability && profile.VerificationStatus != VerificationStatus.Approved)
         {
             return Results.BadRequest(ErrorResponse.BadRequest("Only approved consultants can accept consultation requests.", code: "CONSULTANT_NOT_APPROVED", traceId: httpContext.TraceIdentifier));
+        }
+
+        if (targetAvailability && !profile.HasActiveSubscription(DateTimeOffset.UtcNow))
+        {
+            return Results.Json(
+                ErrorResponse.Forbidden("Consultant subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden);
         }
 
         profile.SetAvailability(targetAvailability);
@@ -296,6 +295,9 @@ public static class ConsultantEndpoints
 
         if (profile is null)
             return Results.NotFound(ErrorResponse.NotFound("Consultant profile could not be found.", code: "CONSULTANT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        if (!profile.HasActiveSubscription(DateTimeOffset.UtcNow))
+            return Results.Json(ErrorResponse.Forbidden("Consultant subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
 
         if (profile.VerificationStatus != VerificationStatus.Approved)
             return Results.BadRequest(ErrorResponse.BadRequest("Only approved consultants can manage calendar slots.", code: "CONSULTANT_NOT_APPROVED", traceId: httpContext.TraceIdentifier));
@@ -440,7 +442,7 @@ public static class ConsultantEndpoints
         return Results.Ok(result);
     }
 
-    private static ConsultantResponse MapProfile(ConsultantProfile p, string? fullName = null) => new(
+    internal static ConsultantResponse MapProfile(ConsultantProfile p, string? fullName = null) => new(
         p.Id,
         p.UserId,
         p.TenantId,
@@ -448,12 +450,13 @@ public static class ConsultantEndpoints
         p.LicenseDocumentUrl,
         p.VerificationStatus.ToString(),
         p.Specialization.ToString(),
+        p.SubscriptionStatus.ToString(),
+        p.SubscriptionExpiresAtUtc,
         p.Bio,
         p.ConsultationFee,
         p.IsAvailableForRequests,
         p.VerifiedAtUtc,
-        fullName,
-        p.ConsultantType.ToString());
+        fullName);
 
     private static AvailabilitySlotResponse MapSlot(AvailabilitySlot s) => new(
         s.Id,
@@ -472,12 +475,13 @@ public static class ConsultantEndpoints
         string? LicenseDocumentUrl,
         string VerificationStatus,
         string Specialization,
+        string SubscriptionStatus,
+        DateTimeOffset? SubscriptionExpiresAtUtc,
         string? Bio,
         decimal ConsultationFee,
         bool IsAvailableForRequests,
         DateTime? VerifiedAtUtc,
-        string? FullName = null,
-        string ConsultantType = "Pharmacist");
+        string? FullName = null);
 
     public sealed record ConsultantAvailabilityResponse(
         Guid ConsultantProfileId,
@@ -489,10 +493,9 @@ public static class ConsultantEndpoints
     public sealed record UpsertConsultantProfileRequest(
         string? SyndicateLicenseNumber = null,
         string? LicenseDocumentUrl = null,
-        ConsultationSpecialization Specialization = ConsultationSpecialization.ClinicalPharmacy,
+        ConsultationSpecialization Specialization = ConsultationSpecialization.GeneralMedicine,
         string? Bio = null,
-        decimal ConsultationFee = 0m,
-        ConsultantType? ConsultantType = null);
+        decimal ConsultationFee = 0m);
 
     public sealed record VerifyConsultantRequest(bool Approve = true, string? Reason = null);
 

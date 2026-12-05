@@ -5,5 +5,14 @@ public enum AuditActionType
     Create,
     Update,
     SoftDelete,
-    AccessClinicalSummary
+    AccessClinicalSummary,
+    CreateSuperAdmin,
+    UpdateSuperAdminStatus,
+    CreateTenant,
+    UpdateTenantSubscription,
+    CreateUser,
+    UpdateUserStatus,
+    CreateConsultant,
+    UpdateConsultantSubscription,
+    UpdateHospitalSettings
 }

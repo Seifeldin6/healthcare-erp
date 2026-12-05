@@ -2,41 +2,42 @@
 FROM mcr.microsoft.com/dotnet/sdk:9.0-alpine AS build
 WORKDIR /app
 
-# Copy solution and project files
 COPY src/Erp.slnx ./src/
 COPY src/Erp.Api/Erp.Api.csproj ./src/Erp.Api/
 COPY src/Erp.SharedKernel/Erp.SharedKernel.csproj ./src/Erp.SharedKernel/
 COPY src/Modules/Erp.Modules.Core/Erp.Modules.Core.csproj ./src/Modules/Erp.Modules.Core/
 COPY src/Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj ./src/Modules/Erp.Modules.Consultations/
 COPY src/Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj ./src/Modules/Erp.Modules.HospitalBookings/
+COPY tests/Erp.Tests/Erp.Tests.csproj ./tests/Erp.Tests/
 
-# Restore dependencies
-RUN dotnet restore src/Erp.Api/Erp.Api.csproj
+RUN dotnet restore src/Erp.slnx
 
-# Copy all source files
 COPY src/ ./src/
 
-# Build and publish release binary
 RUN dotnet publish src/Erp.Api/Erp.Api.csproj \
     -c Release \
     -o /app/publish \
     --no-restore \
     /p:UseAppHost=false
 
-# Stage 2: Runtime
+# Stage 2: Minimal Alpine Runtime
 FROM mcr.microsoft.com/dotnet/aspnet:9.0-alpine AS runtime
 WORKDIR /app
 
-RUN apk add --no-cache curl tzdata
+RUN apk add --no-cache curl tzdata \
+    && addgroup -S appgroup \
+    && adduser -S appuser -G appgroup \
+    && mkdir -p /app/App_Data/uploads \
+    && chown -R appuser:appgroup /app/App_Data
 
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER appuser
 
 COPY --from=build --chown=appuser:appgroup /app/publish .
 
 ENV ASPNETCORE_URLS=http://+:5000 \
     ASPNETCORE_ENVIRONMENT=Production \
-    DOTNET_RUNNING_IN_CONTAINER=true
+    DOTNET_RUNNING_IN_CONTAINER=true \
+    FileStorage__RootPath=/app/App_Data/uploads
 
 EXPOSE 5000
 

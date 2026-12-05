@@ -24,6 +24,9 @@ public static class CoreModule
         services.AddScoped<IPasswordHasher, PasswordHasher>();
         services.AddScoped<JwtTokenGenerator>();
         services.AddScoped<IUserLookupService, UserLookupService>();
+        services.AddScoped<ISubscriptionStatusChecker, SubscriptionStatusChecker>();
+        services.AddScoped<IUserProvisioningService, UserProvisioningService>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<IPaymentGateway, MockPaymentGateway>();
 
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(CoreModule).Assembly));
@@ -36,6 +39,8 @@ public static class CoreModule
         app.MapAuthEndpoints();
         app.MapPatientEndpoints();
         app.MapPaymentEndpoints();
+        app.MapAdminEndpoints();
+        app.MapTenantEndpoints();
         return app;
     }
 }

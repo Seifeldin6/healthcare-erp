@@ -147,7 +147,13 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAuthenticatedUser().RequireRole("Pharmacist"));
 
     options.AddPolicy("ClinicalStaff", policy =>
-        policy.RequireAuthenticatedUser().RequireRole("Pharmacist", "Doctor"));
+        policy.RequireAuthenticatedUser().RequireRole("Consultant", "Pharmacist", "Doctor"));
+
+    options.AddPolicy("SuperAdmin", policy =>
+        policy.RequireAuthenticatedUser().RequireRole("SuperAdmin"));
+
+    options.AddPolicy("TenantAdmin", policy =>
+        policy.RequireAuthenticatedUser().RequireRole("TenantAdmin"));
 
     options.AddPolicy("HospitalAdmin", policy =>
         policy.RequireAuthenticatedUser().RequireRole("SuperAdmin", "TenantAdmin"));
@@ -266,7 +272,7 @@ if (app.Environment.IsDevelopment())
     await consultationsDb.Database.MigrateAsync();
     await hospitalBookingsDb.Database.MigrateAsync();
 
-    await CoreDbSeeder.SeedAsync(coreDb, passwordHasher);
+    await CoreDbSeeder.SeedAsync(coreDb, passwordHasher, app.Configuration, app.Environment.IsDevelopment());
     await ConsultationsDbSeeder.SeedAsync(consultationsDb);
     await HospitalBookingsDbSeeder.SeedAsync(hospitalBookingsDb);
 }

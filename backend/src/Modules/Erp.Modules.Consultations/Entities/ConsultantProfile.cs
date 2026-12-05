@@ -1,5 +1,6 @@
 using Erp.Modules.Consultations.Enums;
 using Erp.SharedKernel.Entities;
+using Erp.SharedKernel.Enums;
 
 namespace Erp.Modules.Consultations.Entities;
 
@@ -7,11 +8,12 @@ public class ConsultantProfile : BaseEntity
 {
     public Guid UserId { get; private set; }
     public Guid? TenantId { get; private set; }
-    public ConsultantType ConsultantType { get; private set; } = ConsultantType.Pharmacist;
     public string SyndicateLicenseNumber { get; private set; } = string.Empty;
     public string? LicenseDocumentUrl { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; } = VerificationStatus.PendingReview;
     public ConsultationSpecialization Specialization { get; private set; }
+    public SubscriptionStatus SubscriptionStatus { get; private set; } = SubscriptionStatus.Pending;
+    public DateTimeOffset? SubscriptionExpiresAtUtc { get; private set; }
     public string? Bio { get; private set; }
     public decimal ConsultationFee { get; private set; }
     public bool IsAvailableForRequests { get; private set; }
@@ -27,16 +29,18 @@ public class ConsultantProfile : BaseEntity
         ConsultationSpecialization specialization,
         string? bio,
         decimal consultationFee,
-        ConsultantType consultantType = ConsultantType.Pharmacist)
+        SubscriptionStatus subscriptionStatus = SubscriptionStatus.Pending,
+        DateTimeOffset? subscriptionExpiresAtUtc = null)
     {
         return new ConsultantProfile
         {
             UserId = userId,
             TenantId = tenantId,
-            ConsultantType = consultantType,
             SyndicateLicenseNumber = syndicateLicenseNumber,
             LicenseDocumentUrl = licenseDocumentUrl,
             Specialization = specialization,
+            SubscriptionStatus = subscriptionStatus,
+            SubscriptionExpiresAtUtc = subscriptionExpiresAtUtc,
             Bio = bio,
             ConsultationFee = consultationFee
         };
@@ -51,9 +55,19 @@ public class ConsultantProfile : BaseEntity
         ConsultationSpecialization specialization,
         string? bio,
         decimal consultationFee,
-        ConsultantType consultantType = ConsultantType.Pharmacist)
+        SubscriptionStatus subscriptionStatus = SubscriptionStatus.Pending,
+        DateTimeOffset? subscriptionExpiresAtUtc = null)
     {
-        var profile = Create(userId, tenantId, syndicateLicenseNumber, licenseDocumentUrl, specialization, bio, consultationFee, consultantType);
+        var profile = Create(
+            userId,
+            tenantId,
+            syndicateLicenseNumber,
+            licenseDocumentUrl,
+            specialization,
+            bio,
+            consultationFee,
+            subscriptionStatus,
+            subscriptionExpiresAtUtc);
         profile.Id = id;
         return profile;
     }
@@ -70,19 +84,28 @@ public class ConsultantProfile : BaseEntity
 
     public void SetAvailability(bool isAvailable) => IsAvailableForRequests = isAvailable;
 
+    public void UpdateSubscription(SubscriptionStatus status, DateTimeOffset? expiresAtUtc)
+    {
+        SubscriptionStatus = status;
+        SubscriptionExpiresAtUtc = expiresAtUtc;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public bool HasActiveSubscription(DateTimeOffset utcNow)
+        => SubscriptionStatus == SubscriptionStatus.Active &&
+           (!SubscriptionExpiresAtUtc.HasValue || SubscriptionExpiresAtUtc.Value > utcNow);
+
     public void UpdateDetails(
         string? bio,
         decimal consultationFee,
         ConsultationSpecialization specialization,
-        string? licenseDocumentUrl = null,
-        ConsultantType? consultantType = null)
+        string? licenseDocumentUrl = null)
     {
         Bio = bio;
         ConsultationFee = consultationFee;
         Specialization = specialization;
-        if (consultantType.HasValue)
-            ConsultantType = consultantType.Value;
         if (!string.IsNullOrEmpty(licenseDocumentUrl))
             LicenseDocumentUrl = licenseDocumentUrl;
+        UpdatedAt = DateTimeOffset.UtcNow;
     }
 }

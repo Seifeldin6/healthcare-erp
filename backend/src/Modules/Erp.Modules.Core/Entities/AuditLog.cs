@@ -11,6 +11,7 @@ public class AuditLog : BaseEntity
     public string EntityName { get; private set; } = string.Empty;
     public string EntityId { get; private set; } = string.Empty;
     public AuditActionType ActionType { get; private set; }
+    public string? Reason { get; private set; }
     public string? OldValuesJson { get; private set; }
     public string? NewValuesJson { get; private set; }
     public DateTime OccurredAtUtc { get; private set; } = DateTime.UtcNow;
@@ -25,7 +26,8 @@ public class AuditLog : BaseEntity
         string entityId,
         AuditActionType actionType,
         string? oldValuesJson,
-        string? newValuesJson)
+        string? newValuesJson,
+        string? reason = null)
     {
         return new AuditLog
         {
@@ -35,6 +37,7 @@ public class AuditLog : BaseEntity
             EntityName = entityName,
             EntityId = entityId,
             ActionType = actionType,
+            Reason = reason,
             OldValuesJson = oldValuesJson,
             NewValuesJson = newValuesJson
         };

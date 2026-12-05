@@ -152,28 +152,25 @@ server {
 
 ## 6. Multi-Stage Production Dockerfile
 
-Reference `Dockerfile` placed at `backend/Dockerfile` or repository root:
+Reference `Dockerfile` at `backend/Dockerfile` alongside `backend/.dockerignore` (excluding `**/bin/` and `**/obj/` so container `obj/` restore assets are never overwritten by host build artifacts):
 
 ```dockerfile
 # Stage 1: Build & Publish
 FROM mcr.microsoft.com/dotnet/sdk:9.0-alpine AS build
 WORKDIR /app
 
-# Copy solution and project definitions for layer caching
 COPY src/Erp.slnx ./src/
 COPY src/Erp.Api/Erp.Api.csproj ./src/Erp.Api/
 COPY src/Erp.SharedKernel/Erp.SharedKernel.csproj ./src/Erp.SharedKernel/
 COPY src/Modules/Erp.Modules.Core/Erp.Modules.Core.csproj ./src/Modules/Erp.Modules.Core/
 COPY src/Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj ./src/Modules/Erp.Modules.Consultations/
 COPY src/Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj ./src/Modules/Erp.Modules.HospitalBookings/
+COPY tests/Erp.Tests/Erp.Tests.csproj ./tests/Erp.Tests/
 
-# Restore dependencies
-RUN dotnet restore src/Erp.Api/Erp.Api.csproj
+RUN dotnet restore src/Erp.slnx
 
-# Copy all source code
 COPY src/ ./src/
 
-# Build and publish release binary
 RUN dotnet publish src/Erp.Api/Erp.Api.csproj \
     -c Release \
     -o /app/publish \
@@ -184,18 +181,20 @@ RUN dotnet publish src/Erp.Api/Erp.Api.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:9.0-alpine AS runtime
 WORKDIR /app
 
-# Install curl for container health check
-RUN apk add --no-cache curl tzdata
+RUN apk add --no-cache curl tzdata \
+    && addgroup -S appgroup \
+    && adduser -S appuser -G appgroup \
+    && mkdir -p /app/App_Data/uploads \
+    && chown -R appuser:appgroup /app/App_Data
 
-# Create non-root user for security
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER appuser
 
 COPY --from=build --chown=appuser:appgroup /app/publish .
 
 ENV ASPNETCORE_URLS=http://+:5000 \
     ASPNETCORE_ENVIRONMENT=Production \
-    DOTNET_RUNNING_IN_CONTAINER=true
+    DOTNET_RUNNING_IN_CONTAINER=true \
+    FileStorage__RootPath=/app/App_Data/uploads
 
 EXPOSE 5000
 
@@ -209,26 +208,24 @@ ENTRYPOINT ["dotnet", "Erp.Api.dll"]
 
 ## 7. Production Docker Compose Stack
 
-Complete `docker-compose.yml` defining the API service and PostgreSQL with persistent storage and healthchecks:
+Complete `docker-compose.yml` (aligned with `.env.example`) defining PostgreSQL with persistent `pgdata` + readiness healthchecks and the API service with persistent `uploads_data` outside `wwwroot`:
 
 ```yaml
-version: '3.8'
-
 services:
   postgres:
-    image: postgres:18-alpine
+    image: ${POSTGRES_IMAGE:-postgres:18-alpine}
     container_name: erp_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: healthcare_erp
-      POSTGRES_USER: erp_admin
-      POSTGRES_PASSWORD: StrongProductionPassword2026!
+      POSTGRES_DB: ${POSTGRES_DB:-healthcare_erp}
+      POSTGRES_USER: ${POSTGRES_USER:-erp_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-StrongProductionPassword2026!}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U erp_admin -d healthcare_erp"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-erp_admin} -d ${POSTGRES_DB:-healthcare_erp}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -243,21 +240,25 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ASPNETCORE_URLS=http://+:5000
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=healthcare_erp;Username=erp_admin;Password=StrongProductionPassword2026!
-      - Jwt__Key=healthcare-erp-super-secret-jwt-key-2026!
-      - Jwt__Issuer=healthcare-erp-api
-      - Jwt__Audience=healthcare-erp-clients
-      - Video__ServerUrl=https://meet.jit.si
-      - FileStorage__RootPath=/app/App_Data/uploads
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-healthcare_erp};Username=${POSTGRES_USER:-erp_admin};Password=${POSTGRES_PASSWORD:-StrongProductionPassword2026!}
+      - Jwt__Key=${JWT_KEY:-healthcare-erp-super-secret-jwt-key-2026!}
+      - Jwt__Issuer=${JWT_ISSUER:-healthcare-erp-api}
+      - Jwt__Audience=${JWT_AUDIENCE:-healthcare-erp-clients}
+      - Video__ServerUrl=${VIDEO_SERVER_URL:-https://meet.jit.si}
+      - Jitsi__AppId=${JITSI_APP_ID:-}
+      - Jitsi__AppSecret=${JITSI_APP_SECRET:-}
+      - FileStorage__RootPath=${FILE_STORAGE_ROOT_PATH:-/app/App_Data/uploads}
+      - RateLimiting__AuthPermitLimit=${RATE_LIMITING_AUTH_PERMIT_LIMIT:-10}
+      - RateLimiting__AuthWindowSeconds=${RATE_LIMITING_AUTH_WINDOW_SECONDS:-60}
     volumes:
       - uploads_data:/app/App_Data/uploads
     ports:
       - "5000:5000"
 
 volumes:
-  postgres_data:
+  pgdata:
     driver: local
   uploads_data:
     driver: local

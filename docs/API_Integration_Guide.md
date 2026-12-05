@@ -24,7 +24,8 @@ The development database seeds the following verified accounts upon initial star
 
 | Role | Email | Password | Identifier Details |
 |---|---|---|---|
-| Pharmacist | `pharmacist@erp.local` | `Password123!` | UserId: `22222222-2222-2222-2222-222222222222`<br/>ProfileId: `55555555-5555-5555-5555-555555555555`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Specialization: `HerbalAndComplementaryMedicine`<br/>Fee: `150.00 EGP`<br/>Status: `Approved`, `Available` |
+| SuperAdmin | `superadmin@erp.local` (dev fallback or `SUPERADMIN_EMAIL`) | `Password123!` (or `SUPERADMIN_PASSWORD`) | UserId: `99999999-9999-9999-9999-999999999999`<br/>Role: `SuperAdmin` |
+| Pharmacist / Consultant | `pharmacist@erp.local` | `Password123!` | UserId: `22222222-2222-2222-2222-222222222222`<br/>ProfileId: `55555555-5555-5555-5555-555555555555`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Specialization: `HerbalAndComplementaryMedicine`<br/>SubscriptionStatus: `Active`<br/>Fee: `150.00 EGP`<br/>Status: `Approved`, `Available` |
 | Patient | `patient@erp.local` | `Password123!` | UserId: `33333333-3333-3333-3333-333333333333`<br/>PatientId: `44444444-4444-4444-4444-444444444444`<br/>NationalId: `29001011234567`<br/>Gender: `Male`, BloodType: `APositive` |
 | Hospital Admin | `admin@erp.local` | `Password123!` | UserId: `66666666-6666-6666-6666-666666666666`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Role: `TenantAdmin` |
 | Reception | `reception@erp.local` | `Password123!` | UserId: `77777777-7777-7777-7777-777777777777`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Role: `Reception` |
@@ -51,17 +52,19 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 |---|---|---|
 | `Gender` | `"Male"`, `"Female"` | Biological sex of patient |
 | `BloodType` | `"APositive"`, `"ANegative"`, `"BPositive"`, `"BNegative"`, `"ABPositive"`, `"ABNegative"`, `"OPositive"`, `"ONegative"`, `"Unknown"` | ABO and Rh blood group |
-| `ConsultationSpecialization` | `"ClinicalPharmacy"`, `"HerbalAndComplementaryMedicine"`, `"HerbalMedicine"`, `"Orthopedics"`, `"InternalMedicine"`, `"Dermatology"`, `"Nutrition"`, `"GeneralPractice"` | Consultant clinical domain |
-| `ConsultantType` | `"Pharmacist"`, `"Doctor"`, `"Specialist"` | Consultant practitioner category |
+| `ConsultationSpecialization` | `"GeneralMedicine"`, `"Nutrition"`, `"Orthopedics"`, `"Cardiology"`, `"Pulmonology"`, `"Dermatology"`, `"Pediatrics"`, `"InternalMedicine"`, `"Neurology"`, `"Psychiatry"`, `"Gynecology"`, `"Ophthalmology"`, `"ENT"`, `"Urology"`, `"ClinicalPharmacy"`, `"HerbalAndComplementaryMedicine"`, `"HerbalMedicine"`, `"GeneralPractice"` | Consultant clinical domain |
+| `SubscriptionStatus` | `"Pending"`, `"Active"`, `"Suspended"`, `"Expired"` | Tenant and consultant manual subscription status |
+| `SubscriptionPlan` | `"Basic"`, `"Pro"`, `"Enterprise"` | Tenant subscription tier |
+| `TenantType` | `"Hospital"`, `"Clinic"`, `"Pharmacy"` | Tenant organization type |
 | `SlotStatus` | `"Available"`, `"Held"`, `"Booked"`, `"Blocked"` | Calendar slot reservation status |
 | `VerificationStatus` | `"PendingReview"`, `"Approved"`, `"Rejected"`, `"Suspended"` | Consultant license status |
 | `ConsultationStatus` | `"Pending"`, `"PendingApproval"`, `"Rejected"`, `"Expired"`, `"AcceptedAwaitingPayment"`, `"Confirmed"`, `"ActiveChat"`, `"InVideoCall"`, `"Completed"` | Consultation state machine lifecycle |
-| `ChatSenderRole` | `"Patient"`, `"Pharmacist"`, `"Doctor"`, `"System"` | Identity role of chat message sender |
+| `ChatSenderRole` | `"Patient"`, `"Pharmacist"`, `"Consultant"`, `"Doctor"`, `"System"` | Identity role of chat message sender |
 | `ChatMessageType` | `"Text"`, `"Image"`, `"File"`, `"SystemNotice"` | Chat message category |
 | `PrescriptionItemType` | `"Herb"`, `"Medication"` | Unified prescription item category |
 | `VideoProviderType` | `"Jitsi"`, `"Agora"`, `"CustomWebRtc"` | WebRTC infrastructure provider |
 | `VideoSessionStatus` | `"Ringing"`, `"Active"`, `"Ended"`, `"Missed"` | Video call state |
-| `UserRole` | `"SuperAdmin"`, `"TenantAdmin"`, `"Doctor"`, `"Pharmacist"`, `"Nurse"`, `"Reception"`, `"Patient"` | IAM role |
+| `UserRole` | `"SuperAdmin"`, `"TenantAdmin"`, `"Doctor"`, `"Pharmacist"`, `"Consultant"`, `"Nurse"`, `"Reception"`, `"Patient"` | IAM role |
 | `PaymentStatus` | `"Pending"`, `"Paid"`, `"Failed"`, `"Refunded"` | Financial transaction status |
 | `HospitalCenterType` | `"Hospital"`, `"MedicalCenter"`, `"Clinic"` | Medical facility type |
 | `HospitalSlotStatus` | `"Available"`, `"Booked"`, `"Blocked"` | Hospital doctor schedule slot status |
@@ -79,7 +82,8 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 ### 3.1 Authentication Module (`/api/core/auth`)
 
 > [!NOTE]
-> `register-patient`, `register-pharmacist`, `login`, and `refresh` are protected by a fixed-window rate limiter (`10` requests per minute per client IP). Exceeding the limit returns `429 Too Many Requests` with error code `TOO_MANY_REQUESTS`.
+> `register-patient`, `login`, and `refresh` are protected by a fixed-window rate limiter (`10` requests per minute per client IP). Exceeding the limit returns `429 Too Many Requests` with error code `TOO_MANY_REQUESTS`.
+> Only `Patient` accounts may self-register publicly via `POST /api/core/auth/register-patient`. All `SuperAdmin`, `TenantAdmin`, `Doctor`, `Reception`, `Nurse`, and `Consultant` accounts are provisioned internally via `/api/admin/*` or `/api/tenant/staff`.
 
 #### `POST /api/core/auth/register-patient`
 Registers a new patient profile and returns an authentication token.
@@ -115,63 +119,10 @@ Registers a new patient profile and returns an authentication token.
 - Error `409 Conflict`:
 ```json
 {
-  "message": "Email already registered."
-}
-```
-
----
-
-#### `POST /api/core/auth/register-pharmacist`
-Registers a new pharmacist user account.
-
-- Request Body:
-```json
-{
-  "email": "dr.kareem@example.com",
-  "phoneNumber": "+201098765432",
-  "password": "Password123!",
-  "fullName": "Dr. Kareem Tarek",
-  "tenantId": null
-}
-```
-
-- Response `200 OK`:
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "userId": "283f5860-26cd-4d80-8777-a8a439366d48",
-  "role": "Pharmacist",
-  "tenantId": null
-}
-```
-
----
-
-#### `POST /api/core/auth/register-consultant`
-Registers a new multi-specialty consultant (`Pharmacist`, `Doctor`, or `Specialist` mapped to `Doctor`) and returns `accessToken` + `refreshToken`.
-
-- Request Body:
-```json
-{
-  "email": "dr.omar@example.com",
-  "phoneNumber": "+201055551234",
-  "password": "Password123!",
-  "fullName": "Dr. Omar Khaled",
-  "role": "Doctor",
-  "consultantType": "Doctor",
-  "tenantId": null
-}
-```
-
-- Response `200 OK`:
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "c2VjdXJlLXJhbmRvbS1yZWZyZXNoLXRva2Vu",
-  "userId": "443f5860-26cd-4d80-8777-a8a439366d48",
-  "role": "Doctor",
-  "tenantId": null
+  "success": false,
+  "statusCode": 409,
+  "code": "EMAIL_ALREADY_EXISTS",
+  "message": "This email address is already registered."
 }
 ```
 
@@ -292,7 +243,71 @@ Revokes the active refresh token (or all active refresh tokens for the authentic
 
 ---
 
-### 3.2 Patient & Clinical Summary Module (`/api/core/patients`)
+### 3.2 SuperAdmin & TenantAdmin Management (`/api/admin/*` & `/api/tenant/*`)
+
+All `SuperAdmin` and `TenantAdmin` mutations write an immutable entry to `core.audit_logs` containing `userId` (ActorUserId), `entityId` (TargetEntityId), `actionType`, `reason`, `oldValuesJson`/`newValuesJson`, and `occurredAtUtc`.
+
+#### Multi-SuperAdmin Management (`/api/admin/superadmins`, Policy: `SuperAdmin`)
+- `POST /api/admin/superadmins` — Creates another `SuperAdmin` account (`email`, `phoneNumber`, `password`, `fullName`, optional `reason`). Returns `201 Created`.
+- `GET /api/admin/superadmins?pageNumber=1&pageSize=20` — Returns a paginated list of `SuperAdmin` accounts.
+- `PATCH /api/admin/superadmins/{userId}/status` — Activates or deactivates a `SuperAdmin` (`isActive`, optional `reason`). Rejects self-deactivation (`409 CANNOT_DEACTIVATE_SELF`) and deactivating the last active `SuperAdmin` (`409 LAST_SUPERADMIN_PROTECTED`).
+
+#### Manual Hospital Subscriptions & Tenants (`/api/admin/tenants`, Policy: `SuperAdmin`)
+- `POST /api/admin/tenants` — Atomically creates a `Tenant` and its initial `TenantAdmin` user inside a transaction, then publishes `TenantProvisionedIntegrationEvent` after commit for `Hospital` / `Clinic` tenants.
+  ```json
+  {
+    "name": "Al-Nile Specialist Hospital",
+    "tenantType": "Hospital",
+    "subscriptionPlan": "Pro",
+    "adminEmail": "admin@alnile.local",
+    "adminPhoneNumber": "+201022223333",
+    "adminPassword": "Password123!",
+    "adminFullName": "Dr. Hany Adel",
+    "subscriptionStatus": "Active",
+    "subscriptionExpiresAtUtc": "2027-12-31T23:59:59Z",
+    "reason": "Annual contract signed"
+  }
+  ```
+- `GET /api/admin/tenants?pageNumber=1&pageSize=20&subscriptionStatus=Active&tenantType=Hospital` — Paginated list of tenants with optional `subscriptionStatus` and `tenantType` filters.
+- `PATCH /api/admin/tenants/{tenantId}/subscription` — Manually updates `subscriptionStatus`, optional `subscriptionPlan`, and `subscriptionExpiresAtUtc` with a required `reason` string.
+
+#### Global User Provisioning (`/api/admin/users`, Policy: `SuperAdmin`)
+- `POST /api/admin/users` — Provisions a staff account (`TenantAdmin`, `Doctor`, `Reception`, or `Nurse`) assigned to a specific `tenantId`.
+- `PATCH /api/admin/users/{userId}/status` — Activates or deactivates any user account (enforcing `CANNOT_DEACTIVATE_SELF` and `LAST_SUPERADMIN_PROTECTED` when targeting a `SuperAdmin`).
+
+#### Consultant Provisioning & Subscriptions (`/api/admin/consultants`, Policy: `SuperAdmin`)
+- `POST /api/admin/consultants` — Provisions a `Consultant` user in `Core` via `IUserProvisioningService` and creates their `ConsultantProfile` with `specialization`, `consultationFee`, `subscriptionStatus`, and `subscriptionExpiresAtUtc` (with automatic user compensation on failure).
+  ```json
+  {
+    "email": "dr.cardio@erp.local",
+    "phoneNumber": "+201044445555",
+    "password": "Password123!",
+    "fullName": "Dr. Kareem Nabil",
+    "syndicateLicenseNumber": "DOC-CARDIO-2026-01",
+    "specialization": "Cardiology",
+    "consultationFee": 350.00,
+    "subscriptionStatus": "Active",
+    "subscriptionExpiresAtUtc": "2027-12-31T23:59:59Z",
+    "bio": "Consultant Cardiologist",
+    "autoApprove": true,
+    "reason": "Verified cardiology onboarding"
+  }
+  ```
+- `GET /api/admin/consultants?pageNumber=1&pageSize=20&specialization=Cardiology&subscriptionStatus=Active` — Paginated consultant listing filtered by `specialization` and `subscriptionStatus`.
+- `PATCH /api/admin/consultants/{consultantId}/subscription` — Manually updates `subscriptionStatus` and `subscriptionExpiresAtUtc` with a required `reason`.
+
+#### TenantAdmin Staff & Hospital Settings (`/api/tenant/staff` & `/api/tenant/settings`, Policy: `TenantAdmin`)
+- `POST /api/tenant/staff` — Creates hospital staff (`Doctor`, `Reception`, or `Nurse` only) bound strictly to the caller's `TenantId`. Attempting to assign `SuperAdmin`, `TenantAdmin`, `Consultant`, or `Patient` returns `403 FORBIDDEN`.
+- `GET /api/tenant/staff?pageNumber=1&pageSize=20&role=Doctor&isActive=true` — Paginated staff list scoped strictly to the caller's `TenantId`.
+- `PATCH /api/tenant/staff/{userId}/status` — Activates or deactivates staff (`Doctor`, `Reception`, `Nurse`) within the caller's `TenantId`. Cross-tenant targets return `403 FORBIDDEN`.
+- `PATCH /api/tenant/settings` — Updates the hospital's `allowReceptionRescheduleOrSwap` setting (`{ "allowReceptionRescheduleOrSwap": true, "hospitalCenterId": null, "reason": "Enable front desk rescheduling" }`) with strict tenant IDOR protection.
+
+> [!IMPORTANT]
+> **Subscription Guard (`403 SUBSCRIPTION_INACTIVE`)**: When a hospital (`Tenant`) or consultant (`ConsultantProfile`) has `subscriptionStatus != "Active"` or `subscriptionExpiresAtUtc <= UtcNow`, creating new bookings, holding slots, or publishing availability slots returns `403 Forbidden` with code `SUBSCRIPTION_INACTIVE`. Login, read-only history/dashboards, and completing already-paid/confirmed bookings remain permitted.
+
+---
+
+### 3.3 Patient & Clinical Summary Module (`/api/core/patients`)
 
 #### `GET /api/core/patients/me/clinical-summary`
 Retrieves the logged-in patient profile and clinical summary (Allergies, Chronic Conditions, Medications).
@@ -439,7 +454,7 @@ Returns a paginated list of approved medicinal herbs.
 #### `GET /api/consultations/consultants`
 Returns paginated list of verified and available consultants for patient booking.
 
-- Query Parameters: `pageNumber=1`, `pageSize=10`, `consultantType=Doctor`, `specialization=Orthopedics`
+- Query Parameters: `pageNumber=1`, `pageSize=10`, `specialization=Orthopedics`
 - Response `200 OK`:
 ```json
 {
@@ -452,12 +467,13 @@ Returns paginated list of verified and available consultants for patient booking
       "licenseDocumentUrl": "https://storage.greenlife.local/licenses/pharm-9876.pdf",
       "verificationStatus": "Approved",
       "specialization": "HerbalAndComplementaryMedicine",
+      "subscriptionStatus": "Active",
+      "subscriptionExpiresAtUtc": "2027-12-05T00:00:00Z",
       "bio": "Licensed clinical pharmacist specializing in herbal pharmacology, natural remedies, and drug-herb interactions.",
       "consultationFee": 150.00,
       "isAvailableForRequests": true,
       "verifiedAtUtc": "2026-10-17T09:00:00Z",
-      "fullName": "Dr. Sarah Ahmed, PharmD",
-      "consultantType": "Pharmacist"
+      "fullName": "Dr. Sarah Ahmed, PharmD"
     }
   ],
   "pageNumber": 1,
@@ -474,7 +490,7 @@ Returns paginated list of verified and available consultants for patient booking
 #### `POST /api/consultations/consultants/me/slots`
 Creates a single calendar availability slot or bulk-generates slots over a UTC date range when `slotDurationMinutes` is supplied. Returns `409 SLOT_OVERLAP` if any requested slot overlaps an existing slot.
 
-- Headers: `Authorization: Bearer <Consultant_JWT>` (`Pharmacist` or `Doctor`)
+- Headers: `Authorization: Bearer <Consultant_JWT>` (`Consultant`, `Pharmacist`, or `Doctor`)
 - Request Body (Bulk generation example):
 ```json
 {
@@ -708,7 +724,7 @@ Consultant terminates the active video session. Transitions status back to `Acti
 #### `POST /api/consultations/{id}/prescriptions`
 Unified prescription endpoint callable by any assigned consultant (`Pharmacist` or `Doctor`). Supports `Herb`, `Medication`, or mixed items, updates `PatientClinicalSummary` in `Core`, locks the chat room, and broadcasts `PrescriptionIssued`.
 
-- Headers: `Authorization: Bearer <Consultant_JWT>` (`Pharmacist` or `Doctor`)
+- Headers: `Authorization: Bearer <Consultant_JWT>` (`Consultant`, `Pharmacist`, or `Doctor`)
 - Request Body:
 ```json
 {
@@ -1259,9 +1275,15 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `INVALID_CREDENTIALS` | 401 | Invalid email or password. | Login attempt with invalid username/email or incorrect password. |
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh token is invalid or has expired. | Refresh attempt with a missing, malformed, expired, or revoked/reused refresh token. |
 | `SESSION_EXPIRED` | 401 | Your session has expired. Please sign in again. | Missing, expired, or invalid Bearer JWT, or missing authentication claims. |
-| `FORBIDDEN` | 403 | You do not have permission to perform this action. | Access control failure or IDOR violation (e.g. patient accessing another patient's record). |
+| `FORBIDDEN` | 403 | You do not have permission to perform this action. | Access control failure or IDOR violation (e.g. patient accessing another patient's record, TenantAdmin accessing another tenant). |
+| `SUBSCRIPTION_INACTIVE` | 403 | Hospital or consultant subscription is inactive or expired. | Creating new bookings, holding slots, or publishing availability slots when `SubscriptionStatus != Active` or `SubscriptionExpiresAtUtc <= UtcNow`. |
 | `RECEPTION_PERMISSION_DENIED` | 403 | Reception staff are not permitted to reschedule or swap bookings for this hospital. | Reception attempts reschedule/swap when `AllowReceptionRescheduleOrSwap` is `false`. |
 | `ACCOUNT_DEACTIVATED` | 403 | Your account has been deactivated. Please contact support. | Login attempt by a user whose account is inactive (`IsActive = false`). |
+| `TENANT_NOT_FOUND` | 404 | Tenant could not be found. | Tenant record does not exist for the specified identifier. |
+| `USER_NOT_FOUND` | 404 | User account could not be found. | Target user record does not exist for the specified identifier. |
+| `PHONE_ALREADY_EXISTS` | 409 | This phone number is already registered. | Account creation attempt with a duplicate phone number. |
+| `CANNOT_DEACTIVATE_SELF` | 409 | You cannot deactivate your own SuperAdmin account. | SuperAdmin attempts to deactivate their own account. |
+| `LAST_SUPERADMIN_PROTECTED` | 409 | Cannot deactivate the last remaining active SuperAdmin account. | Attempt to deactivate the only remaining active `SuperAdmin`. |
 | `RESOURCE_NOT_FOUND` | 404 | The requested resource was not found. | General resource lookup failure or unmatched endpoint route. |
 | `PATIENT_NOT_FOUND` | 404 | Patient profile could not be found. | Patient record does not exist for the specified identifier. |
 | `CLINICAL_SUMMARY_NOT_FOUND` | 404 | Clinical summary could not be found. | Patient clinical summary record does not exist. |

@@ -62,9 +62,10 @@ public class HospitalBookingsTests
         var department = await deptRes.Content.ReadFromJsonAsync<DepartmentResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(department);
 
-        // Create 3 schedule slots starting at 11:00, 11:30, 12:00 two days in the future
-        var day = DateTimeOffset.UtcNow.AddDays(3);
-        var slotBaseStart = new DateTimeOffset(day.Year, day.Month, day.Day, 11, 0, 0, TimeSpan.Zero);
+        // Create 3 schedule slots on an isolated future UTC day window to avoid cross-run collisions
+        var day = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(Random.Shared.Next(5, 3650));
+        var startHour = Random.Shared.Next(8, 20);
+        var slotBaseStart = new DateTimeOffset(day.Year, day.Month, day.Day, startHour, 0, 0, TimeSpan.Zero);
 
         var slotsRes = await adminClient.PostAsJsonAsync(
             "/api/hospital-bookings/schedules/slots",

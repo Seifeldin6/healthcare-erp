@@ -62,7 +62,7 @@ public static partial class ConsultationEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
         group.MapGet("/", GetMyConsultations)
-            .RequireAuthorization(policy => policy.RequireRole("Patient", "Pharmacist", "SuperAdmin", "Doctor"))
+            .RequireAuthorization(policy => policy.RequireRole("Patient", "Consultant", "Pharmacist", "SuperAdmin", "Doctor"))
             .WithName("GetMyConsultations")
             .Produces<PagedResult<ConsultationResponse>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
@@ -157,6 +157,9 @@ public static partial class ConsultationEndpoints
 
         if (consultant is null)
             return Results.NotFound(ErrorResponse.NotFound("The selected consultant could not be found.", code: "CONSULTANT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        if (!consultant.HasActiveSubscription(DateTimeOffset.UtcNow))
+            return Results.Json(ErrorResponse.Forbidden("Consultant subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
 
         if (consultant.VerificationStatus != VerificationStatus.Approved || !consultant.IsAvailableForRequests)
             return Results.BadRequest(ErrorResponse.BadRequest("This consultant is currently unavailable for new consultations.", code: "CONSULTANT_UNAVAILABLE", traceId: httpContext.TraceIdentifier));
@@ -378,7 +381,8 @@ public static partial class ConsultationEndpoints
 
             query = query.Where(c => c.PatientId == patientId.Value);
         }
-        else if (string.Equals(currentUser.Role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
+        else if (string.Equals(currentUser.Role, "Consultant", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(currentUser.Role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
                  string.Equals(currentUser.Role, "Doctor", StringComparison.OrdinalIgnoreCase))
         {
             var profile = await db.ConsultantProfiles
@@ -946,7 +950,8 @@ public static partial class ConsultationEndpoints
             return Results.Json(ErrorResponse.Forbidden("You do not have permission to perform this action.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
         }
 
-        if (string.Equals(currentUser.Role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
+        if (string.Equals(currentUser.Role, "Consultant", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(currentUser.Role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(currentUser.Role, "Doctor", StringComparison.OrdinalIgnoreCase))
         {
             var profile = await db.ConsultantProfiles

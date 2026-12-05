@@ -36,6 +36,7 @@ public static class ConsultationsModule
     {
         app.MapHerbsEndpoints();
         app.MapConsultantEndpoints();
+        app.MapAdminConsultantEndpoints();
         app.MapConsultationEndpoints();
         return app;
     }
