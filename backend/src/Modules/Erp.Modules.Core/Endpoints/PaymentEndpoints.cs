@@ -67,7 +67,7 @@ public static class PaymentEndpoints
             patient.Id,
             currentUser.TenantId,
             request.ConsultationId,
-            referenceModule: "TelePharmacy",
+            referenceModule: "Consultations",
             request.Amount,
             request.Currency,
             gatewayProvider: "MockGateway",

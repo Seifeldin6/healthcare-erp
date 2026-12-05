@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Modules\Erp.Modules.Core\Erp.Modules.Core.csproj" />
-    <ProjectReference Include="..\Modules\Erp.Modules.TelePharmacy\Erp.Modules.TelePharmacy.csproj" />
+    <ProjectReference Include="..\Modules\Erp.Modules.Consultations\Erp.Modules.Consultations.csproj" />
   </ItemGroup>
 
   <ItemGroup>

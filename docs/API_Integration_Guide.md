@@ -48,13 +48,13 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 |---|---|---|
 | `Gender` | `"Male"`, `"Female"` | Biological sex of patient |
 | `BloodType` | `"APositive"`, `"ANegative"`, `"BPositive"`, `"BNegative"`, `"ABPositive"`, `"ABNegative"`, `"OPositive"`, `"ONegative"`, `"Unknown"` | ABO and Rh blood group |
-| `PharmacistSpecialization` | `"ClinicalPharmacy"`, `"HerbalAndComplementaryMedicine"`, `"HerbalMedicine"`, `"Orthopedics"`, `"InternalMedicine"`, `"Dermatology"`, `"Nutrition"`, `"GeneralPractice"` | Consultant clinical domain |
+| `ConsultationSpecialization` | `"ClinicalPharmacy"`, `"HerbalAndComplementaryMedicine"`, `"HerbalMedicine"`, `"Orthopedics"`, `"InternalMedicine"`, `"Dermatology"`, `"Nutrition"`, `"GeneralPractice"` | Consultant clinical domain |
 | `ConsultantType` | `"Pharmacist"`, `"Doctor"`, `"Specialist"` | Consultant practitioner category |
 | `SlotStatus` | `"Available"`, `"Held"`, `"Booked"`, `"Blocked"` | Calendar slot reservation status |
 | `VerificationStatus` | `"PendingReview"`, `"Approved"`, `"Rejected"`, `"Suspended"` | Consultant license status |
 | `ConsultationStatus` | `"Pending"`, `"PendingApproval"`, `"Rejected"`, `"Expired"`, `"AcceptedAwaitingPayment"`, `"Confirmed"`, `"ActiveChat"`, `"InVideoCall"`, `"Completed"` | Consultation state machine lifecycle |
 | `ChatSenderRole` | `"Patient"`, `"Pharmacist"`, `"Doctor"`, `"System"` | Identity role of chat message sender |
-| `ChatMessageType` | `"Text"`, `"Image"`, `"File"`, `"ImageAttachment"`, `"LabReportPdf"`, `"SystemNotice"` | Chat message category |
+| `ChatMessageType` | `"Text"`, `"Image"`, `"File"`, `"SystemNotice"` | Chat message category |
 | `PrescriptionItemType` | `"Herb"`, `"Medication"` | Unified prescription item category |
 | `VideoProviderType` | `"Jitsi"`, `"Agora"`, `"CustomWebRtc"` | WebRTC infrastructure provider |
 | `VideoSessionStatus` | `"Ringing"`, `"Active"`, `"Ended"`, `"Missed"` | Video call state |
@@ -363,9 +363,9 @@ Processes consultation fee payment. Verifies the consultation is in `AcceptedAwa
 
 ---
 
-### 3.4 Herbs Catalog Module (`/api/telepharmacy/herbs`)
+### 3.4 Herbs Catalog Module (`/api/consultations/herbs`)
 
-#### `GET /api/telepharmacy/herbs`
+#### `GET /api/consultations/herbs`
 Returns a paginated list of approved medicinal herbs.
 
 - Query Parameters: `pageNumber=1`, `pageSize=20`, `search=ginger`, `isApprovedForPrescription=true`
@@ -395,12 +395,9 @@ Returns a paginated list of approved medicinal herbs.
 
 ---
 
-### 3.5 Consultants & Calendar Module (`/api/telepharmacy/consultants` and `/api/telepharmacy/pharmacists`)
+### 3.5 Consultants & Calendar Module (`/api/consultations/consultants`)
 
-> [!NOTE]
-> Both `/api/telepharmacy/consultants` and `/api/telepharmacy/pharmacists` resolve to the same consultant directory, profile, availability, and calendar slot endpoints.
-
-#### `GET /api/telepharmacy/consultants`
+#### `GET /api/consultations/consultants`
 Returns paginated list of verified and available consultants for patient booking.
 
 - Query Parameters: `pageNumber=1`, `pageSize=10`, `consultantType=Doctor`, `specialization=Orthopedics`
@@ -435,7 +432,7 @@ Returns paginated list of verified and available consultants for patient booking
 
 ---
 
-#### `POST /api/telepharmacy/consultants/me/slots`
+#### `POST /api/consultations/consultants/me/slots`
 Creates a single calendar availability slot or bulk-generates slots over a UTC date range when `slotDurationMinutes` is supplied. Returns `409 SLOT_OVERLAP` if any requested slot overlaps an existing slot.
 
 - Headers: `Authorization: Bearer <Consultant_JWT>` (`Pharmacist` or `Doctor`)
@@ -464,7 +461,7 @@ Creates a single calendar availability slot or bulk-generates slots over a UTC d
 
 ---
 
-#### `DELETE /api/telepharmacy/consultants/me/slots/{slotId}`
+#### `DELETE /api/consultations/consultants/me/slots/{slotId}`
 Removes an unbooked/unheld availability slot. Returns `409 INVALID_STATUS_TRANSITION` if the slot is currently `Held` or `Booked`.
 
 - Headers: `Authorization: Bearer <Consultant_JWT>`
@@ -472,7 +469,7 @@ Removes an unbooked/unheld availability slot. Returns `409 INVALID_STATUS_TRANSI
 
 ---
 
-#### `GET /api/telepharmacy/consultants/{consultantProfileId}/slots`
+#### `GET /api/consultations/consultants/{consultantProfileId}/slots`
 Returns future `Available` calendar slots for a consultant within optional `from` and `to` UTC bounds.
 
 - Headers: `Authorization: Bearer <JWT>`
@@ -481,10 +478,10 @@ Returns future `Available` calendar slots for a consultant within optional `from
 
 ---
 
-#### `PUT /api/telepharmacy/pharmacists/me/availability`
-Toggles pharmacist online availability for incoming requests.
+#### `PUT /api/consultations/consultants/me/availability`
+Toggles consultant online availability for incoming requests.
 
-- Headers: `Authorization: Bearer <Pharmacist_JWT>`
+- Headers: `Authorization: Bearer <Consultant_JWT>`
 - Request Body:
 ```json
 {
@@ -495,7 +492,7 @@ Toggles pharmacist online availability for incoming requests.
 - Response `200 OK`:
 ```json
 {
-  "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
+  "consultantProfileId": "55555555-5555-5555-5555-555555555555",
   "isAvailableForRequests": true,
   "verificationStatus": "Approved"
 }
@@ -503,16 +500,16 @@ Toggles pharmacist online availability for incoming requests.
 
 ---
 
-### 3.6 Consultations Module (`/api/telepharmacy/consultations`)
+### 3.6 Consultations Module (`/api/consultations`)
 
-#### `POST /api/telepharmacy/consultations`
+#### `POST /api/consultations`
 Patient submits a consultation request to a specific consultant. When `availabilitySlotId` is provided, the slot is atomically marked `Held` and the consultation starts in `PendingApproval` with `scheduledStartUtc` and `scheduledEndUtc` (or returns `409 SLOT_UNAVAILABLE` if already taken).
 
 - Headers: `Authorization: Bearer <Patient_JWT>`
 - Request Body:
 ```json
 {
-  "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
+  "consultantProfileId": "55555555-5555-5555-5555-555555555555",
   "chiefComplaintAndSymptoms": "Persistent migraines and difficulty sleeping.",
   "clinicalSummaryConsentGranted": true,
   "durationHours": 24,
@@ -525,7 +522,7 @@ Patient submits a consultation request to a specific consultant. When `availabil
 {
   "id": "8f81ef69-b5c5-497d-a193-4e4cf0424567",
   "patientId": "44444444-4444-4444-4444-444444444444",
-  "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
+  "consultantProfileId": "55555555-5555-5555-5555-555555555555",
   "tenantId": "11111111-1111-1111-1111-111111111111",
   "agreedFeeAmount": 150.00,
   "chiefComplaintAndSymptoms": "Persistent migraines and difficulty sleeping.",
@@ -537,8 +534,8 @@ Patient submits a consultation request to a specific consultant. When `availabil
   "acceptedAtUtc": null,
   "completedAtUtc": null,
   "patientName": "Ahmed Mahmoud",
-  "pharmacistName": "Dr. Sarah Ahmed, PharmD",
-  "pharmacistSpecialization": "HerbalAndComplementaryMedicine",
+  "consultantName": "Dr. Sarah Ahmed, PharmD",
+  "consultantSpecialization": "HerbalAndComplementaryMedicine",
   "chatRoomId": null,
   "unreadMessageCount": 0,
   "lastMessageAtUtc": null,
@@ -553,19 +550,19 @@ Patient submits a consultation request to a specific consultant. When `availabil
 
 ---
 
-#### `GET /api/telepharmacy/consultations`
-Returns a paginated list of consultations for the authenticated patient or pharmacist, enriched with display metadata (`patientName`, `pharmacistName`, `pharmacistSpecialization`, `chatRoomId`, `unreadMessageCount`, `lastMessageAtUtc`).
+#### `GET /api/consultations`
+Returns a paginated list of consultations for the authenticated patient or consultant, enriched with display metadata (`patientName`, `consultantName`, `consultantSpecialization`, `chatRoomId`, `unreadMessageCount`, `lastMessageAtUtc`).
 
 - Headers: `Authorization: Bearer <JWT>`
-- Query Parameters: `pageNumber=1`, `pageSize=20`, `status=ActiveChat` (optional)
+- Query Parameters: `pageNumber=1`, `pageSize=20`, `status=Confirmed` (optional)
 - Response `200 OK`: `PagedResult<ConsultationResponse>` (`items`, `pageNumber`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`).
 
 ---
 
-#### `POST /api/telepharmacy/consultations/{id}/accept`
-Pharmacist accepts a pending request and locks in the agreed fee amount.
+#### `POST /api/consultations/{id}/accept`
+Consultant accepts a pending request and locks in the agreed fee amount.
 
-- Headers: `Authorization: Bearer <Pharmacist_JWT>`
+- Headers: `Authorization: Bearer <Consultant_JWT>`
 - Request Body:
 ```json
 {
@@ -577,7 +574,7 @@ Pharmacist accepts a pending request and locks in the agreed fee amount.
 
 ---
 
-#### `GET /api/telepharmacy/consultations/{id}`
+#### `GET /api/consultations/{id}`
 Returns complete consultation details including associated `ChatRoom`, `VideoSession`, and issued `Prescription`.
 
 - Headers: `Authorization: Bearer <JWT>`
@@ -587,7 +584,7 @@ Returns complete consultation details including associated `ChatRoom`, `VideoSes
   "consultation": {
     "id": "8f81ef69-b5c5-497d-a193-4e4cf0424567",
     "patientId": "44444444-4444-4444-4444-444444444444",
-    "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
+    "consultantProfileId": "55555555-5555-5555-5555-555555555555",
     "tenantId": "11111111-1111-1111-1111-111111111111",
     "agreedFeeAmount": 150.00,
     "chiefComplaintAndSymptoms": "Persistent migraines and difficulty sleeping.",
@@ -599,8 +596,8 @@ Returns complete consultation details including associated `ChatRoom`, `VideoSes
     "acceptedAtUtc": "2026-10-20T10:12:00Z",
     "completedAtUtc": null,
     "patientName": "Ahmed Mahmoud",
-    "pharmacistName": "Dr. Sarah Ahmed, PharmD",
-    "pharmacistSpecialization": "HerbalAndComplementaryMedicine",
+    "consultantName": "Dr. Sarah Ahmed, PharmD",
+    "consultantSpecialization": "HerbalAndComplementaryMedicine",
     "chatRoomId": "e22a7f05-72ff-4b8c-902e-c7cb0a672322",
     "unreadMessageCount": 0,
     "lastMessageAtUtc": "2026-10-20T10:16:00Z"
@@ -621,10 +618,10 @@ Returns complete consultation details including associated `ChatRoom`, `VideoSes
 
 ---
 
-#### `POST /api/telepharmacy/consultations/{id}/start-video`
-Pharmacist triggers a video conference. Generates a video room, broadcasts the `VideoCallStarted` SignalR event, and transitions status to `InVideoCall`.
+#### `POST /api/consultations/{id}/start-video`
+Consultant triggers a video conference. Generates a video room, broadcasts the `VideoCallStarted` SignalR event, and transitions status to `InVideoCall`.
 
-- Headers: `Authorization: Bearer <Pharmacist_JWT>`
+- Headers: `Authorization: Bearer <Consultant_JWT>`
 - Response `200 OK`:
 ```json
 {
@@ -642,10 +639,10 @@ Pharmacist triggers a video conference. Generates a video room, broadcasts the `
 
 ---
 
-#### `POST /api/telepharmacy/consultations/{id}/end-video`
-Pharmacist terminates the active video session. Transitions status back to `ActiveChat` and broadcasts `VideoCallEnded`.
+#### `POST /api/consultations/{id}/end-video`
+Consultant terminates the active video session. Transitions status back to `ActiveChat` and broadcasts `VideoCallEnded`.
 
-- Headers: `Authorization: Bearer <Pharmacist_JWT>`
+- Headers: `Authorization: Bearer <Consultant_JWT>`
 - Response `200 OK`:
 ```json
 {
@@ -659,7 +656,7 @@ Pharmacist terminates the active video session. Transitions status back to `Acti
 
 ---
 
-#### `POST /api/telepharmacy/consultations/{id}/prescriptions`
+#### `POST /api/consultations/{id}/prescriptions`
 Unified prescription endpoint callable by any assigned consultant (`Pharmacist` or `Doctor`). Supports `Herb`, `Medication`, or mixed items, updates `PatientClinicalSummary` in `Core`, locks the chat room, and broadcasts `PrescriptionIssued`.
 
 - Headers: `Authorization: Bearer <Consultant_JWT>` (`Pharmacist` or `Doctor`)
@@ -701,7 +698,7 @@ Unified prescription endpoint callable by any assigned consultant (`Pharmacist` 
   "prescriptionNumber": "RX-20261205-9B2F10A4",
   "consultationId": "8f81ef69-b5c5-497d-a193-4e4cf0424567",
   "patientId": "44444444-4444-4444-4444-444444444444",
-  "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
+  "consultantProfileId": "55555555-5555-5555-5555-555555555555",
   "clinicalDiagnosisSummary": "Lumbar muscle strain with mild sleep disturbance",
   "interactionWarnings": "Monitor GI tolerance with NSAID therapy.",
   "dietaryAndLifestyleInstructions": "Maintain hydration and avoid heavy lifting.",
@@ -737,14 +734,14 @@ Unified prescription endpoint callable by any assigned consultant (`Pharmacist` 
 
 ---
 
-#### `POST /api/telepharmacy/consultations/{id}/attachments`
+#### `POST /api/consultations/{id}/attachments`
 Uploads a secure medical image (X-ray, rash photo) or lab PDF (`multipart/form-data`, field name `file`, max 5 MB, allowed MIME types: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`). Restricted to the consultation's patient or assigned consultant.
 
 - Headers: `Authorization: Bearer <JWT>`, `Content-Type: multipart/form-data`
 - Response `200 OK`:
 ```json
 {
-  "attachmentUrl": "/api/telepharmacy/consultations/8f81ef69-b5c5-497d-a193-4e4cf0424567/attachments/9c7b22c46b884d2eabaa889789b1f57e.jpg",
+  "attachmentUrl": "/api/consultations/8f81ef69-b5c5-497d-a193-4e4cf0424567/attachments/9c7b22c46b884d2eabaa889789b1f57e.jpg",
   "fileName": "knee-xray.jpg",
   "contentType": "image/jpeg",
   "sizeBytes": 245120
@@ -753,7 +750,7 @@ Uploads a secure medical image (X-ray, rash photo) or lab PDF (`multipart/form-d
 
 ---
 
-#### `GET /api/telepharmacy/consultations/{id}/attachments/{storedFileName}`
+#### `GET /api/consultations/{id}/attachments/{storedFileName}`
 Downloads a protected consultation attachment. Enforces strict participant authentication (`403 FORBIDDEN` for unrelated users).
 
 - Headers: `Authorization: Bearer <JWT>`
@@ -761,54 +758,7 @@ Downloads a protected consultation attachment. Enforces strict participant authe
 
 ---
 
-#### `POST /api/telepharmacy/consultations/{id}/herbal-prescription`
-Pharmacist issues the final prescription. Transitions consultation to `Completed`, locks the chat room (`isReadOnly = true`), and persists the prescribed regimen to `PatientClinicalSummary.ActiveHerbalPrescriptionsJson` in Core.
-
-- Headers: `Authorization: Bearer <Pharmacist_JWT>`
-- Request Body:
-```json
-{
-  "clinicalDiagnosisSummary": "Tension headaches with sleep disturbance",
-  "herbs": [
-    {
-      "herbId": "51703e83-3e19-48c6-bf10-863a34a17721",
-      "herbName": "Matricaria chamomilla",
-      "dosage": "2g dried flower infusion",
-      "preparationInstructions": "Steep in 200ml boiling water covered for 10 minutes, drink before sleep",
-      "frequency": "Once daily at night",
-      "durationDays": 14
-    }
-  ],
-  "drugHerbInteractionWarnings": "No contraindications identified with patient's Amlodipine regimen.",
-  "dietaryAndLifestyleInstructions": "Avoid caffeine after 4 PM and maintain hydration.",
-  "durationDays": 14,
-  "pdfDocumentUrl": "https://storage.greenlife.local/rx/rx-20261020-001.pdf"
-}
-```
-
-- Response `200 OK`:
-```json
-{
-  "prescriptionId": "fa94de65-dbd1-4475-b605-89d6b2cbbab7",
-  "prescriptionNumber": "RX-20261020-9B2F10A4",
-  "consultationId": "8f81ef69-b5c5-497d-a193-4e4cf0424567",
-  "patientId": "44444444-4444-4444-4444-444444444444",
-  "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
-  "clinicalDiagnosisSummary": "Tension headaches with sleep disturbance",
-  "prescribedHerbsJson": "[{\"herbId\":\"51703e83-3e19-48c6-bf10-863a34a17721\",\"herbName\":\"Matricaria chamomilla\",\"dosage\":\"2g dried flower infusion\",\"preparationInstructions\":\"Steep in 200ml boiling water covered for 10 minutes, drink before sleep\",\"frequency\":\"Once daily at night\",\"durationDays\":14}]",
-  "drugHerbInteractionWarnings": "No contraindications identified with patient's Amlodipine regimen.",
-  "dietaryAndLifestyleInstructions": "Avoid caffeine after 4 PM and maintain hydration.",
-  "durationDays": 14,
-  "pdfDocumentUrl": "https://storage.greenlife.local/rx/rx-20261020-001.pdf",
-  "issuedAtUtc": "2026-10-20T10:40:00Z",
-  "consultationStatus": "Completed",
-  "chatRoomClosed": true
-}
-```
-
----
-
-#### `GET /api/telepharmacy/consultations/{id}/messages`
+#### `GET /api/consultations/{id}/messages`
 Retrieves chat history for the consultation.
 
 - Query Parameters: `pageNumber=1`, `pageSize=50`
@@ -849,26 +799,26 @@ sequenceDiagram
     participant Hub as SignalR ConsultationHub
     actor Pharm as Pharmacist (React Web)
 
-    Patient->>API: 1. GET /api/telepharmacy/pharmacists (List approved & available)
-    Patient->>API: 2. POST /api/telepharmacy/consultations (Create request - Status: Pending)
+    Patient->>API: 1. GET /api/consultations/consultants (List approved & available)
+    Patient->>API: 2. POST /api/consultations (Create request - Status: PendingApproval)
     API-->>Pharm: 3. SignalR/Notification: New Pending Consultation
     Pharm->>API: 4. GET /api/core/patients/{id}/clinical-summary (Review allergies & meds)
-    Pharm->>API: 5. POST /api/telepharmacy/consultations/{id}/accept (Status: AcceptedAwaitingPayment)
+    Pharm->>API: 5. POST /api/consultations/{id}/accept (Status: AcceptedAwaitingPayment)
     API-->>Patient: 6. Push/SignalR Notification: Request Accepted, Proceed to Payment
-    Patient->>API: 7. POST /api/core/payments/checkout (Pay fee - Status: ActiveChat & ChatRoom opened)
+    Patient->>API: 7. POST /api/core/payments/checkout (Pay fee - Status: Confirmed & ChatRoom opened)
     Patient->>Hub: 8. Hub.JoinRoom(chatRoomId)
     Pharm->>Hub: 9. Hub.JoinRoom(chatRoomId)
     Patient->>Hub: 10. Hub.SendMessage(chatRoomId, "Hello doctor")
     Hub-->>Pharm: 11. Event: ReceiveMessage
-    Pharm->>API: 12. POST /api/telepharmacy/consultations/{id}/start-video (Status: InVideoCall)
+    Pharm->>API: 12. POST /api/consultations/{id}/start-video (Status: InVideoCall)
     API-->>Hub: 13. Event: VideoCallStarted (Includes dynamic serverUrl and roomName)
     Hub-->>Patient: 14. Event: IncomingVideoCall (Enables 'Join Video' button)
     Patient->>API: 15. Connects to Jitsi using dynamic serverUrl + roomName
-    Pharm->>API: 16. POST /api/telepharmacy/consultations/{id}/end-video (Status: ActiveChat)
+    Pharm->>API: 16. POST /api/consultations/{id}/end-video (Status: ActiveChat)
     API-->>Hub: 17. Event: VideoCallEnded
-    Pharm->>API: 18. POST /api/telepharmacy/consultations/{id}/herbal-prescription
+    Pharm->>API: 18. POST /api/consultations/{id}/prescriptions
     API-->>Hub: 19. Event: PrescriptionIssued (ChatRoom isReadOnly=true, Status: Completed)
-    API->>API: 20. HerbalPrescriptionIssuedHandler updates PatientClinicalSummary in Core
+    API->>API: 20. PrescriptionIssuedHandler updates PatientClinicalSummary in Core
 ```
 
 ---
@@ -886,7 +836,7 @@ sequenceDiagram
 |---|---|---|
 | `JoinRoom` | `Guid chatRoomId` | Subscribes the socket connection to the chat room group and emits `JoinedRoom` to caller. |
 | `LeaveRoom` | `Guid chatRoomId` | Unsubscribes from the chat room group. |
-| `SendMessage` | `Guid chatRoomId`, `string? messageContent`, `string messageType`, `string? attachmentUrl` | Sends a chat message (`messageContent` or `attachmentUrl` required; room must not be read-only). `messageType` is `"Text"`, `"Image"`, `"File"`, `"ImageAttachment"`, `"LabReportPdf"`, or `"SystemNotice"`. |
+| `SendMessage` | `Guid chatRoomId`, `string? messageContent`, `string messageType`, `string? attachmentUrl` | Sends a chat message (`messageContent` or `attachmentUrl` required; room must not be read-only). `messageType` is `"Text"`, `"Image"`, `"File"`, or `"SystemNotice"`. |
 | `MarkMessagesRead` | `Guid chatRoomId` | Marks unread messages from the other participant as read and broadcasts `MessagesRead` if any were updated. |
 
 ### 5.3 Server-to-Client Events
@@ -1167,8 +1117,8 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `FILE_TOO_LARGE` | 400 | Attachment size exceeds the 5 MB limit. | Uploaded attachment exceeds 5 MB. |
 | `INVALID_AMOUNT` | 400 | Payment amount must be greater than zero. | Checkout or payment requested with non-positive amount. |
 | `INVALID_PATIENT_IDENTITY` | 400 | Unable to determine patient identity. | Token lacks required patient identifier claim when initiating consultation. |
-| `PHARMACIST_UNAVAILABLE` | 400 | This pharmacist is currently unavailable for new consultations. | Consultation requested with pharmacist who is unapproved or set to unavailable. |
-| `PHARMACIST_NOT_APPROVED` | 400 | Only approved pharmacists can accept consultation requests. | Pharmacist attempts to set availability before license verification is approved. |
+| `CONSULTANT_UNAVAILABLE` | 400 | This consultant is currently unavailable for new consultations. | Consultation requested with consultant who is unapproved or set to unavailable. |
+| `CONSULTANT_NOT_APPROVED` | 400 | Only approved consultants can accept consultation requests. | Consultant attempts to set availability or manage slots before license verification is approved. |
 | `INVALID_CREDENTIALS` | 401 | Invalid email or password. | Login attempt with invalid username/email or incorrect password. |
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh token is invalid or has expired. | Refresh attempt with a missing, malformed, expired, or revoked/reused refresh token. |
 | `SESSION_EXPIRED` | 401 | Your session has expired. Please sign in again. | Missing, expired, or invalid Bearer JWT, or missing authentication claims. |
@@ -1177,7 +1127,7 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `RESOURCE_NOT_FOUND` | 404 | The requested resource was not found. | General resource lookup failure or unmatched endpoint route. |
 | `PATIENT_NOT_FOUND` | 404 | Patient profile could not be found. | Patient record does not exist for the specified identifier. |
 | `CLINICAL_SUMMARY_NOT_FOUND` | 404 | Clinical summary could not be found. | Patient clinical summary record does not exist. |
-| `PHARMACIST_NOT_FOUND` | 404 | Pharmacist profile could not be found. | Pharmacist profile record does not exist for the specified identifier. |
+| `CONSULTANT_NOT_FOUND` | 404 | Consultant profile could not be found. | Consultant profile record does not exist for the specified identifier. |
 | `HERB_NOT_FOUND` | 404 | The requested herb could not be found. | Herb catalog entry does not exist for the given ID. |
 | `CONSULTATION_NOT_FOUND` | 404 | The requested consultation could not be found. | Consultation record does not exist for the given ID. |
 | `CHAT_ROOM_NOT_FOUND` | 404 | Chat room could not be found for this consultation. | Consultation has no active or associated chat room. |

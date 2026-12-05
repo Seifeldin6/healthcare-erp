@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using Erp.Modules.Consultations.Data;
+using Erp.Modules.Consultations.Endpoints;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Endpoints;
-using Erp.Modules.TelePharmacy.Data;
-using Erp.Modules.TelePharmacy.Endpoints;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
@@ -49,7 +49,7 @@ public class UnifiedErrorContractTests
     {
         var client = _factory.CreateClient();
 
-        var response = await client.GetAsync("/api/telepharmacy/herbs?pageNumber=1&pageSize=10");
+        var response = await client.GetAsync("/api/consultations/herbs?pageNumber=1&pageSize=10");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
@@ -92,7 +92,7 @@ public class UnifiedErrorContractTests
         var badRequest = new { ScientificName = "", ArabicCommonName = "نعناع", EnglishCommonName = "", IsApprovedForPrescription = true };
 
         var response = await pharmClient.PostAsJsonAsync(
-            "/api/telepharmacy/herbs",
+            "/api/consultations/herbs",
             badRequest,
             TestAuthHelper.JsonOptions);
 
@@ -114,7 +114,7 @@ public class UnifiedErrorContractTests
         var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
         var pharmClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.Token);
 
-        var response = await pharmClient.GetAsync($"/api/telepharmacy/herbs/{Guid.NewGuid()}");
+        var response = await pharmClient.GetAsync($"/api/consultations/herbs/{Guid.NewGuid()}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
@@ -192,7 +192,7 @@ public class UnifiedErrorContractTests
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.Token);
 
-        var response = await patientClient.GetAsync("/api/telepharmacy/herbs?pageNumber=1&pageSize=500");
+        var response = await patientClient.GetAsync("/api/consultations/herbs?pageNumber=1&pageSize=500");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var result = await response.Content.ReadFromJsonAsync<PagedResult<HerbsEndpoints.HerbResponse>>(TestAuthHelper.JsonOptions);
@@ -233,12 +233,12 @@ public class UnifiedErrorContractTests
 
         // 2. Patient B creates a consultation
         var createRequest = new ConsultationEndpoints.CreateConsultationRequest(
-            PharmacistProfileId: TelePharmacyDbSeeder.DefaultPharmacistProfileId,
+            ConsultantProfileId: ConsultationsDbSeeder.DefaultConsultantProfileId,
             ChiefComplaintAndSymptoms: "Confidential symptoms of Patient B",
             ClinicalSummaryConsentGranted: true);
 
         var createRes = await patientBClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultations",
+            "/api/consultations",
             createRequest,
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
@@ -249,7 +249,7 @@ public class UnifiedErrorContractTests
         var patientALogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
         var patientAClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientALogin.Token);
 
-        var idorRes = await patientAClient.GetAsync($"/api/telepharmacy/consultations/{consultation.Id}");
+        var idorRes = await patientAClient.GetAsync($"/api/consultations/{consultation.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, idorRes.StatusCode);
 
         var err = await idorRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
@@ -291,12 +291,12 @@ public class UnifiedErrorContractTests
 
         // 2. Patient C creates a consultation
         var createRequest = new ConsultationEndpoints.CreateConsultationRequest(
-            PharmacistProfileId: TelePharmacyDbSeeder.DefaultPharmacistProfileId,
+            ConsultantProfileId: ConsultationsDbSeeder.DefaultConsultantProfileId,
             ChiefComplaintAndSymptoms: "Consultation of Patient C",
             ClinicalSummaryConsentGranted: true);
 
         var createRes = await patientCClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultations",
+            "/api/consultations",
             createRequest,
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
@@ -307,7 +307,7 @@ public class UnifiedErrorContractTests
         var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
         var pharmClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.Token);
         var acceptRes = await pharmClient.PostAsJsonAsync(
-            $"/api/telepharmacy/consultations/{consultation.Id}/accept",
+            $"/api/consultations/{consultation.Id}/accept",
             new ConsultationEndpoints.AcceptConsultationRequest(Fee: 150.00m),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, acceptRes.StatusCode);

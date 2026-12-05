@@ -6,7 +6,7 @@
 graph TB
     subgraph Clients ["Client Applications"]
         MobileApp["Flutter Mobile App<br/>(Unified Patient Application)"]
-        WebApp["React Web Portal<br/>(Pharmacist & Hospital SaaS Portal)"]
+        WebApp["React Web Portal<br/>(Consultant & Hospital SaaS Portal)"]
     end
 
     subgraph Backend [".NET 9 Backend (Modular Monolith)"]
@@ -15,12 +15,12 @@ graph TB
         subgraph Shared ["Shared Kernel"]
             EventBus["In-Memory Event Bus (MediatR)"]
             Interceptors["Audit Trail & Multi-Tenant Filters"]
-            Interfaces["Adapters Interfaces<br/>(IVideoProvider, IPaymentGateway, IRegulatory)"]
+            Interfaces["Adapters Interfaces<br/>(IVideoProvider, IPaymentGateway, IFileStorageService)"]
         end
 
         subgraph ActiveModules ["Active Modules (MVP Phase 1)"]
             CoreMod["Core Module<br/>(IAM, Tenants/SaaS, Global Patient EHR)"]
-            TelePharmMod["Tele-Pharmacy Module<br/>(Consultations, Chat, Video, Herbal Rx)"]
+            ConsultMod["Consultations Module<br/>(Multi-Specialty Consultants, Calendar Slots, Chat, Video, Prescriptions)"]
         end
 
         subgraph FutureModules ["Future Modules (Phase 2 & 3 - Plug & Play)"]
@@ -38,7 +38,7 @@ graph TB
 
     subgraph Database ["PostgreSQL Database (Single DB, Isolated Schemas)"]
         CoreSchema[("Schema: core<br/>Users, Tenants, Patients")]
-        TeleSchema[("Schema: telepharmacy<br/>Requests, Chats, HerbalRx")]
+        ConsultSchema[("Schema: consultations<br/>Consultants, Slots, Chats, Prescriptions")]
         InpatientSchema[("Schema: inpatient<br/>Rooms, Vitals, eMAR")]
         InventorySchema[("Schema: inventory<br/>Drugs, Batches")]
     end
@@ -46,17 +46,17 @@ graph TB
     MobileApp <==>|"REST API + SignalR"| APIGateway
     WebApp <==>|"REST API + SignalR"| APIGateway
     APIGateway --> CoreMod
-    APIGateway --> TelePharmMod
+    APIGateway --> ConsultMod
     CoreMod <--> EventBus
-    TelePharmMod <--> EventBus
-    TelePharmMod --> Interfaces
+    ConsultMod <--> EventBus
+    ConsultMod --> Interfaces
     Interfaces --> VideoSDK
     Interfaces --> PaymentGW
     CoreMod ==> CoreSchema
-    TelePharmMod ==> TeleSchema
+    ConsultMod ==> ConsultSchema
 ```
 
-## 2. Tele-Pharmacy End-to-End Sequence Flow
+## 2. Consultations End-to-End Sequence Flow
 
 ```mermaid
 sequenceDiagram
@@ -64,35 +64,32 @@ sequenceDiagram
     actor Patient as Patient (Flutter)
     participant API as .NET Backend & SignalR
     participant DB as PostgreSQL
-    actor Pharm as Pharmacist (React Web)
+    actor Consultant as Consultant (React Web)
 
-    Patient->>API: GET /api/telepharmacy/pharmacists (Available & Licensed)
-    API-->>Patient: Return approved pharmacists list
-    Patient->>API: POST /api/telepharmacy/consultations (Symptoms + Clinical Summary Consent)
-    API->>DB: Save request with status (Pending)
-    API-->>Pharm: SignalR Notification (New Consultation Request + Patient Clinical Summary)
+    Patient->>API: GET /api/consultations/consultants (Available & Licensed)
+    API-->>Patient: Return approved consultants list
+    Patient->>API: GET /api/consultations/consultants/{id}/slots
+    API-->>Patient: Return available calendar slots
+    Patient->>API: POST /api/consultations (Slot + Symptoms + Clinical Summary Consent)
+    API->>DB: Hold slot atomically + Save request (PendingApproval)
 
-    Pharm->>API: GET /api/core/patients/{id}/clinical-summary (Read Allergies & Chronic Meds)
-    Pharm->>API: POST /api/telepharmacy/consultations/{id}/accept (Accept Request)
+    Consultant->>API: GET /api/core/patients/{id}/clinical-summary (Read Allergies & Chronic Meds)
+    Consultant->>API: POST /api/consultations/{id}/accept (Accept Request)
     API->>DB: Update status to (AcceptedAwaitingPayment)
-    API-->>Patient: SignalR Notification (Request Accepted, Proceed to Payment)
-    Patient->>API: POST /api/core/payments/mock-pay (Mock Payment Confirmation)
-    API->>DB: Record Mock Transaction + Update status to (ActiveChat) + Create ChatRoom
+    Patient->>API: POST /api/core/payments/checkout (Payment Confirmation)
+    API->>DB: Record Transaction + Book slot + Update status to (Confirmed) + Create ChatRoom
 
-    API-->>Patient: Open Chat Room
-    API-->>Pharm: Open Chat Room
-    Patient->>API: SignalR: SendMessage
-    API-->>Pharm: SignalR: ReceiveMessage
+    Patient->>API: SignalR: SendMessage (Text / Image / File)
+    API-->>Consultant: SignalR: ReceiveMessage
 
-    Pharm->>API: POST /api/telepharmacy/consultations/{id}/start-video (Role: Pharmacist Only)
+    Consultant->>API: POST /api/consultations/{id}/start-video (Consultant Only)
     API->>API: Generate RoomId & Token via IVideoProvider
     API->>DB: Update status to (InVideoCall)
-    API-->>Pharm: Return Room Config & Open Web Video
-    API-->>Patient: SignalR Event: IncomingVideoCall (Enable Join Call Button for Patient)
-    Patient->>API: Join Video Call
+    API-->>Consultant: Return Room Config & Open Web Video
+    API-->>Patient: SignalR Event: IncomingVideoCall
 
-    Pharm->>API: POST /api/telepharmacy/consultations/{id}/herbal-prescription
-    API->>DB: Save Prescription (JSONB) + Link to Global Patient EHR + Set status to (Completed / Read-Only)
+    Consultant->>API: POST /api/consultations/{id}/prescriptions
+    API->>DB: Save Unified Prescription + Update Patient EHR + Set status to (Completed / Read-Only)
     API-->>Patient: SignalR Notification (Prescription Issued & Chat set to Read-Only)
 ```
 
@@ -100,17 +97,24 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Pending : Patient submits request
-    Pending --> Rejected : Pharmacist rejects request
+    [*] --> PendingApproval : Patient books calendar slot (Slot Held)
+    [*] --> Pending : Patient submits ad-hoc request
+    PendingApproval --> Rejected : Consultant rejects (Slot Released)
+    Pending --> Rejected : Consultant rejects
+    PendingApproval --> Expired : Hold timeout (Slot Released)
     Pending --> Expired : Timeout without response
-    Pending --> AcceptedAwaitingPayment : Pharmacist accepts request
-    AcceptedAwaitingPayment --> ActiveChat : Patient completes mock payment (Chat opens)
-    ActiveChat --> InVideoCall : Pharmacist triggers Start Video (Join enabled for Patient)
-    InVideoCall --> ActiveChat : Video call ends (Return to active chat)
-    ActiveChat --> Completed : Pharmacist issues Herbal Prescription & closes session
+    PendingApproval --> AcceptedAwaitingPayment : Consultant accepts
+    Pending --> AcceptedAwaitingPayment : Consultant accepts
+    AcceptedAwaitingPayment --> Confirmed : Slot booking paid (Slot Booked, Chat opens)
+    AcceptedAwaitingPayment --> ActiveChat : Ad-hoc booking paid (Chat opens)
+    Confirmed --> InVideoCall : Consultant starts video
+    ActiveChat --> InVideoCall : Consultant starts video
+    InVideoCall --> ActiveChat : Video call ends
+    Confirmed --> Completed : Consultant issues Prescription
+    ActiveChat --> Completed : Consultant issues Prescription
     Rejected --> [*]
     Expired --> [*]
-    Completed --> [*] : Chat becomes Read-Only & Prescription saved to EHR
+    Completed --> [*] : Chat Read-Only & Prescription saved to EHR
 ```
 
 ## 4. Data Privacy & Multi-Tenancy Access Rules
@@ -124,15 +128,15 @@ graph LR
     subgraph HospitalA ["Hospital A Data (Tenant A)"]
         EncA["Local Encounters & Billing"]
     end
-    subgraph FreelancePharm ["Independent Pharmacist (TelePharmacy)"]
-        PharmSession["Chat Logs, Video Logs & Herbal Session"]
+    subgraph FreelanceConsult ["Independent Consultant (Consultations)"]
+        ConsultSession["Chat Logs, Video Logs & Prescriptions"]
     end
     PatientApp["Patient App (Flutter)"] ==>|Full Read Access| GlobalData
     PatientApp ==>|Reads History| HospitalA
-    PatientApp ==>|Reads Consultations| FreelancePharm
+    PatientApp ==>|Reads Consultations| FreelanceConsult
     HospAPortal["Hospital A Web Portal"] -->|Read & Write| HospitalA
     HospAPortal -.->|Read-Only| VitalHistory
-    PharmPortal["Pharmacist Web Portal"] -->|Read & Write| FreelancePharm
-    PharmPortal -.->|Read-Only| VitalHistory
-    PharmPortal x--x|Access Denied| HospitalA
+    ConsultPortal["Consultant Web Portal"] -->|Read & Write| FreelanceConsult
+    ConsultPortal -.->|Read-Only| VitalHistory
+    ConsultPortal x--x|Access Denied| HospitalA
 ```

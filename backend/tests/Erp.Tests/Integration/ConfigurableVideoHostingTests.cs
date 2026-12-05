@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using Erp.Modules.Consultations.Data;
+using Erp.Modules.Consultations.Endpoints;
 using Erp.Modules.Core.Endpoints;
-using Erp.Modules.TelePharmacy.Data;
-using Erp.Modules.TelePharmacy.Endpoints;
 using Erp.Tests.Fixtures;
 using Erp.Tests.Helpers;
 using Microsoft.AspNetCore.Hosting;
@@ -39,23 +39,18 @@ public class ConfigurableVideoHostingTests
 
         var rootClient = customFactory.CreateClient();
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
-        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
 
-        var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.Token);
-        var pharmClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.Token);
-
-        // Replace request headers on custom clients with tokens
         var customPatientClient = customFactory.CreateClient();
         customPatientClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", patientLogin.Token);
 
-        var customPharmClient = customFactory.CreateClient();
-        customPharmClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", pharmLogin.Token);
+        var customConsultantClient = customFactory.CreateClient();
+        customConsultantClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", consultantLogin.Token);
 
-        // Create and accept consultation
         var createRes = await customPatientClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultations",
+            "/api/consultations",
             new ConsultationEndpoints.CreateConsultationRequest(
-                TelePharmacyDbSeeder.DefaultPharmacistProfileId,
+                ConsultationsDbSeeder.DefaultConsultantProfileId,
                 "Requesting teleconsultation with custom video server testing",
                 true),
             TestAuthHelper.JsonOptions);
@@ -64,8 +59,8 @@ public class ConfigurableVideoHostingTests
         var created = await createRes.Content.ReadFromJsonAsync<ConsultationEndpoints.ConsultationResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(created);
 
-        var acceptRes = await customPharmClient.PostAsJsonAsync(
-            $"/api/telepharmacy/consultations/{created.Id}/accept",
+        var acceptRes = await customConsultantClient.PostAsJsonAsync(
+            $"/api/consultations/{created.Id}/accept",
             new ConsultationEndpoints.AcceptConsultationRequest(Fee: 150.00m),
             TestAuthHelper.JsonOptions);
         acceptRes.EnsureSuccessStatusCode();
@@ -76,22 +71,19 @@ public class ConfigurableVideoHostingTests
             TestAuthHelper.JsonOptions);
         payRes.EnsureSuccessStatusCode();
 
-        // Pharmacist starts video
-        var startVideoRes = await customPharmClient.PostAsync(
-            $"/api/telepharmacy/consultations/{created.Id}/start-video", null);
+        var startVideoRes = await customConsultantClient.PostAsync(
+            $"/api/consultations/{created.Id}/start-video", null);
         Assert.Equal(HttpStatusCode.OK, startVideoRes.StatusCode);
 
         var video = await startVideoRes.Content.ReadFromJsonAsync<ConsultationEndpoints.StartVideoResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(video);
 
-        // Verify dynamic custom VPS server URL is used
         Assert.Equal(customVpsUrl, video.ServerUrl);
         Assert.StartsWith(customVpsUrl, video.JoinUrl);
         Assert.Equal($"{customVpsUrl}/{video.RoomName}", video.JoinUrl);
 
-        // Verify GetConsultationById also returns the custom server URL
         var detail = await customPatientClient.GetFromJsonAsync<ConsultationEndpoints.ConsultationDetailResponse>(
-            $"/api/telepharmacy/consultations/{created.Id}", TestAuthHelper.JsonOptions);
+            $"/api/consultations/{created.Id}", TestAuthHelper.JsonOptions);
         Assert.NotNull(detail);
         Assert.NotNull(detail.VideoSession);
         Assert.Equal(customVpsUrl, detail.VideoSession.ServerUrl);

@@ -22,7 +22,7 @@ public static class CoreDbSeeder
                 name: "GreenLife Healthcare",
                 tenantType: TenantType.Clinic,
                 subscriptionPlan: SubscriptionPlan.Enterprise,
-                enabledModulesJson: "[\"Core\", \"TelePharmacy\"]",
+                enabledModulesJson: "[\"Core\", \"Consultations\"]",
                 subscriptionEndsAtUtc: DateTime.UtcNow.AddYears(1));
 
             db.Tenants.Add(tenant);

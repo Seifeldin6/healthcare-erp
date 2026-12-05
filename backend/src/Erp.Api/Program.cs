@@ -4,11 +4,11 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Erp.Api.Middleware;
 using Erp.Api.Services;
+using Erp.Modules.Consultations;
+using Erp.Modules.Consultations.Data;
+using Erp.Modules.Consultations.Hubs;
 using Erp.Modules.Core;
 using Erp.Modules.Core.Data;
-using Erp.Modules.TelePharmacy;
-using Erp.Modules.TelePharmacy.Data;
-using Erp.Modules.TelePharmacy.Hubs;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -191,7 +191,7 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services
     .AddCoreModule(builder.Configuration)
-    .AddTelePharmacyModule(builder.Configuration);
+    .AddConsultationsModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -243,14 +243,14 @@ if (app.Environment.IsDevelopment())
 
     using var scope = app.Services.CreateScope();
     var coreDb = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
-    var telePharmDb = scope.ServiceProvider.GetRequiredService<TelePharmacyDbContext>();
+    var consultationsDb = scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
 
     await coreDb.Database.MigrateAsync();
-    await telePharmDb.Database.MigrateAsync();
+    await consultationsDb.Database.MigrateAsync();
 
     await CoreDbSeeder.SeedAsync(coreDb, passwordHasher);
-    await TelePharmacyDbSeeder.SeedAsync(telePharmDb);
+    await ConsultationsDbSeeder.SeedAsync(consultationsDb);
 }
 
 app.UseAuthentication();
@@ -260,7 +260,7 @@ app.UseRateLimiter();
 app.MapHub<ConsultationHub>("/hubs/consultation");
 
 app.MapCoreEndpoints();
-app.MapTelePharmacyEndpoints();
+app.MapConsultationsEndpoints();
 
 app.Run();
 

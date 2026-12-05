@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/Modules/">
     <Project Path="Modules/Erp.Modules.Core/Erp.Modules.Core.csproj" />
-    <Project Path="Modules/Erp.Modules.TelePharmacy/Erp.Modules.TelePharmacy.csproj" />
+    <Project Path="Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="../tests/Erp.Tests/Erp.Tests.csproj" />

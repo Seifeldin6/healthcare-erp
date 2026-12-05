@@ -7,22 +7,22 @@ erDiagram
     CORE_USERS ||--o| CORE_PATIENTS : "has_patient_profile"
     CORE_PATIENTS ||--|| CORE_PATIENT_CLINICAL_SUMMARIES : "has_vital_summary"
     CORE_PATIENTS ||--o{ CORE_PAYMENTS : "makes_payment"
-    CORE_USERS ||--o| TELEPHARMACY_PHARMACIST_PROFILES : "has_consultant_profile"
-    CORE_TENANTS ||--o{ TELEPHARMACY_PHARMACIST_PROFILES : "affiliates_optional"
+    CORE_USERS ||--o| CONSULTATIONS_CONSULTANT_PROFILES : "has_consultant_profile"
+    CORE_TENANTS ||--o{ CONSULTATIONS_CONSULTANT_PROFILES : "affiliates_optional"
 
-    TELEPHARMACY_PHARMACIST_PROFILES ||--o{ TELEPHARMACY_AVAILABILITY_SLOTS : "publishes_slots"
-    TELEPHARMACY_AVAILABILITY_SLOTS ||--o| TELEPHARMACY_CONSULTATIONS : "reserves_slot"
-    CORE_PATIENTS ||--o{ TELEPHARMACY_CONSULTATIONS : "requests"
-    TELEPHARMACY_PHARMACIST_PROFILES ||--o{ TELEPHARMACY_CONSULTATIONS : "handles"
-    TELEPHARMACY_CONSULTATIONS ||--o| TELEPHARMACY_CHAT_ROOMS : "opens_room"
-    TELEPHARMACY_CHAT_ROOMS ||--o{ TELEPHARMACY_CHAT_MESSAGES : "contains"
-    CORE_USERS ||--o{ TELEPHARMACY_CHAT_MESSAGES : "sends"
-    TELEPHARMACY_CONSULTATIONS ||--o{ TELEPHARMACY_VIDEO_SESSIONS : "triggers_call"
-    TELEPHARMACY_CONSULTATIONS ||--o| TELEPHARMACY_PRESCRIPTIONS : "produces_rx"
-    TELEPHARMACY_PRESCRIPTIONS ||--|{ TELEPHARMACY_PRESCRIPTION_ITEMS : "contains_items"
-    TELEPHARMACY_HERBS_CATALOG ||--o{ TELEPHARMACY_PRESCRIPTION_ITEMS : "referenced_when_herb"
+    CONSULTATIONS_CONSULTANT_PROFILES ||--o{ CONSULTATIONS_AVAILABILITY_SLOTS : "publishes_slots"
+    CONSULTATIONS_AVAILABILITY_SLOTS ||--o| CONSULTATIONS_CONSULTATIONS : "reserves_slot"
+    CORE_PATIENTS ||--o{ CONSULTATIONS_CONSULTATIONS : "requests"
+    CONSULTATIONS_CONSULTANT_PROFILES ||--o{ CONSULTATIONS_CONSULTATIONS : "handles"
+    CONSULTATIONS_CONSULTATIONS ||--o| CONSULTATIONS_CHAT_ROOMS : "opens_room"
+    CONSULTATIONS_CHAT_ROOMS ||--o{ CONSULTATIONS_CHAT_MESSAGES : "contains"
+    CORE_USERS ||--o{ CONSULTATIONS_CHAT_MESSAGES : "sends"
+    CONSULTATIONS_CONSULTATIONS ||--o{ CONSULTATIONS_VIDEO_SESSIONS : "triggers_call"
+    CONSULTATIONS_CONSULTATIONS ||--o| CONSULTATIONS_PRESCRIPTIONS : "produces_rx"
+    CONSULTATIONS_PRESCRIPTIONS ||--|{ CONSULTATIONS_PRESCRIPTION_ITEMS : "contains_items"
+    CONSULTATIONS_HERBS_CATALOG ||--o{ CONSULTATIONS_PRESCRIPTION_ITEMS : "referenced_when_herb"
 
-    TELEPHARMACY_CONSULTATIONS ||..o| CORE_PAYMENTS : "polymorphic_payment_ref"
+    CONSULTATIONS_CONSULTATIONS ||..o| CORE_PAYMENTS : "polymorphic_payment_ref"
     CORE_USERS ||..o{ CORE_AUDIT_LOGS : "logged_in_audit"
 
     CORE_TENANTS {
@@ -91,7 +91,7 @@ erDiagram
         uuid PatientId FK "References CORE_PATIENTS"
         uuid TenantId FK "Nullable if Freelance Consultant"
         uuid ReferenceEntityId "Loose Ref to ConsultationId or Future InvoiceId"
-        varchar ReferenceModule "TelePharmacy | Inpatient | Outpatient"
+        varchar ReferenceModule "Consultations | Inpatient | Outpatient"
         decimal Amount
         varchar Currency "EGP | USD"
         varchar GatewayProvider "MockGateway | Paymob | Stripe"
@@ -114,7 +114,7 @@ erDiagram
         timestamptz OccurredAtUtc
     }
 
-    TELEPHARMACY_PHARMACIST_PROFILES {
+    CONSULTATIONS_CONSULTANT_PROFILES {
         uuid Id PK
         uuid UserId FK "Unique Reference to CORE_USERS"
         uuid TenantId FK "Nullable for Independent Freelance Consultant"
@@ -130,9 +130,9 @@ erDiagram
         timestamptz VerifiedAtUtc
     }
 
-    TELEPHARMACY_AVAILABILITY_SLOTS {
+    CONSULTATIONS_AVAILABILITY_SLOTS {
         uuid Id PK
-        uuid ConsultantProfileId FK "References TELEPHARMACY_PHARMACIST_PROFILES"
+        uuid ConsultantProfileId FK "References CONSULTATIONS_CONSULTANT_PROFILES"
         timestamptz StartAtUtc
         timestamptz EndAtUtc
         varchar Status "Available | Held | Booked | Blocked"
@@ -142,7 +142,7 @@ erDiagram
         boolean IsDeleted
     }
 
-    TELEPHARMACY_HERBS_CATALOG {
+    CONSULTATIONS_HERBS_CATALOG {
         uuid Id PK
         varchar ScientificName UK
         varchar ArabicCommonName
@@ -154,11 +154,11 @@ erDiagram
         boolean IsDeleted
     }
 
-    TELEPHARMACY_CONSULTATIONS {
+    CONSULTATIONS_CONSULTATIONS {
         uuid Id PK
         uuid PatientId FK "References CORE_PATIENTS"
-        uuid PharmacistProfileId FK "References TELEPHARMACY_PHARMACIST_PROFILES"
-        uuid AvailabilitySlotId FK "Nullable FK to TELEPHARMACY_AVAILABILITY_SLOTS"
+        uuid ConsultantProfileId FK "References CONSULTATIONS_CONSULTANT_PROFILES"
+        uuid AvailabilitySlotId FK "Nullable FK to CONSULTATIONS_AVAILABILITY_SLOTS"
         uuid TenantId FK "Nullable if Freelance Consultant"
         decimal AgreedFeeAmount "Snapshot of fee at request time"
         text ChiefComplaintAndSymptoms
@@ -174,30 +174,30 @@ erDiagram
         timestamptz CompletedAtUtc
     }
 
-    TELEPHARMACY_CHAT_ROOMS {
+    CONSULTATIONS_CHAT_ROOMS {
         uuid Id PK
-        uuid ConsultationId FK "Unique Reference to TELEPHARMACY_CONSULTATIONS"
+        uuid ConsultationId FK "Unique Reference to CONSULTATIONS_CONSULTATIONS"
         boolean IsReadOnly "True immediately after Consultation is Completed"
         timestamptz OpenedAtUtc
         timestamptz ClosedAtUtc
     }
 
-    TELEPHARMACY_CHAT_MESSAGES {
+    CONSULTATIONS_CHAT_MESSAGES {
         uuid Id PK
         uuid ChatRoomId FK
         uuid SenderUserId FK
         varchar SenderRole "Patient | Pharmacist | Doctor | System"
-        varchar MessageType "Text | Image | File | ImageAttachment | LabReportPdf | SystemNotice"
+        varchar MessageType "Text | Image | File | SystemNotice"
         text MessageContent
         varchar AttachmentUrl
         boolean IsRead
         timestamptz SentAtUtc
     }
 
-    TELEPHARMACY_VIDEO_SESSIONS {
+    CONSULTATIONS_VIDEO_SESSIONS {
         uuid Id PK
         uuid ConsultationId FK
-        uuid TriggeredByPharmacistUserId FK "Enforces Consultant-Only Trigger Rule"
+        uuid TriggeredByConsultantUserId FK "Enforces Consultant-Only Trigger Rule"
         varchar ProviderType "Jitsi | Agora | CustomWebRtc"
         varchar ExternalRoomName
         varchar SessionStatus "Ringing | Active | Ended | Missed"
@@ -206,11 +206,11 @@ erDiagram
         int DurationSeconds
     }
 
-    TELEPHARMACY_PRESCRIPTIONS {
+    CONSULTATIONS_PRESCRIPTIONS {
         uuid Id PK
-        uuid ConsultationId FK "Unique Reference to TELEPHARMACY_CONSULTATIONS"
+        uuid ConsultationId FK "Unique Reference to CONSULTATIONS_CONSULTATIONS"
         uuid PatientId FK
-        uuid PharmacistProfileId FK
+        uuid ConsultantProfileId FK
         varchar PrescriptionNumber UK
         text ClinicalDiagnosisSummary
         text InteractionWarnings
@@ -221,11 +221,11 @@ erDiagram
         timestamptz IssuedAtUtc
     }
 
-    TELEPHARMACY_PRESCRIPTION_ITEMS {
+    CONSULTATIONS_PRESCRIPTION_ITEMS {
         uuid Id PK
-        uuid PrescriptionId FK "References TELEPHARMACY_PRESCRIPTIONS"
+        uuid PrescriptionId FK "References CONSULTATIONS_PRESCRIPTIONS"
         varchar ItemType "Herb | Medication"
-        uuid HerbId FK "Nullable FK to TELEPHARMACY_HERBS_CATALOG when Herb"
+        uuid HerbId FK "Nullable FK to CONSULTATIONS_HERBS_CATALOG when Herb"
         varchar Name
         varchar Dosage
         varchar Frequency

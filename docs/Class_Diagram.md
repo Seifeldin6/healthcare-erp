@@ -52,11 +52,11 @@ classDiagram
         +MarkAsPaid(txId) void
     }
 
-    class PharmacistProfile {
+    class ConsultantProfile {
         +Guid Id
         +Guid UserId
         +ConsultantType ConsultantType
-        +PharmacistSpecialization Specialization
+        +ConsultationSpecialization Specialization
         +VerificationStatus VerificationStatus
         +decimal ConsultationFee
         +bool IsAvailableForRequests
@@ -82,7 +82,7 @@ classDiagram
     class Consultation {
         +Guid Id
         +Guid PatientId
-        +Guid PharmacistProfileId
+        +Guid ConsultantProfileId
         +Guid? AvailabilitySlotId
         +DateTimeOffset? ScheduledStartUtc
         +DateTimeOffset? ScheduledEndUtc
@@ -120,6 +120,7 @@ classDiagram
     class VideoSession {
         +Guid Id
         +Guid ConsultationId
+        +Guid TriggeredByConsultantUserId
         +VideoProviderType ProviderType
         +string ExternalRoomName
         +VideoSessionStatus SessionStatus
@@ -131,7 +132,7 @@ classDiagram
         +Guid Id
         +Guid ConsultationId
         +Guid PatientId
-        +Guid PharmacistProfileId
+        +Guid ConsultantProfileId
         +string PrescriptionNumber
         +string? ClinicalDiagnosisSummary
         +string? InteractionWarnings
@@ -196,12 +197,12 @@ classDiagram
         +DateTimeOffset PaidAtUtc
     }
 
-    class HerbalPrescriptionIssuedIntegrationEvent {
+    class PrescriptionIssuedIntegrationEvent {
         <<event>>
         +Guid PrescriptionId
         +Guid ConsultationId
         +Guid PatientId
-        +Guid PharmacistProfileId
+        +Guid ConsultantProfileId
         +string PrescriptionNumber
         +string PrescribedHerbsJson
         +string PrescribedMedicationsJson
@@ -212,8 +213,8 @@ classDiagram
     User "1" --> "0..1" Patient
     Patient "1" --> "1" PatientClinicalSummary
     Patient "1" --> "0..*" Payment
-    PharmacistProfile "1" --> "0..*" AvailabilitySlot
-    PharmacistProfile "1" --> "0..*" Consultation
+    ConsultantProfile "1" --> "0..*" AvailabilitySlot
+    ConsultantProfile "1" --> "0..*" Consultation
     AvailabilitySlot "0..1" <-- "0..*" Consultation
     Consultation "1" --> "0..1" ChatRoom
     ChatRoom "1" --> "0..*" ChatMessage
@@ -223,6 +224,6 @@ classDiagram
     PrescriptionItem "0..*" --> "0..1" HerbsCatalog
     Payment ..> ConsultationPaidIntegrationEvent : publishes
     ConsultationPaidIntegrationEvent ..> Consultation : confirms and opens chat
-    Prescription ..> HerbalPrescriptionIssuedIntegrationEvent : publishes
-    HerbalPrescriptionIssuedIntegrationEvent ..> PatientClinicalSummary : updates herbs and meds
+    Prescription ..> PrescriptionIssuedIntegrationEvent : publishes
+    PrescriptionIssuedIntegrationEvent ..> PatientClinicalSummary : updates herbs and meds
 ```

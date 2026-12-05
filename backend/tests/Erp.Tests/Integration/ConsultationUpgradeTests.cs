@@ -2,10 +2,10 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using Erp.Modules.Consultations.Data;
+using Erp.Modules.Consultations.Endpoints;
+using Erp.Modules.Consultations.Enums;
 using Erp.Modules.Core.Endpoints;
-using Erp.Modules.TelePharmacy.Data;
-using Erp.Modules.TelePharmacy.Endpoints;
-using Erp.Modules.TelePharmacy.Enums;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
@@ -30,7 +30,6 @@ public class ConsultationUpgradeTests
         var rootClient = _factory.CreateClient();
         var suffix = Guid.NewGuid().ToString("N")[..8];
 
-        // 1. Register Doctor consultant and create Orthopedics profile
         var docRegRes = await rootClient.PostAsJsonAsync(
             "/api/core/auth/register-consultant",
             new AuthEndpoints.RegisterConsultantRequest(
@@ -50,52 +49,50 @@ public class ConsultationUpgradeTests
         var docClient = TestAuthHelper.CreateAuthenticatedClient(_factory, docAuth.AccessToken);
 
         var profileRes = await docClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultants/me/profile",
-            new PharmacistEndpoints.UpsertPharmacistProfileRequest(
+            "/api/consultations/consultants/me/profile",
+            new ConsultantEndpoints.UpsertConsultantProfileRequest(
                 SyndicateLicenseNumber: $"DOC-ORTHO-{suffix}",
-                Specialization: PharmacistSpecialization.Orthopedics,
+                Specialization: ConsultationSpecialization.Orthopedics,
                 Bio: "Orthopedic spine and joint specialist.",
                 ConsultationFee: 300.00m,
                 ConsultantType: ConsultantType.Doctor),
             TestAuthHelper.JsonOptions);
 
         Assert.Equal(HttpStatusCode.OK, profileRes.StatusCode);
-        var docProfile = await profileRes.Content.ReadFromJsonAsync<PharmacistEndpoints.PharmacistResponse>(TestAuthHelper.JsonOptions);
+        var docProfile = await profileRes.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(docProfile);
         Assert.Equal("Doctor", docProfile.ConsultantType);
         Assert.Equal("Orthopedics", docProfile.Specialization);
 
-        // Verify multi-specialty filtering
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.AccessToken);
 
-        var orthoListRes = await patientClient.GetAsync("/api/telepharmacy/consultants?consultantType=Doctor&specialization=Orthopedics&pageNumber=1&pageSize=20");
+        var orthoListRes = await patientClient.GetAsync("/api/consultations/consultants?consultantType=Doctor&specialization=Orthopedics&pageNumber=1&pageSize=20");
         Assert.Equal(HttpStatusCode.OK, orthoListRes.StatusCode);
-        var orthoList = await orthoListRes.Content.ReadFromJsonAsync<PagedResult<PharmacistEndpoints.PharmacistResponse>>(TestAuthHelper.JsonOptions);
+        var orthoList = await orthoListRes.Content.ReadFromJsonAsync<PagedResult<ConsultantEndpoints.ConsultantResponse>>(TestAuthHelper.JsonOptions);
         Assert.NotNull(orthoList);
         Assert.Contains(orthoList.Items, p => p.Id == docProfile.Id);
-        Assert.DoesNotContain(orthoList.Items, p => p.Id == TelePharmacyDbSeeder.DefaultPharmacistProfileId);
+        Assert.DoesNotContain(orthoList.Items, p => p.Id == ConsultationsDbSeeder.DefaultConsultantProfileId);
 
-        // 2. Bulk create 4 x 30-minute calendar slots and verify overlap rejection
         var baseStart = DateTimeOffset.UtcNow.AddDays(2);
         baseStart = new DateTimeOffset(baseStart.Year, baseStart.Month, baseStart.Day, 10, 0, 0, TimeSpan.Zero);
 
         var bulkCreateRes = await docClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultants/me/slots",
-            new PharmacistEndpoints.CreateSlotsRequest(
+            "/api/consultations/consultants/me/slots",
+            new ConsultantEndpoints.CreateSlotsRequest(
                 StartAtUtc: baseStart,
                 EndAtUtc: baseStart.AddHours(2),
                 SlotDurationMinutes: 30),
             TestAuthHelper.JsonOptions);
 
         Assert.Equal(HttpStatusCode.Created, bulkCreateRes.StatusCode);
-        var createdSlots = await bulkCreateRes.Content.ReadFromJsonAsync<List<PharmacistEndpoints.AvailabilitySlotResponse>>(TestAuthHelper.JsonOptions);
+        var createdSlots = await bulkCreateRes.Content.ReadFromJsonAsync<List<ConsultantEndpoints.AvailabilitySlotResponse>>(TestAuthHelper.JsonOptions);
         Assert.NotNull(createdSlots);
         Assert.Equal(4, createdSlots.Count);
 
         var overlapRes = await docClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultants/me/slots",
-            new PharmacistEndpoints.CreateSlotsRequest(
+            "/api/consultations/consultants/me/slots",
+            new ConsultantEndpoints.CreateSlotsRequest(
                 StartAtUtc: baseStart.AddMinutes(15),
                 EndAtUtc: baseStart.AddMinutes(45)),
             TestAuthHelper.JsonOptions);
@@ -105,24 +102,22 @@ public class ConsultationUpgradeTests
         Assert.NotNull(overlapErr);
         Assert.Equal("SLOT_OVERLAP", overlapErr.Code);
 
-        // Delete slot 4
-        var deleteRes = await docClient.DeleteAsync($"/api/telepharmacy/consultants/me/slots/{createdSlots[3].Id}");
+        var deleteRes = await docClient.DeleteAsync($"/api/consultations/consultants/me/slots/{createdSlots[3].Id}");
         Assert.Equal(HttpStatusCode.OK, deleteRes.StatusCode);
 
-        var availableRes = await patientClient.GetFromJsonAsync<PagedResult<PharmacistEndpoints.AvailabilitySlotResponse>>(
-            $"/api/telepharmacy/consultants/{docProfile.Id}/slots?pageNumber=1&pageSize=20",
+        var availableRes = await patientClient.GetFromJsonAsync<PagedResult<ConsultantEndpoints.AvailabilitySlotResponse>>(
+            $"/api/consultations/consultants/{docProfile.Id}/slots?pageNumber=1&pageSize=20",
             TestAuthHelper.JsonOptions);
         Assert.NotNull(availableRes);
         Assert.Equal(3, availableRes.TotalCount);
 
-        // 3. Calendar booking lifecycle + double-booking prevention + rejection release
         var slot1 = createdSlots[0];
         var slot2 = createdSlots[1];
 
         var bookRes = await patientClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultations",
+            "/api/consultations",
             new ConsultationEndpoints.CreateConsultationRequest(
-                PharmacistProfileId: docProfile.Id,
+                ConsultantProfileId: docProfile.Id,
                 ChiefComplaintAndSymptoms: "Lower back pain after sports activity.",
                 ClinicalSummaryConsentGranted: true,
                 AvailabilitySlotId: slot1.Id),
@@ -135,12 +130,11 @@ public class ConsultationUpgradeTests
         Assert.Equal(slot1.Id, bookedConsultation.AvailabilitySlotId);
         Assert.Equal(slot1.StartAtUtc, bookedConsultation.ScheduledStartUtc);
 
-        // Register second patient who attempts to double-book the same slot1
         var otherPatientClient = await RegisterAndCreatePatientClientAsync(rootClient);
         var doubleBookRes = await otherPatientClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultations",
+            "/api/consultations",
             new ConsultationEndpoints.CreateConsultationRequest(
-                PharmacistProfileId: docProfile.Id,
+                ConsultantProfileId: docProfile.Id,
                 ChiefComplaintAndSymptoms: "Concurrent booking attempt",
                 ClinicalSummaryConsentGranted: true,
                 AvailabilitySlotId: slot1.Id),
@@ -151,11 +145,10 @@ public class ConsultationUpgradeTests
         Assert.NotNull(doubleBookErr);
         Assert.Equal("SLOT_UNAVAILABLE", doubleBookErr.Code);
 
-        // Reject flow releases slot2 immediately back to Available
         var bookSlot2Res = await patientClient.PostAsJsonAsync(
-            "/api/telepharmacy/consultations",
+            "/api/consultations",
             new ConsultationEndpoints.CreateConsultationRequest(
-                PharmacistProfileId: docProfile.Id,
+                ConsultantProfileId: docProfile.Id,
                 ChiefComplaintAndSymptoms: "Follow-up knee stiffness.",
                 ClinicalSummaryConsentGranted: true,
                 AvailabilitySlotId: slot2.Id),
@@ -165,21 +158,20 @@ public class ConsultationUpgradeTests
         Assert.NotNull(slot2Consultation);
 
         var rejectRes = await docClient.PostAsJsonAsync(
-            $"/api/telepharmacy/consultations/{slot2Consultation.Id}/reject",
+            $"/api/consultations/{slot2Consultation.Id}/reject",
             new ConsultationEndpoints.RejectConsultationRequest("Time conflict in clinic."),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, rejectRes.StatusCode);
 
-        var afterRejectSlots = await patientClient.GetFromJsonAsync<PagedResult<PharmacistEndpoints.AvailabilitySlotResponse>>(
-            $"/api/telepharmacy/consultants/{docProfile.Id}/slots?pageNumber=1&pageSize=20",
+        var afterRejectSlots = await patientClient.GetFromJsonAsync<PagedResult<ConsultantEndpoints.AvailabilitySlotResponse>>(
+            $"/api/consultations/consultants/{docProfile.Id}/slots?pageNumber=1&pageSize=20",
             TestAuthHelper.JsonOptions);
         Assert.NotNull(afterRejectSlots);
         Assert.Contains(afterRejectSlots.Items, s => s.Id == slot2.Id);
         Assert.DoesNotContain(afterRejectSlots.Items, s => s.Id == slot1.Id);
 
-        // Accept slot1 consultation -> AcceptedAwaitingPayment -> Pay -> Confirmed & Booked
         var acceptRes = await docClient.PostAsJsonAsync(
-            $"/api/telepharmacy/consultations/{bookedConsultation.Id}/accept",
+            $"/api/consultations/{bookedConsultation.Id}/accept",
             new ConsultationEndpoints.AcceptConsultationRequest(Fee: 300.00m),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, acceptRes.StatusCode);
@@ -194,20 +186,19 @@ public class ConsultationUpgradeTests
         Assert.Equal(HttpStatusCode.OK, payRes.StatusCode);
 
         var confirmedDetail = await patientClient.GetFromJsonAsync<ConsultationEndpoints.ConsultationDetailResponse>(
-            $"/api/telepharmacy/consultations/{bookedConsultation.Id}",
+            $"/api/consultations/{bookedConsultation.Id}",
             TestAuthHelper.JsonOptions);
         Assert.NotNull(confirmedDetail);
         Assert.Equal("Confirmed", confirmedDetail.Consultation.Status);
         Assert.NotNull(confirmedDetail.ChatRoomId);
 
-        // 4. Secure chat attachment upload, validation & IDOR check
         using var badTypeContent = new MultipartFormDataContent();
         var badBytes = new ByteArrayContent(Encoding.UTF8.GetBytes("not an image"));
         badBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
         badTypeContent.Add(badBytes, "file", "malware.exe");
 
         var badTypeRes = await patientClient.PostAsync(
-            $"/api/telepharmacy/consultations/{bookedConsultation.Id}/attachments",
+            $"/api/consultations/{bookedConsultation.Id}/attachments",
             badTypeContent);
         Assert.Equal(HttpStatusCode.BadRequest, badTypeRes.StatusCode);
         var badTypeErr = await badTypeRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
@@ -221,7 +212,7 @@ public class ConsultationUpgradeTests
         validContent.Add(pngBytes, "file", "xray-scan.png");
 
         var uploadRes = await patientClient.PostAsync(
-            $"/api/telepharmacy/consultations/{bookedConsultation.Id}/attachments",
+            $"/api/consultations/{bookedConsultation.Id}/attachments",
             validContent);
         Assert.Equal(HttpStatusCode.OK, uploadRes.StatusCode);
         var uploaded = await uploadRes.Content.ReadFromJsonAsync<ConsultationEndpoints.AttachmentUploadResponse>(TestAuthHelper.JsonOptions);
@@ -229,20 +220,17 @@ public class ConsultationUpgradeTests
         Assert.Equal("xray-scan.png", uploaded.FileName);
         Assert.Equal("image/png", uploaded.ContentType);
 
-        // Assigned doctor can download attachment
         var docDownloadRes = await docClient.GetAsync(uploaded.AttachmentUrl);
         Assert.Equal(HttpStatusCode.OK, docDownloadRes.StatusCode);
         Assert.Equal("image/png", docDownloadRes.Content.Headers.ContentType?.MediaType);
         var downloadedBytes = await docDownloadRes.Content.ReadAsByteArrayAsync();
         Assert.Equal(pngHeader, downloadedBytes);
 
-        // Unrelated patient is blocked by IDOR guard (403 FORBIDDEN)
         var idorDownloadRes = await otherPatientClient.GetAsync(uploaded.AttachmentUrl);
         Assert.Equal(HttpStatusCode.Forbidden, idorDownloadRes.StatusCode);
 
-        // 5. Doctor issues unified prescription containing both Medication and Herb items
         var rxRes = await docClient.PostAsJsonAsync(
-            $"/api/telepharmacy/consultations/{bookedConsultation.Id}/prescriptions",
+            $"/api/consultations/{bookedConsultation.Id}/prescriptions",
             new ConsultationEndpoints.IssuePrescriptionRequest(
                 ClinicalDiagnosisSummary: "Acute lumbar strain",
                 Items:
@@ -278,7 +266,6 @@ public class ConsultationUpgradeTests
         Assert.Contains(rx.Items, i => i.ItemType == "Medication" && i.Name == "Ibuprofen 400mg");
         Assert.Contains(rx.Items, i => i.ItemType == "Herb" && i.Name == "Matricaria chamomilla");
 
-        // Verify Core PatientClinicalSummary updated with both medications and herbs
         var clinicalSummary = await patientClient.GetFromJsonAsync<PatientEndpoints.PatientClinicalSummaryDetailResponse>(
             "/api/core/patients/me/clinical-summary",
             TestAuthHelper.JsonOptions);
