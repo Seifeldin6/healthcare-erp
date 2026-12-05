@@ -14,6 +14,8 @@ public static partial class ConsultationEndpoints
 
     public sealed record RejectConsultationRequest(string RejectionReason);
 
+    public sealed record CancelConsultationRequest(string CancellationReason);
+
     public sealed record CreatePrescriptionItemRequest(
         string ItemType,
         Guid? HerbId,
@@ -63,7 +65,9 @@ public static partial class ConsultationEndpoints
         DateTime? LastMessageAtUtc = null,
         Guid? AvailabilitySlotId = null,
         DateTimeOffset? ScheduledStartUtc = null,
-        DateTimeOffset? ScheduledEndUtc = null);
+        DateTimeOffset? ScheduledEndUtc = null,
+        string? CancellationReason = null,
+        DateTimeOffset? CancelledAtUtc = null);
 
     public sealed record ChatMessageResponse(
         Guid Id,

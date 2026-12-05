@@ -15,4 +15,10 @@ public sealed class MockPaymentGateway : IPaymentGateway
 
     public Task<bool> RefundPaymentAsync(string paymentIntentId, decimal? amount = null, CancellationToken ct = default)
         => Task.FromResult(true);
+
+    public Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, CancellationToken ct = default)
+    {
+        var referenceId = $"REF-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+        return Task.FromResult(new RefundResult(true, referenceId, null));
+    }
 }

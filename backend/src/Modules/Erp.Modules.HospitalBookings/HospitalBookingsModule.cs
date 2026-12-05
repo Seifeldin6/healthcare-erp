@@ -1,5 +1,6 @@
 using Erp.Modules.HospitalBookings.Data;
 using Erp.Modules.HospitalBookings.Endpoints;
+using Erp.Modules.HospitalBookings.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -19,6 +20,7 @@ public static class HospitalBookingsModule
                 configuration.GetConnectionString("DefaultConnection"),
                 npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "hospital_bookings")));
 
+        services.AddHostedService<ExpiredHospitalSlotCleanupService>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(HospitalBookingsModule).Assembly));
 
         return services;

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Erp.Modules.HospitalBookings.Data;
 using Erp.Modules.HospitalBookings.Entities;
 using Erp.Modules.HospitalBookings.Enums;
@@ -122,7 +123,13 @@ public static class BookingEndpoints
         if (slot is null)
             return Results.NotFound(ErrorResponse.NotFound("Schedule slot could not be found.", code: "SLOT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
 
-        if (slot.Status != HospitalSlotStatus.Available || slot.StartAtUtc <= now)
+        var canClaimSlot = slot.StartAtUtc > now &&
+                           (slot.Status == HospitalSlotStatus.Available ||
+                            (slot.Status == HospitalSlotStatus.Held &&
+                             slot.HeldByPatientId == patientId &&
+                             slot.HeldUntilUtc > now));
+
+        if (!canClaimSlot)
             return Results.Conflict(ErrorResponse.Conflict("The selected schedule slot is no longer available.", code: "SLOT_UNAVAILABLE", traceId: httpContext.TraceIdentifier));
 
         var hospital = await db.HospitalCenters
@@ -139,51 +146,92 @@ public static class BookingEndpoints
                 statusCode: StatusCodes.Status403Forbidden);
         }
 
+        var pendingBooking = await db.Bookings
+            .FirstOrDefaultAsync(b => b.ScheduleSlotId == slot.Id &&
+                                      b.PatientId == patientId &&
+                                      b.Status == BookingStatus.PendingPayment &&
+                                      !b.IsDeleted, ct);
+
+        HospitalBooking booking;
+        if (pendingBooking is not null)
+        {
+            booking = pendingBooking;
+        }
+        else
+        {
+            var queueNumber = await GetNextQueueNumberAsync(db, slot.HospitalCenterId, slot.DepartmentId, slot.StartAtUtc, ct);
+            booking = HospitalBooking.Create(
+                GenerateBookingNumber(),
+                slot.HospitalCenterId,
+                slot.DepartmentId,
+                slot.Id,
+                patientId,
+                slot.DoctorUserId,
+                slot.DoctorName,
+                slot.Specialty,
+                BookingType.Online,
+                request.Priority,
+                BookingPaymentMethod.OnlineGateway,
+                slot.ConsultationFee,
+                request.Currency,
+                slot.StartAtUtc,
+                slot.EndAtUtc,
+                queueNumber,
+                request.ReferralSourceType,
+                request.ReferralReferenceId,
+                request.ReferralNotes);
+        }
+
         var transactionId = await paymentGateway.CreatePaymentIntentAsync(
             slot.ConsultationFee, request.Currency, $"Hospital Booking {slot.Id}", ct);
         await paymentGateway.ConfirmPaymentAsync(transactionId, ct);
+
+        var paymentId = Guid.NewGuid();
+        var paidAtUtc = DateTimeOffset.UtcNow;
+
+        await publisher.Publish(new HospitalBookingPaidIntegrationEvent(
+            booking.Id,
+            patientId,
+            hospital.TenantId,
+            slot.ConsultationFee,
+            request.Currency,
+            transactionId,
+            paidAtUtc,
+            paymentId), ct);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
         var claimed = await db.ScheduleSlots
             .Where(s => s.Id == slot.Id &&
-                        s.Status == HospitalSlotStatus.Available &&
                         s.StartAtUtc > now &&
-                        !s.IsDeleted)
+                        !s.IsDeleted &&
+                        (s.Status == HospitalSlotStatus.Available ||
+                         (s.Status == HospitalSlotStatus.Held &&
+                          s.HeldByPatientId == patientId &&
+                          s.HeldUntilUtc > now)))
             .ExecuteUpdateAsync(setters => setters
-                .SetProperty(s => s.Status, HospitalSlotStatus.Booked), ct);
+                .SetProperty(s => s.Status, HospitalSlotStatus.Booked)
+                .SetProperty(s => s.HeldUntilUtc, (DateTimeOffset?)null)
+                .SetProperty(s => s.HeldByPatientId, (Guid?)null), ct);
 
         if (claimed == 0)
         {
             await tx.RollbackAsync(ct);
-            return Results.Conflict(ErrorResponse.Conflict("The selected schedule slot is no longer available.", code: "SLOT_UNAVAILABLE", traceId: httpContext.TraceIdentifier));
+            const string failureReason = "Schedule slot was claimed or hold expired before booking confirmation.";
+            await publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
+                paymentId,
+                "HospitalBookings",
+                booking.Id,
+                failureReason,
+                DateTimeOffset.UtcNow), ct);
+            return Results.Conflict(ErrorResponse.Conflict(failureReason, code: "PAYMENT_REQUIRES_MANUAL_REVIEW", traceId: httpContext.TraceIdentifier));
         }
 
-        var queueNumber = await GetNextQueueNumberAsync(db, slot.HospitalCenterId, slot.DepartmentId, slot.StartAtUtc, ct);
-        var bookingNumber = GenerateBookingNumber();
+        if (pendingBooking is not null)
+            pendingBooking.ConfirmOnlinePayment(slot.ConsultationFee, request.Currency);
+        else
+            db.Bookings.Add(booking);
 
-        var booking = HospitalBooking.Create(
-            bookingNumber,
-            slot.HospitalCenterId,
-            slot.DepartmentId,
-            slot.Id,
-            patientId,
-            slot.DoctorUserId,
-            slot.DoctorName,
-            slot.Specialty,
-            BookingType.Online,
-            request.Priority,
-            BookingPaymentMethod.OnlineGateway,
-            slot.ConsultationFee,
-            request.Currency,
-            slot.StartAtUtc,
-            slot.EndAtUtc,
-            queueNumber,
-            request.ReferralSourceType,
-            request.ReferralReferenceId,
-            request.ReferralNotes);
-
-        db.Bookings.Add(booking);
         db.BookingHistories.Add(BookingHistory.Create(
             booking.Id,
             BookingHistoryAction.Created,
@@ -195,15 +243,6 @@ public static class BookingEndpoints
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-
-        await publisher.Publish(new HospitalBookingPaidIntegrationEvent(
-            booking.Id,
-            patientId,
-            hospital.TenantId,
-            booking.PaidAmount,
-            booking.Currency,
-            transactionId,
-            booking.PaidAtUtc ?? DateTimeOffset.UtcNow), ct);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Created($"/api/hospital-bookings/bookings/{booking.Id}", enriched[0]);
@@ -538,25 +577,133 @@ public static class BookingEndpoints
         ICurrentUserService currentUser,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
+        IAuditLogService auditLogService,
+        IPublisher publisher,
         HttpContext httpContext,
         CancellationToken ct)
     {
         if (!currentUser.IsAuthenticated || currentUser.UserId is null)
             return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status401Unauthorized);
 
-        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
+        var reason = !string.IsNullOrWhiteSpace(request?.CancellationReason)
+            ? request.CancellationReason.Trim()
+            : request?.Reason?.Trim();
+
+        if (string.IsNullOrWhiteSpace(reason))
+            return Results.BadRequest(ErrorResponse.BadRequest("Please provide a cancellation reason.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
+
+        var booking = await db.Bookings.FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
         if (booking is null)
             return Results.NotFound(ErrorResponse.NotFound("Booking could not be found.", code: "BOOKING_NOT_FOUND", traceId: httpContext.TraceIdentifier));
 
-        var isFrontDesk = currentUser.Role is "SuperAdmin" or "TenantAdmin" or "Reception";
-        var isOwningPatient = string.Equals(currentUser.Role, "Patient", StringComparison.OrdinalIgnoreCase) &&
-                              currentUser.PatientId.HasValue &&
-                              booking.PatientId == currentUser.PatientId.Value;
+        var hospital = await db.HospitalCenters
+            .AsNoTracking()
+            .FirstOrDefaultAsync(h => h.Id == booking.HospitalCenterId && !h.IsDeleted, ct);
 
-        if (!isFrontDesk && !isOwningPatient)
+        if (hospital is null)
+            return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        var isSuperAdmin = string.Equals(currentUser.Role, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+        var isTenantStaff = (string.Equals(currentUser.Role, "Reception", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(currentUser.Role, "TenantAdmin", StringComparison.OrdinalIgnoreCase)) &&
+                            currentUser.TenantId.HasValue &&
+                            hospital.TenantId == currentUser.TenantId.Value;
+        var isOwningOnlinePatient = string.Equals(currentUser.Role, "Patient", StringComparison.OrdinalIgnoreCase) &&
+                                    booking.BookingType == BookingType.Online &&
+                                    currentUser.PatientId.HasValue &&
+                                    booking.PatientId == currentUser.PatientId.Value;
+
+        if (!isSuperAdmin && !isTenantStaff && !isOwningOnlinePatient)
             return Results.Json(ErrorResponse.Forbidden("You do not have permission to perform this action.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
 
-        return await TransitionBookingStatusAsync(id, BookingStatus.Cancelled, BookingHistoryAction.Cancelled, request?.Reason, currentUser, db, userLookup, httpContext, ct);
+        if (booking.Status == BookingStatus.Cancelled)
+            return Results.Conflict(ErrorResponse.Conflict("This booking has already been cancelled.", code: "ALREADY_CANCELLED", traceId: httpContext.TraceIdentifier));
+
+        if (booking.Status == BookingStatus.Completed)
+            return Results.Conflict(ErrorResponse.Conflict("Completed bookings cannot be cancelled.", code: "CANNOT_CANCEL_COMPLETED", traceId: httpContext.TraceIdentifier));
+
+        if (booking.Status == BookingStatus.NoShow)
+            return Results.Conflict(ErrorResponse.Conflict($"Cannot cancel booking in status '{booking.Status}'.", code: "INVALID_STATUS_TRANSITION", traceId: httpContext.TraceIdentifier));
+
+        var now = DateTimeOffset.UtcNow;
+        var isPatient = string.Equals(currentUser.Role, "Patient", StringComparison.OrdinalIgnoreCase);
+        var isRefundEligible = !isPatient || (booking.ScheduledStartUtc - now) >= TimeSpan.FromHours(24);
+        var isOnlinePayment = booking.BookingType == BookingType.Online &&
+                              booking.PaymentMethod == BookingPaymentMethod.OnlineGateway;
+        var wasPaid = booking.PaymentStatus == BookingPaymentStatus.Paid;
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        booking.MarkCancelled(reason, currentUser.UserId.Value);
+
+        if (isRefundEligible && wasPaid)
+        {
+            if (isOnlinePayment)
+                booking.MarkRefundPending();
+            else
+                booking.MarkRefundedAtDesk();
+        }
+
+        if (booking.ScheduleSlotId.HasValue)
+        {
+            await db.ScheduleSlots
+                .Where(s => s.Id == booking.ScheduleSlotId.Value &&
+                            !s.IsDeleted &&
+                            s.StartAtUtc > now)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.Status, HospitalSlotStatus.Available)
+                    .SetProperty(s => s.HeldUntilUtc, (DateTimeOffset?)null)
+                    .SetProperty(s => s.HeldByPatientId, (Guid?)null), ct);
+        }
+
+        db.BookingNotifications.Add(BookingNotification.Create(
+            booking.Id,
+            booking.PatientId,
+            BookingStatus.Cancelled.ToString(),
+            $"Booking {booking.BookingNumber} status updated to Cancelled. Reason: {reason}"));
+
+        db.BookingHistories.Add(BookingHistory.Create(
+            booking.Id,
+            BookingHistoryAction.Cancelled,
+            currentUser.UserId.Value,
+            currentUser.Role ?? "Staff",
+            notes: reason));
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        await auditLogService.LogAsync(
+            currentUser.UserId,
+            hospital.TenantId,
+            "HospitalBookings",
+            "HospitalBooking",
+            booking.Id.ToString(),
+            "CancelHospitalBooking",
+            null,
+            JsonSerializer.Serialize(new
+            {
+                Status = booking.Status.ToString(),
+                PaymentStatus = booking.PaymentStatus.ToString(),
+                IsOnlinePayment = isOnlinePayment,
+                IsRefundEligible = isRefundEligible,
+                CancelledByRole = currentUser.Role
+            }),
+            reason,
+            ct);
+
+        await publisher.Publish(new HospitalBookingCancelledIntegrationEvent(
+            booking.Id,
+            booking.PatientId,
+            null,
+            isOnlinePayment && wasPaid,
+            isRefundEligible,
+            currentUser.Role ?? "Staff",
+            currentUser.UserId.Value,
+            reason,
+            now), ct);
+
+        var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
+        return Results.Ok(enriched[0]);
     }
 
     private static async Task<IResult> TransitionBookingStatusAsync(
@@ -906,6 +1053,8 @@ public static class BookingEndpoints
             b.QueueNumber,
             b.ReferralSourceType,
             b.ReferralReferenceId,
-            b.ReferralNotes)).ToList();
+            b.ReferralNotes,
+            b.CancellationReason,
+            b.CancelledAtUtc)).ToList();
     }
 }

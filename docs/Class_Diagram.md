@@ -74,7 +74,15 @@ classDiagram
         +Guid ReferenceEntityId
         +decimal Amount
         +PaymentStatus Status
+        +string? RefundReferenceId
+        +string? RefundReason
+        +DateTimeOffset? RefundedAtUtc
+        +Guid? RefundApprovedByUserId
+        +string? ManualReviewReason
         +MarkAsPaid(txId) void
+        +MarkRefundPending(reason) void
+        +MarkAsRefunded(refundRefId, approvedByUserId, reason) void
+        +MarkRequiresManualReview(reason) void
     }
 
     class ConsultantProfile {
@@ -116,6 +124,9 @@ classDiagram
         +DateTimeOffset? ScheduledEndUtc
         +decimal AgreedFeeAmount
         +ConsultationStatus Status
+        +string? CancellationReason
+        +DateTimeOffset? CancelledAtUtc
+        +Guid? CancelledByUserId
         +Accept(agreedFee) void
         +Reject(reason) void
         +Expire() void
@@ -124,6 +135,7 @@ classDiagram
         +StartVideo() void
         +ReturnToChat() void
         +Complete() void
+        +Cancel(reason, cancelledByUserId) void
     }
 
     class ChatRoom {
@@ -238,6 +250,50 @@ classDiagram
         <<interface>>
         +CreatePaymentIntentAsync(amount, currency, desc) string
         +ConfirmPaymentAsync(transactionId) bool
+        +RefundAsync(providerTransactionId, amount, reason) RefundResult
+    }
+
+    class ConsultationCancelledIntegrationEvent {
+        <<event>>
+        +Guid ConsultationId
+        +Guid PatientId
+        +Guid? PaymentId
+        +bool IsRefundEligible
+        +string CancelledByRole
+        +Guid CancelledByUserId
+        +string CancellationReason
+        +DateTimeOffset OccurredAtUtc
+    }
+
+    class HospitalBookingCancelledIntegrationEvent {
+        <<event>>
+        +Guid BookingId
+        +Guid PatientId
+        +Guid? PaymentId
+        +bool IsOnlinePayment
+        +bool IsRefundEligible
+        +string CancelledByRole
+        +Guid CancelledByUserId
+        +string CancellationReason
+        +DateTimeOffset OccurredAtUtc
+    }
+
+    class PaymentConfirmationFailedIntegrationEvent {
+        <<event>>
+        +Guid PaymentId
+        +string ModuleName
+        +Guid ReferenceEntityId
+        +string FailureReason
+        +DateTimeOffset OccurredAtUtc
+    }
+
+    class PaymentRefundedIntegrationEvent {
+        <<event>>
+        +Guid PaymentId
+        +string ReferenceModule
+        +Guid ReferenceEntityId
+        +string RefundReferenceId
+        +DateTimeOffset RefundedAtUtc
     }
 
     class ConsultationPaidIntegrationEvent {
@@ -306,6 +362,9 @@ classDiagram
         +DateTimeOffset EndAtUtc
         +decimal ConsultationFee
         +HospitalSlotStatus Status
+        +DateTimeOffset? HeldUntilUtc
+        +Guid? HeldByPatientId
+        +Hold(heldUntilUtc, patientId) void
         +MarkBooked() void
         +Release() void
         +Block() void
@@ -329,10 +388,16 @@ classDiagram
         +int QueueNumber
         +string? ReferralSourceType
         +Guid? ReferralReferenceId
+        +string? CancellationReason
+        +DateTimeOffset? CancelledAtUtc
+        +Guid? CancelledByUserId
         +CheckIn() void
         +Reschedule(slotId, start, end) void
         +MarkCompleted() void
-        +MarkCancelled() void
+        +MarkCancelled(reason, cancelledByUserId) void
+        +MarkRefundPending() void
+        +MarkRefunded() void
+        +MarkRefundedAtDesk() void
         +MarkNoShow() void
     }
 

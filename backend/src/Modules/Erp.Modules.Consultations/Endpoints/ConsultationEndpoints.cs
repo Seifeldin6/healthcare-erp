@@ -61,6 +61,16 @@ public static partial class ConsultationEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
+        group.MapPost("/{id:guid}/cancel", CancelConsultation)
+            .RequireAuthorization(policy => policy.RequireRole("Patient", "Consultant", "Pharmacist", "Doctor", "SuperAdmin"))
+            .WithName("CancelConsultation")
+            .Produces<ConsultationResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+
         group.MapGet("/", GetMyConsultations)
             .RequireAuthorization(policy => policy.RequireRole("Patient", "Consultant", "Pharmacist", "SuperAdmin", "Doctor"))
             .WithName("GetMyConsultations")
@@ -354,6 +364,97 @@ public static partial class ConsultationEndpoints
         }
 
         await db.SaveChangesAsync(ct);
+
+        var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
+        return Results.Ok(enriched[0]);
+    }
+
+    private static async Task<IResult> CancelConsultation(
+        Guid id,
+        CancelConsultationRequest request,
+        ICurrentUserService currentUser,
+        ConsultationsDbContext db,
+        IUserLookupService userLookup,
+        IAuditLogService auditLogService,
+        IPublisher publisher,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+            return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status401Unauthorized);
+
+        if (string.IsNullOrWhiteSpace(request.CancellationReason))
+            return Results.BadRequest(ErrorResponse.BadRequest("Please provide a cancellation reason.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
+
+        var consultation = await db.Consultations.FirstOrDefaultAsync(c => c.Id == id && !c.IsDeleted, ct);
+        if (consultation is null)
+            return Results.NotFound(ErrorResponse.NotFound("The requested consultation could not be found.", code: "CONSULTATION_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        var forbiddenResult = await EnsureConsultationParticipantAsync(consultation, currentUser, db, httpContext, ct);
+        if (forbiddenResult is not null)
+            return forbiddenResult;
+
+        if (consultation.Status == ConsultationStatus.Cancelled)
+            return Results.Conflict(ErrorResponse.Conflict("This consultation has already been cancelled.", code: "ALREADY_CANCELLED", traceId: httpContext.TraceIdentifier));
+
+        if (consultation.Status == ConsultationStatus.Completed)
+            return Results.Conflict(ErrorResponse.Conflict("Completed consultations cannot be cancelled.", code: "CANNOT_CANCEL_COMPLETED", traceId: httpContext.TraceIdentifier));
+
+        if (consultation.Status is ConsultationStatus.Rejected or ConsultationStatus.Expired)
+            return Results.Conflict(ErrorResponse.Conflict($"Cannot cancel consultation in status '{consultation.Status}'.", code: "INVALID_STATUS_TRANSITION", traceId: httpContext.TraceIdentifier));
+
+        var now = DateTimeOffset.UtcNow;
+        var reason = request.CancellationReason.Trim();
+        var isPatient = string.Equals(currentUser.Role, "Patient", StringComparison.OrdinalIgnoreCase);
+        var isRefundEligible = !isPatient ||
+                               (consultation.ScheduledStartUtc.HasValue &&
+                                (consultation.ScheduledStartUtc.Value - now) >= TimeSpan.FromHours(24));
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        consultation.Cancel(reason, currentUser.UserId.Value);
+
+        if (consultation.AvailabilitySlotId.HasValue)
+        {
+            await db.AvailabilitySlots
+                .Where(s => s.Id == consultation.AvailabilitySlotId.Value &&
+                            !s.IsDeleted &&
+                            s.StartAtUtc > now)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(s => s.Status, SlotStatus.Available)
+                    .SetProperty(s => s.ConsultationId, (Guid?)null)
+                    .SetProperty(s => s.HeldUntilUtc, (DateTimeOffset?)null), ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        await auditLogService.LogAsync(
+            currentUser.UserId,
+            consultation.TenantId,
+            "Consultations",
+            "Consultation",
+            consultation.Id.ToString(),
+            "CancelConsultation",
+            null,
+            JsonSerializer.Serialize(new
+            {
+                Status = consultation.Status.ToString(),
+                IsRefundEligible = isRefundEligible,
+                CancelledByRole = currentUser.Role
+            }),
+            reason,
+            ct);
+
+        await publisher.Publish(new ConsultationCancelledIntegrationEvent(
+            consultation.Id,
+            consultation.PatientId,
+            null,
+            isRefundEligible,
+            currentUser.Role ?? "User",
+            currentUser.UserId.Value,
+            reason,
+            now), ct);
 
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
         return Results.Ok(enriched[0]);
@@ -1061,7 +1162,9 @@ public static partial class ConsultationEndpoints
                 lastMessageAtUtc,
                 c.AvailabilitySlotId,
                 c.ScheduledStartUtc,
-                c.ScheduledEndUtc);
+                c.ScheduledEndUtc,
+                c.CancellationReason,
+                c.CancelledAtUtc);
         }).ToList();
     }
 }

@@ -10,5 +10,6 @@ public enum ConsultationStatus
     Confirmed,
     ActiveChat,
     InVideoCall,
-    Completed
+    Completed,
+    Cancelled
 }

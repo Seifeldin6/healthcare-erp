@@ -21,6 +21,9 @@ public class HospitalBooking : BaseEntity
     public decimal PaidAmount { get; private set; }
     public string Currency { get; private set; } = "EGP";
     public DateTimeOffset? PaidAtUtc { get; private set; }
+    public string? CancellationReason { get; private set; }
+    public DateTimeOffset? CancelledAtUtc { get; private set; }
+    public Guid? CancelledByUserId { get; private set; }
     public DateTimeOffset ScheduledStartUtc { get; private set; }
     public DateTimeOffset ScheduledEndUtc { get; private set; }
     public DateTimeOffset BookedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
@@ -84,6 +87,64 @@ public class HospitalBooking : BaseEntity
         };
     }
 
+    public static HospitalBooking CreatePendingOnline(
+        string bookingNumber,
+        Guid hospitalCenterId,
+        Guid departmentId,
+        Guid scheduleSlotId,
+        Guid patientId,
+        Guid doctorUserId,
+        string doctorName,
+        string specialty,
+        BookingPriority priority,
+        decimal feeAmount,
+        string currency,
+        DateTimeOffset scheduledStartUtc,
+        DateTimeOffset scheduledEndUtc,
+        int queueNumber,
+        string? referralSourceType = null,
+        Guid? referralReferenceId = null,
+        string? referralNotes = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return new HospitalBooking
+        {
+            BookingNumber = bookingNumber,
+            HospitalCenterId = hospitalCenterId,
+            DepartmentId = departmentId,
+            ScheduleSlotId = scheduleSlotId,
+            PatientId = patientId,
+            DoctorUserId = doctorUserId,
+            DoctorName = doctorName,
+            Specialty = specialty,
+            BookingType = BookingType.Online,
+            Priority = priority,
+            Status = BookingStatus.PendingPayment,
+            PaymentMethod = BookingPaymentMethod.OnlineGateway,
+            PaymentStatus = BookingPaymentStatus.Pending,
+            PaidAmount = feeAmount,
+            Currency = currency,
+            PaidAtUtc = null,
+            ScheduledStartUtc = scheduledStartUtc.ToUniversalTime(),
+            ScheduledEndUtc = scheduledEndUtc.ToUniversalTime(),
+            BookedAtUtc = now,
+            QueueNumber = queueNumber,
+            ReferralSourceType = referralSourceType,
+            ReferralReferenceId = referralReferenceId,
+            ReferralNotes = referralNotes
+        };
+    }
+
+    public void ConfirmOnlinePayment(decimal paidAmount, string currency)
+    {
+        Status = BookingStatus.Confirmed;
+        PaymentStatus = BookingPaymentStatus.Paid;
+        PaidAmount = paidAmount;
+        Currency = currency;
+        PaidAtUtc = DateTimeOffset.UtcNow;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
     public void CheckIn()
     {
         Status = BookingStatus.CheckedIn;
@@ -99,7 +160,33 @@ public class HospitalBooking : BaseEntity
 
     public void MarkCompleted() => Status = BookingStatus.Completed;
 
-    public void MarkCancelled() => Status = BookingStatus.Cancelled;
+    public void MarkCancelled(string? reason = null, Guid? cancelledByUserId = null)
+    {
+        Status = BookingStatus.Cancelled;
+        if (!string.IsNullOrWhiteSpace(reason))
+            CancellationReason = reason;
+        CancelledAtUtc = DateTimeOffset.UtcNow;
+        CancelledByUserId = cancelledByUserId;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void MarkRefundPending()
+    {
+        PaymentStatus = BookingPaymentStatus.RefundPending;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void MarkRefunded()
+    {
+        PaymentStatus = BookingPaymentStatus.Refunded;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void MarkRefundedAtDesk()
+    {
+        PaymentStatus = BookingPaymentStatus.RefundedAtDesk;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 
     public void MarkNoShow() => Status = BookingStatus.NoShow;
 }

@@ -302,6 +302,16 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -506,6 +516,12 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("EndAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("HeldByPatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("HeldUntilUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<Guid>("HospitalCenterId")

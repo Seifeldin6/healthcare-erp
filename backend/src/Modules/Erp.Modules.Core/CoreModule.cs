@@ -40,6 +40,7 @@ public static class CoreModule
         app.MapPatientEndpoints();
         app.MapPaymentEndpoints();
         app.MapAdminEndpoints();
+        app.MapAdminPaymentEndpoints();
         app.MapTenantEndpoints();
         return app;
     }

@@ -14,6 +14,12 @@ public class Payment : BaseEntity
     public string GatewayProvider { get; private set; } = string.Empty;
     public string? GatewayTransactionId { get; private set; }
     public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
+    public string? RefundReferenceId { get; private set; }
+    public string? RefundReason { get; private set; }
+    public DateTimeOffset? RefundedAtUtc { get; private set; }
+    public Guid? RefundApprovedByUserId { get; private set; }
+    public string? ManualReviewReason { get; private set; }
+    public uint RowVersion { get; private set; }
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime? PaidAtUtc { get; private set; }
 
@@ -42,14 +48,73 @@ public class Payment : BaseEntity
         };
     }
 
+    public static Payment Create(
+        Guid id,
+        Guid patientId,
+        Guid? tenantId,
+        Guid referenceEntityId,
+        string referenceModule,
+        decimal amount,
+        string currency,
+        string gatewayProvider,
+        string? gatewayTransactionId)
+    {
+        var payment = Create(
+            patientId,
+            tenantId,
+            referenceEntityId,
+            referenceModule,
+            amount,
+            currency,
+            gatewayProvider,
+            gatewayTransactionId);
+        payment.Id = id;
+        return payment;
+    }
+
     public void MarkAsPaid(string gatewayTransactionId)
     {
         Status = PaymentStatus.Paid;
         GatewayTransactionId = gatewayTransactionId;
         PaidAtUtc = DateTime.UtcNow;
+        UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    public void MarkAsFailed() => Status = PaymentStatus.Failed;
+    public void MarkAsFailed()
+    {
+        Status = PaymentStatus.Failed;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 
-    public void MarkAsRefunded() => Status = PaymentStatus.Refunded;
+    public void MarkRefundPending(string reason)
+    {
+        Status = PaymentStatus.RefundPending;
+        RefundReason = reason;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void MarkAsRefunded()
+    {
+        Status = PaymentStatus.Refunded;
+        RefundedAtUtc = DateTimeOffset.UtcNow;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void MarkAsRefunded(string refundReferenceId, Guid approvedByUserId, string? reason = null)
+    {
+        Status = PaymentStatus.Refunded;
+        RefundReferenceId = refundReferenceId;
+        RefundApprovedByUserId = approvedByUserId;
+        if (!string.IsNullOrWhiteSpace(reason))
+            RefundReason = reason;
+        RefundedAtUtc = DateTimeOffset.UtcNow;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void MarkRequiresManualReview(string reason)
+    {
+        Status = PaymentStatus.RequiresManualReview;
+        ManualReviewReason = reason;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 }

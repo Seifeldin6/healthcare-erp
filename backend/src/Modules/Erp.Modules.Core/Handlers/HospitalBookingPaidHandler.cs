@@ -19,21 +19,33 @@ public sealed class HospitalBookingPaidHandler : INotificationHandler<HospitalBo
     {
         var exists = await _db.Payments
             .AsNoTracking()
-            .AnyAsync(p => p.ReferenceModule == "HospitalBookings" &&
-                           p.ReferenceEntityId == notification.BookingId, cancellationToken);
+            .AnyAsync(p => (notification.PaymentId.HasValue && p.Id == notification.PaymentId.Value) ||
+                           (p.ReferenceModule == "HospitalBookings" && p.ReferenceEntityId == notification.BookingId),
+                cancellationToken);
 
         if (exists)
             return;
 
-        var payment = Payment.Create(
-            notification.PatientId,
-            notification.TenantId,
-            notification.BookingId,
-            referenceModule: "HospitalBookings",
-            notification.Amount,
-            notification.Currency,
-            gatewayProvider: "MockGateway",
-            gatewayTransactionId: notification.GatewayTransactionId);
+        var payment = notification.PaymentId.HasValue
+            ? Payment.Create(
+                notification.PaymentId.Value,
+                notification.PatientId,
+                notification.TenantId,
+                notification.BookingId,
+                referenceModule: "HospitalBookings",
+                notification.Amount,
+                notification.Currency,
+                gatewayProvider: "MockGateway",
+                gatewayTransactionId: notification.GatewayTransactionId)
+            : Payment.Create(
+                notification.PatientId,
+                notification.TenantId,
+                notification.BookingId,
+                referenceModule: "HospitalBookings",
+                notification.Amount,
+                notification.Currency,
+                gatewayProvider: "MockGateway",
+                gatewayTransactionId: notification.GatewayTransactionId);
 
         payment.MarkAsPaid(notification.GatewayTransactionId);
         _db.Payments.Add(payment);

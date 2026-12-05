@@ -58,21 +58,21 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 | `TenantType` | `"Hospital"`, `"Clinic"`, `"Pharmacy"` | Tenant organization type |
 | `SlotStatus` | `"Available"`, `"Held"`, `"Booked"`, `"Blocked"` | Calendar slot reservation status |
 | `VerificationStatus` | `"PendingReview"`, `"Approved"`, `"Rejected"`, `"Suspended"` | Consultant license status |
-| `ConsultationStatus` | `"Pending"`, `"PendingApproval"`, `"Rejected"`, `"Expired"`, `"AcceptedAwaitingPayment"`, `"Confirmed"`, `"ActiveChat"`, `"InVideoCall"`, `"Completed"` | Consultation state machine lifecycle |
+| `ConsultationStatus` | `"Pending"`, `"PendingApproval"`, `"Rejected"`, `"Expired"`, `"AcceptedAwaitingPayment"`, `"Confirmed"`, `"ActiveChat"`, `"InVideoCall"`, `"Completed"`, `"Cancelled"` | Consultation state machine lifecycle |
 | `ChatSenderRole` | `"Patient"`, `"Pharmacist"`, `"Consultant"`, `"Doctor"`, `"System"` | Identity role of chat message sender |
 | `ChatMessageType` | `"Text"`, `"Image"`, `"File"`, `"SystemNotice"` | Chat message category |
 | `PrescriptionItemType` | `"Herb"`, `"Medication"` | Unified prescription item category |
 | `VideoProviderType` | `"Jitsi"`, `"Agora"`, `"CustomWebRtc"` | WebRTC infrastructure provider |
 | `VideoSessionStatus` | `"Ringing"`, `"Active"`, `"Ended"`, `"Missed"` | Video call state |
 | `UserRole` | `"SuperAdmin"`, `"TenantAdmin"`, `"Doctor"`, `"Pharmacist"`, `"Consultant"`, `"Nurse"`, `"Reception"`, `"Patient"` | IAM role |
-| `PaymentStatus` | `"Pending"`, `"Paid"`, `"Failed"`, `"Refunded"` | Financial transaction status |
+| `PaymentStatus` | `"Pending"`, `"Paid"`, `"Completed"`, `"Failed"`, `"RefundPending"`, `"Refunded"`, `"RequiresManualReview"` | Financial transaction status |
 | `HospitalCenterType` | `"Hospital"`, `"MedicalCenter"`, `"Clinic"` | Medical facility type |
-| `HospitalSlotStatus` | `"Available"`, `"Booked"`, `"Blocked"` | Hospital doctor schedule slot status |
+| `HospitalSlotStatus` | `"Available"`, `"Held"`, `"Booked"`, `"Blocked"` | Hospital doctor schedule slot status |
 | `BookingType` | `"Online"`, `"WalkIn"` | Hospital booking channel |
 | `BookingPriority` | `"Normal"`, `"Urgent"`, `"Emergency"` | Hospital queue priority |
-| `BookingStatus` | `"Confirmed"`, `"CheckedIn"`, `"InProgress"`, `"Completed"`, `"Cancelled"`, `"NoShow"` | Hospital booking lifecycle status |
+| `BookingStatus` | `"PendingPayment"`, `"Confirmed"`, `"CheckedIn"`, `"InProgress"`, `"Completed"`, `"Cancelled"`, `"NoShow"` | Hospital booking lifecycle status |
 | `BookingPaymentMethod` | `"OnlineGateway"`, `"Cash"`, `"Card"`, `"POS"` | Hospital booking payment method |
-| `BookingPaymentStatus` | `"Paid"`, `"Pending"`, `"Refunded"` | Hospital booking payment state |
+| `BookingPaymentStatus` | `"Paid"`, `"Pending"`, `"RefundPending"`, `"Refunded"`, `"RefundedAtDesk"` | Hospital booking payment state |
 | `BookingHistoryAction` | `"Created"`, `"Rescheduled"`, `"Swapped"`, `"CheckedIn"`, `"Started"`, `"Completed"`, `"Cancelled"`, `"NoShow"` | Immutable hospital booking history action |
 
 ---
@@ -301,6 +301,21 @@ All `SuperAdmin` and `TenantAdmin` mutations write an immutable entry to `core.a
 - `GET /api/tenant/staff?pageNumber=1&pageSize=20&role=Doctor&isActive=true` — Paginated staff list scoped strictly to the caller's `TenantId`.
 - `PATCH /api/tenant/staff/{userId}/status` — Activates or deactivates staff (`Doctor`, `Reception`, `Nurse`) within the caller's `TenantId`. Cross-tenant targets return `403 FORBIDDEN`.
 - `PATCH /api/tenant/settings` — Updates the hospital's `allowReceptionRescheduleOrSwap` setting (`{ "allowReceptionRescheduleOrSwap": true, "hospitalCenterId": null, "reason": "Enable front desk rescheduling" }`) with strict tenant IDOR protection.
+
+#### SuperAdmin Refund Approval & Manual Review (`/api/admin/payments`, Policy: `SuperAdmin`)
+- `GET /api/admin/payments?status=RefundPending|RequiresManualReview&pageNumber=1&pageSize=20` — Paginated list of payments awaiting refund approval or manual review (defaults to `RefundPending` and `RequiresManualReview` when `status` is omitted).
+- `POST /api/admin/payments/{paymentId}/approve-refund` — Idempotently executes `IPaymentGateway.RefundAsync(...)` for a payment in `RefundPending` or `RequiresManualReview`, stores `refundReferenceId`, `refundedAtUtc`, `refundApprovedByUserId`, transitions status to `Refunded`, writes an `AuditLog`, and publishes `PaymentRefundedIntegrationEvent`. Duplicate calls return `409 PAYMENT_ALREADY_REFUNDED`.
+
+#### Cancellations & Hospital Slot Holds
+- `POST /api/consultations/{id}/cancel` (`Patient` owner, assigned `Consultant`/`Pharmacist`/`Doctor`, or `SuperAdmin`):
+  - Body: `{ "cancellationReason": "..." }` (required).
+  - Applies 24-hour refund cutoff for patient cancellations (`ScheduledStartUtc - UtcNow >= 24h` -> `RefundPending`; `< 24h` or unscheduled -> `Paid` retained with `NoRefundCancellation` audit log). Provider/admin cancellations are always refund-eligible.
+  - Releases future `AvailabilitySlot` back to `Available`, writes `AuditLog`, and publishes `ConsultationCancelledIntegrationEvent` after commit.
+- `POST /api/hospital-bookings/schedules/slots/{slotId}/hold` (`PatientOnly`):
+  - Places a `PractitionerScheduleSlot` in `Held` state for `HospitalBookings:SlotHoldMinutes` (default `15` minutes) and creates a `PendingPayment` booking cleaned up automatically by `ExpiredHospitalSlotCleanupService` if unpaid on expiry.
+- `POST /api/hospital-bookings/bookings/{id}/cancel` (`Patient` owner of online booking, same-tenant `Reception`/`TenantAdmin`, or `SuperAdmin`):
+  - Body: `{ "cancellationReason": "..." }` (required; `reason` also accepted).
+  - Applies 24-hour cutoff for patient cancellations; sets `BookingPaymentStatus` to `RefundPending` (online) or `RefundedAtDesk` (walk-in) when eligible, releases future `PractitionerScheduleSlot`, appends `BookingHistory` + `BookingNotification`, writes `AuditLog`, and publishes `HospitalBookingCancelledIntegrationEvent` after commit.
 
 > [!IMPORTANT]
 > **Subscription Guard (`403 SUBSCRIPTION_INACTIVE`)**: When a hospital (`Tenant`) or consultant (`ConsultantProfile`) has `subscriptionStatus != "Active"` or `subscriptionExpiresAtUtc <= UtcNow`, creating new bookings, holding slots, or publishing availability slots returns `403 Forbidden` with code `SUBSCRIPTION_INACTIVE`. Login, read-only history/dashboards, and completing already-paid/confirmed bookings remain permitted.
@@ -1300,6 +1315,13 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `NATIONAL_ID_ALREADY_EXISTS` | 409 | This national ID is already registered. | Patient registration attempt with a duplicate National ID. |
 | `LICENSE_ALREADY_EXISTS` | 409 | This syndicate license number is already registered. | Pharmacist registration attempt with a duplicate syndicate license number. |
 | `INVALID_STATUS_TRANSITION` | 409 | This action cannot be completed in the current status. | Lifecycle state machine guard failure (e.g. accepting non-pending, video before active chat, paying unaccepted). |
+| `ALREADY_CANCELLED` | 409 | This booking or consultation has already been cancelled. | Cancellation attempted on an already cancelled consultation or hospital booking. |
+| `CANNOT_CANCEL_COMPLETED` | 409 | Completed bookings or consultations cannot be cancelled. | Cancellation attempted after completion. |
+| `PAYMENT_ALREADY_REFUNDED` | 409 | This payment has already been refunded. | Duplicate `approve-refund` attempt on an already refunded payment. |
+| `INVALID_PAYMENT_STATE` | 409 | Payment cannot be refunded from its current status. | `approve-refund` called on a payment not in `RefundPending` or `RequiresManualReview`. |
+| `PAYMENT_REQUIRES_MANUAL_REVIEW` | 409 | Payment succeeded at gateway but booking/consultation confirmation failed. | Slot hold expired or concurrency conflict during confirmation; payment flagged in `RequiresManualReview` for SuperAdmin review. |
+| `PAYMENT_NOT_FOUND` | 404 | Payment record could not be found. | Target payment ID does not exist. |
+| `REFUND_GATEWAY_FAILED` | 409 | Payment gateway refund failed. | External payment gateway returned an unsuccessful refund response. |
 | `CONSULTATION_EXPIRED` | 409 | This consultation request has expired. | Attempting to accept a consultation whose expiration window has passed. |
 | `SLOT_OVERLAP` | 409 | One or more requested slots overlap with existing calendar slots. | Consultant creates calendar slots overlapping existing non-deleted slots. |
 | `SLOT_UNAVAILABLE` | 409 | The selected calendar slot is no longer available. | Patient books a slot that is already booked, blocked, or in the past. |

@@ -32,6 +32,9 @@ public class HospitalBookingConfiguration : IEntityTypeConfiguration<HospitalBoo
         builder.Property(b => b.PaidAmount).IsRequired().HasPrecision(18, 2);
         builder.Property(b => b.Currency).IsRequired().HasMaxLength(10);
         builder.Property(b => b.PaidAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.CancellationReason).HasMaxLength(1000);
+        builder.Property(b => b.CancelledAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.CancelledByUserId);
 
         builder.Property(b => b.ScheduledStartUtc).IsRequired().HasColumnType("timestamptz");
         builder.Property(b => b.ScheduledEndUtc).IsRequired().HasColumnType("timestamptz");

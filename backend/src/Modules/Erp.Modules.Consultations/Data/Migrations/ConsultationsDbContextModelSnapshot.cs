@@ -281,6 +281,16 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<Guid?>("AvailabilitySlotId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ChiefComplaintAndSymptoms")
                         .IsRequired()
                         .HasColumnType("text");

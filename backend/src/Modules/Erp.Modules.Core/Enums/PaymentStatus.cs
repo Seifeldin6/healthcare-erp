@@ -4,6 +4,9 @@ public enum PaymentStatus
 {
     Pending,
     Paid,
+    Completed,
     Failed,
-    Refunded
+    RefundPending,
+    Refunded,
+    RequiresManualReview
 }

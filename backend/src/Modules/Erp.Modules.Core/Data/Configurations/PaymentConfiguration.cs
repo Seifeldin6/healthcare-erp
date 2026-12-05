@@ -29,6 +29,8 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
             .IsRequired()
             .HasMaxLength(128);
 
+        builder.HasIndex(p => new { p.ReferenceModule, p.ReferenceEntityId });
+
         builder.Property(p => p.Amount)
             .IsRequired()
             .HasPrecision(18, 2);
@@ -47,6 +49,25 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.Status)
             .IsRequired()
             .HasConversion<string>();
+
+        builder.HasIndex(p => p.Status);
+
+        builder.Property(p => p.RefundReferenceId)
+            .HasMaxLength(200);
+
+        builder.Property(p => p.RefundReason)
+            .HasMaxLength(1000);
+
+        builder.Property(p => p.RefundedAtUtc)
+            .HasColumnType("timestamptz");
+
+        builder.Property(p => p.RefundApprovedByUserId);
+
+        builder.Property(p => p.ManualReviewReason)
+            .HasMaxLength(1000);
+
+        builder.Property(p => p.RowVersion)
+            .IsRowVersion();
 
         builder.Property(p => p.CreatedAtUtc)
             .IsRequired()

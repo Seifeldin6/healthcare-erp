@@ -64,7 +64,8 @@ public sealed record ScheduleSlotResponse(
     DateTimeOffset StartAtUtc,
     DateTimeOffset EndAtUtc,
     decimal ConsultationFee,
-    string Status);
+    string Status,
+    DateTimeOffset? HeldUntilUtc = null);
 
 public sealed record DeleteScheduleSlotResponse(Guid Id, bool Deleted);
 
@@ -103,7 +104,9 @@ public sealed record SwapBookingsRequest(
     Guid SecondBookingId,
     string Reason);
 
-public sealed record CancelBookingRequest(string? Reason = null);
+public sealed record CancelBookingRequest(
+    string? CancellationReason = null,
+    string? Reason = null);
 
 public sealed record BookingHistoryDto(
     Guid Id,
@@ -146,7 +149,9 @@ public sealed record BookingResponse(
     int QueueNumber,
     string? ReferralSourceType,
     Guid? ReferralReferenceId,
-    string? ReferralNotes);
+    string? ReferralNotes,
+    string? CancellationReason = null,
+    DateTimeOffset? CancelledAtUtc = null);
 
 public sealed record BookingDetailResponse(
     BookingResponse Booking,

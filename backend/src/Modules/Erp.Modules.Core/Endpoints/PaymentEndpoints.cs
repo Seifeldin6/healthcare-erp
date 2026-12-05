@@ -75,6 +75,10 @@ public static class PaymentEndpoints
 
         payment.MarkAsPaid(transactionId);
 
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync(ct);
+        db.Entry(payment).State = EntityState.Detached;
+
         var integrationEvent = new ConsultationPaidIntegrationEvent(
             request.ConsultationId,
             patient.Id,
@@ -90,6 +94,18 @@ public static class PaymentEndpoints
         }
         catch (InvalidOperationException ex)
         {
+            if (ex.Message.StartsWith("PAYMENT_REQUIRES_MANUAL_REVIEW:", StringComparison.Ordinal))
+            {
+                return Results.Conflict(ErrorResponse.Conflict(
+                    ex.Message["PAYMENT_REQUIRES_MANUAL_REVIEW:".Length..].Trim(),
+                    code: "PAYMENT_REQUIRES_MANUAL_REVIEW",
+                    traceId: httpContext.TraceIdentifier));
+            }
+
+            await db.Payments
+                .Where(p => p.Id == payment.Id)
+                .ExecuteDeleteAsync(ct);
+
             if (ex.Message.Contains("was not found", StringComparison.OrdinalIgnoreCase))
             {
                 return Results.NotFound(ErrorResponse.NotFound(
@@ -112,9 +128,6 @@ public static class PaymentEndpoints
                 code: "INVALID_STATUS_TRANSITION",
                 traceId: httpContext.TraceIdentifier));
         }
-
-        db.Payments.Add(payment);
-        await db.SaveChangesAsync(ct);
 
         return Results.Ok(new PaymentCheckoutResponse(
             payment.Id,

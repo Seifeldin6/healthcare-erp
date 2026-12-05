@@ -14,6 +14,8 @@ public class PractitionerScheduleSlot : BaseEntity
     public DateTimeOffset EndAtUtc { get; private set; }
     public decimal ConsultationFee { get; private set; }
     public HospitalSlotStatus Status { get; private set; } = HospitalSlotStatus.Available;
+    public DateTimeOffset? HeldUntilUtc { get; private set; }
+    public Guid? HeldByPatientId { get; private set; }
     public uint RowVersion { get; private set; }
 
     private PractitionerScheduleSlot() { }
@@ -42,9 +44,31 @@ public class PractitionerScheduleSlot : BaseEntity
         };
     }
 
-    public void MarkBooked() => Status = HospitalSlotStatus.Booked;
+    public void Hold(DateTimeOffset heldUntilUtc, Guid? patientId = null)
+    {
+        Status = HospitalSlotStatus.Held;
+        HeldUntilUtc = heldUntilUtc.ToUniversalTime();
+        HeldByPatientId = patientId;
+    }
 
-    public void Release() => Status = HospitalSlotStatus.Available;
+    public void MarkBooked()
+    {
+        Status = HospitalSlotStatus.Booked;
+        HeldUntilUtc = null;
+        HeldByPatientId = null;
+    }
 
-    public void Block() => Status = HospitalSlotStatus.Blocked;
+    public void Release()
+    {
+        Status = HospitalSlotStatus.Available;
+        HeldUntilUtc = null;
+        HeldByPatientId = null;
+    }
+
+    public void Block()
+    {
+        Status = HospitalSlotStatus.Blocked;
+        HeldUntilUtc = null;
+        HeldByPatientId = null;
+    }
 }

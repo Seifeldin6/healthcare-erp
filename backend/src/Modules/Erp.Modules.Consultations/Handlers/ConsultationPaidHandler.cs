@@ -10,10 +10,12 @@ namespace Erp.Modules.Consultations.Handlers;
 public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationPaidIntegrationEvent>
 {
     private readonly ConsultationsDbContext _db;
+    private readonly IPublisher _publisher;
 
-    public ConsultationPaidHandler(ConsultationsDbContext db)
+    public ConsultationPaidHandler(ConsultationsDbContext db, IPublisher publisher)
     {
         _db = db;
+        _publisher = publisher;
     }
 
     public async Task Handle(ConsultationPaidIntegrationEvent notification, CancellationToken cancellationToken)
@@ -29,6 +31,18 @@ public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationP
             throw new InvalidOperationException(
                 $"Consultation {notification.ConsultationId} does not belong to patient {notification.PatientId}.");
 
+        if (consultation.Status == ConsultationStatus.Expired)
+        {
+            var reason = $"Consultation {notification.ConsultationId} expired prior to payment confirmation.";
+            await _publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
+                notification.PaymentId,
+                "Consultations",
+                notification.ConsultationId,
+                reason,
+                DateTimeOffset.UtcNow), cancellationToken);
+            throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
+        }
+
         if (consultation.Status != ConsultationStatus.AcceptedAwaitingPayment)
             throw new InvalidOperationException(
                 $"Consultation {notification.ConsultationId} is not in the AcceptedAwaitingPayment state " +
@@ -40,8 +54,16 @@ public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationP
                 .FirstOrDefaultAsync(s => s.Id == consultation.AvailabilitySlotId.Value && !s.IsDeleted, cancellationToken);
 
             if (slot is null || slot.Status != SlotStatus.Held || slot.ConsultationId != consultation.Id)
-                throw new InvalidOperationException(
-                    $"Availability slot for consultation {notification.ConsultationId} is no longer held.");
+            {
+                var reason = $"Availability slot for consultation {notification.ConsultationId} is no longer held.";
+                await _publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
+                    notification.PaymentId,
+                    "Consultations",
+                    notification.ConsultationId,
+                    reason,
+                    DateTimeOffset.UtcNow), cancellationToken);
+                throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
+            }
 
             slot.Book();
             consultation.Confirm();
@@ -60,6 +82,20 @@ public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationP
             _db.ChatRooms.Add(chatRoom);
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            var reason = $"Concurrency conflict confirming consultation {notification.ConsultationId} after payment.";
+            await _publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
+                notification.PaymentId,
+                "Consultations",
+                notification.ConsultationId,
+                reason,
+                DateTimeOffset.UtcNow), cancellationToken);
+            throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
+        }
     }
 }

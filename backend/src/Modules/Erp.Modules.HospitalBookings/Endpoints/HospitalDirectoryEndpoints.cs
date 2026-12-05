@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Erp.Modules.HospitalBookings.Endpoints;
 
@@ -65,6 +66,15 @@ public static class HospitalDirectoryEndpoints
             .RequireAuthorization()
             .WithName("GetHospitalScheduleSlots")
             .Produces<PagedResult<ScheduleSlotResponse>>(StatusCodes.Status200OK);
+
+        group.MapPost("/schedules/slots/{slotId:guid}/hold", HoldScheduleSlot)
+            .RequireAuthorization("PatientOnly")
+            .WithName("HoldHospitalScheduleSlot")
+            .Produces<ScheduleSlotResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
         app.MapPatch("/api/tenant/settings", UpdateTenantSettings)
             .RequireAuthorization("TenantAdmin")
@@ -474,10 +484,118 @@ public static class HospitalDirectoryEndpoints
                 s.StartAtUtc,
                 s.EndAtUtc,
                 s.ConsultationFee,
-                s.Status.ToString()))
+                s.Status.ToString(),
+                s.HeldUntilUtc))
             .ToPagedResultAsync(pagedRequest, ct);
 
         return Results.Ok(result);
+    }
+
+    private static async Task<IResult> HoldScheduleSlot(
+        Guid slotId,
+        ICurrentUserService currentUser,
+        HospitalBookingsDbContext db,
+        ISubscriptionStatusChecker subscriptionChecker,
+        IConfiguration configuration,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (!currentUser.IsAuthenticated || currentUser.UserId is null || !currentUser.PatientId.HasValue)
+            return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status401Unauthorized);
+
+        var patientId = currentUser.PatientId.Value;
+        var now = DateTimeOffset.UtcNow;
+
+        var slot = await db.ScheduleSlots
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == slotId && !s.IsDeleted, ct);
+
+        if (slot is null)
+            return Results.NotFound(ErrorResponse.NotFound("Schedule slot could not be found.", code: "SLOT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        var hospital = await db.HospitalCenters
+            .AsNoTracking()
+            .FirstOrDefaultAsync(h => h.Id == slot.HospitalCenterId && !h.IsDeleted, ct);
+
+        if (hospital is null)
+            return Results.NotFound(ErrorResponse.NotFound("Hospital center could not be found.", code: "HOSPITAL_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        if (hospital.TenantId.HasValue &&
+            !await subscriptionChecker.IsTenantSubscriptionActiveAsync(hospital.TenantId.Value, ct))
+        {
+            return Results.Json(
+                ErrorResponse.Forbidden("Hospital subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        if (slot.Status != HospitalSlotStatus.Available || slot.StartAtUtc <= now)
+            return Results.Conflict(ErrorResponse.Conflict("The selected schedule slot is no longer available.", code: "SLOT_UNAVAILABLE", traceId: httpContext.TraceIdentifier));
+
+        var holdMinutes = Math.Max(1, configuration.GetValue<int?>("HospitalBookings:SlotHoldMinutes") ?? 15);
+        var heldUntilUtc = now.AddMinutes(holdMinutes);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var affected = await db.ScheduleSlots
+            .Where(s => s.Id == slot.Id &&
+                        s.Status == HospitalSlotStatus.Available &&
+                        s.StartAtUtc > now &&
+                        !s.IsDeleted)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(s => s.Status, HospitalSlotStatus.Held)
+                .SetProperty(s => s.HeldUntilUtc, heldUntilUtc)
+                .SetProperty(s => s.HeldByPatientId, patientId)
+                .SetProperty(s => s.UpdatedAt, now), ct);
+
+        if (affected == 0)
+        {
+            await tx.RollbackAsync(ct);
+            return Results.Conflict(ErrorResponse.Conflict("The selected schedule slot is no longer available.", code: "SLOT_UNAVAILABLE", traceId: httpContext.TraceIdentifier));
+        }
+
+        var dayStart = new DateTimeOffset(slot.StartAtUtc.UtcDateTime.Date, TimeSpan.Zero);
+        var dayEnd = dayStart.AddDays(1);
+        var queueCount = await db.Bookings
+            .AsNoTracking()
+            .CountAsync(b => b.HospitalCenterId == slot.HospitalCenterId &&
+                             b.DepartmentId == slot.DepartmentId &&
+                             b.ScheduledStartUtc >= dayStart &&
+                             b.ScheduledStartUtc < dayEnd &&
+                             !b.IsDeleted, ct);
+
+        var bookingNumber = $"HB-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+        var pendingBooking = HospitalBooking.CreatePendingOnline(
+            bookingNumber,
+            slot.HospitalCenterId,
+            slot.DepartmentId,
+            slot.Id,
+            patientId,
+            slot.DoctorUserId,
+            slot.DoctorName,
+            slot.Specialty,
+            BookingPriority.Normal,
+            slot.ConsultationFee,
+            "EGP",
+            slot.StartAtUtc,
+            slot.EndAtUtc,
+            queueCount + 1);
+
+        db.Bookings.Add(pendingBooking);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        return Results.Ok(new ScheduleSlotResponse(
+            slot.Id,
+            slot.HospitalCenterId,
+            slot.DepartmentId,
+            slot.DoctorUserId,
+            slot.DoctorName,
+            slot.Specialty,
+            slot.StartAtUtc,
+            slot.EndAtUtc,
+            slot.ConsultationFee,
+            HospitalSlotStatus.Held.ToString(),
+            heldUntilUtc));
     }
 
     private static HospitalCenterResponse MapHospital(HospitalCenter h, IReadOnlyList<DepartmentResponse> departments) => new(
@@ -501,5 +619,6 @@ public static class HospitalDirectoryEndpoints
         s.StartAtUtc,
         s.EndAtUtc,
         s.ConsultationFee,
-        s.Status.ToString());
+        s.Status.ToString(),
+        s.HeldUntilUtc);
 }

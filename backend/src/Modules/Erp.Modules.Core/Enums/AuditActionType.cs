@@ -14,5 +14,10 @@ public enum AuditActionType
     UpdateUserStatus,
     CreateConsultant,
     UpdateConsultantSubscription,
-    UpdateHospitalSettings
+    UpdateHospitalSettings,
+    CancelConsultation,
+    CancelHospitalBooking,
+    ApproveRefund,
+    PaymentRequiresManualReview,
+    NoRefundCancellation
 }

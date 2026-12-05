@@ -22,6 +22,8 @@ public class PractitionerScheduleSlotConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(s => s.EndAtUtc).IsRequired().HasColumnType("timestamptz");
         builder.Property(s => s.ConsultationFee).IsRequired().HasPrecision(18, 2);
         builder.Property(s => s.Status).IsRequired().HasConversion<string>();
+        builder.Property(s => s.HeldUntilUtc).HasColumnType("timestamptz");
+        builder.Property(s => s.HeldByPatientId);
         builder.Property(s => s.RowVersion).IsRowVersion();
         builder.Property(s => s.IsDeleted).IsRequired();
 

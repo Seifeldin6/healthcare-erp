@@ -60,6 +60,14 @@ public class ConsultationConfiguration : IEntityTypeConfiguration<Consultation>
 
         builder.Property(c => c.RejectionReason);
 
+        builder.Property(c => c.CancellationReason)
+            .HasMaxLength(1000);
+
+        builder.Property(c => c.CancelledAtUtc)
+            .HasColumnType("timestamptz");
+
+        builder.Property(c => c.CancelledByUserId);
+
         builder.Property(c => c.IsDeleted)
             .IsRequired();
 

@@ -91,13 +91,19 @@ erDiagram
         uuid Id PK
         uuid PatientId FK "References CORE_PATIENTS"
         uuid TenantId FK "Nullable if Freelance Consultant"
-        uuid ReferenceEntityId "Loose Ref to ConsultationId or Future InvoiceId"
+        uuid ReferenceEntityId "Loose Ref to ConsultationId or BookingId"
         varchar ReferenceModule "Consultations | HospitalBookings | Inpatient | Outpatient"
         decimal Amount
         varchar Currency "EGP | USD"
         varchar GatewayProvider "MockGateway | Paymob | Stripe"
         varchar GatewayTransactionId
-        varchar Status "Pending | Paid | Failed | Refunded"
+        varchar Status "Pending | Paid | Completed | Failed | RefundPending | Refunded | RequiresManualReview"
+        varchar RefundReferenceId
+        varchar RefundReason
+        timestamptz RefundedAtUtc
+        uuid RefundApprovedByUserId
+        varchar ManualReviewReason
+        uint xmin "PostgreSQL optimistic concurrency token"
         timestamptz CreatedAtUtc
         timestamptz PaidAtUtc
     }
@@ -109,7 +115,7 @@ erDiagram
         varchar ModuleName
         varchar EntityName
         varchar EntityId "TargetEntityId"
-        varchar ActionType "Create | Update | SoftDelete | AccessClinicalSummary | CreateSuperAdmin | UpdateSuperAdminStatus | CreateTenant | UpdateTenantSubscription | CreateUser | UpdateUserStatus | CreateConsultant | UpdateConsultantSubscription | UpdateHospitalSettings"
+        varchar ActionType "Create | Update | SoftDelete | AccessClinicalSummary | CreateSuperAdmin | UpdateSuperAdminStatus | CreateTenant | UpdateTenantSubscription | CreateUser | UpdateUserStatus | CreateConsultant | UpdateConsultantSubscription | UpdateHospitalSettings | CancelConsultation | CancelHospitalBooking | ApproveRefund | PaymentRequiresManualReview | NoRefundCancellation"
         varchar Reason "Nullable audit reason"
         jsonb OldValuesJson
         jsonb NewValuesJson
@@ -166,8 +172,11 @@ erDiagram
         decimal AgreedFeeAmount "Snapshot of fee at request time"
         text ChiefComplaintAndSymptoms
         boolean ClinicalSummaryConsentGranted
-        varchar Status "Pending | PendingApproval | Rejected | Expired | AcceptedAwaitingPayment | Confirmed | ActiveChat | InVideoCall | Completed"
+        varchar Status "Pending | PendingApproval | Rejected | Expired | AcceptedAwaitingPayment | Confirmed | ActiveChat | InVideoCall | Completed | Cancelled"
         text RejectionReason
+        varchar CancellationReason
+        timestamptz CancelledAtUtc
+        uuid CancelledByUserId
         timestamptz ScheduledStartUtc
         timestamptz ScheduledEndUtc
         boolean IsDeleted
@@ -286,7 +295,9 @@ erDiagram
         timestamptz StartAtUtc
         timestamptz EndAtUtc
         decimal ConsultationFee
-        varchar Status "Available | Booked | Blocked"
+        varchar Status "Available | Held | Booked | Blocked"
+        timestamptz HeldUntilUtc
+        uuid HeldByPatientId
         uint xmin "PostgreSQL optimistic concurrency token"
         boolean IsDeleted
     }
@@ -303,12 +314,15 @@ erDiagram
         varchar Specialty
         varchar BookingType "Online | WalkIn"
         varchar Priority "Normal | Urgent | Emergency"
-        varchar Status "Confirmed | CheckedIn | InProgress | Completed | Cancelled | NoShow"
+        varchar Status "PendingPayment | Confirmed | CheckedIn | InProgress | Completed | Cancelled | NoShow"
         varchar PaymentMethod "OnlineGateway | Cash | Card | POS"
-        varchar PaymentStatus "Paid | Pending | Refunded"
+        varchar PaymentStatus "Paid | Pending | RefundPending | Refunded | RefundedAtDesk"
         decimal PaidAmount
         varchar Currency
         timestamptz PaidAtUtc
+        varchar CancellationReason
+        timestamptz CancelledAtUtc
+        uuid CancelledByUserId
         timestamptz ScheduledStartUtc
         timestamptz ScheduledEndUtc
         timestamptz BookedAtUtc

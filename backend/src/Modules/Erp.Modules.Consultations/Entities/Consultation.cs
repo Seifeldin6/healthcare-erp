@@ -14,6 +14,9 @@ public class Consultation : BaseEntity
     public bool ClinicalSummaryConsentGranted { get; private set; }
     public ConsultationStatus Status { get; private set; } = ConsultationStatus.Pending;
     public string? RejectionReason { get; private set; }
+    public string? CancellationReason { get; private set; }
+    public DateTimeOffset? CancelledAtUtc { get; private set; }
+    public Guid? CancelledByUserId { get; private set; }
     public DateTimeOffset? ScheduledStartUtc { get; private set; }
     public DateTimeOffset? ScheduledEndUtc { get; private set; }
     public DateTime RequestedAtUtc { get; private set; } = DateTime.UtcNow;
@@ -80,5 +83,14 @@ public class Consultation : BaseEntity
     {
         Status = ConsultationStatus.Completed;
         CompletedAtUtc = DateTime.UtcNow;
+    }
+
+    public void Cancel(string reason, Guid cancelledByUserId)
+    {
+        Status = ConsultationStatus.Cancelled;
+        CancellationReason = reason;
+        CancelledAtUtc = DateTimeOffset.UtcNow;
+        CancelledByUserId = cancelledByUserId;
+        UpdatedAt = DateTimeOffset.UtcNow;
     }
 }

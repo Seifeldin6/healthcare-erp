@@ -4,5 +4,7 @@ public enum BookingPaymentStatus
 {
     Paid,
     Pending,
-    Refunded
+    RefundPending,
+    Refunded,
+    RefundedAtDesk
 }
