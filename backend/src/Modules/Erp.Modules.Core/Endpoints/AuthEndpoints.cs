@@ -44,6 +44,15 @@ public static class AuthEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
             .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
 
+        group.MapPost("/register-staff", RegisterStaff)
+            .RequireAuthorization("HospitalAdmin")
+            .WithName("RegisterStaff")
+            .Produces<RegisterStaffResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+
         group.MapPost("/login", Login)
             .AllowAnonymous()
             .RequireRateLimiting("auth")
@@ -197,6 +206,47 @@ public static class AuthEndpoints
             user.Id,
             user.Role.ToString(),
             user.TenantId));
+    }
+
+    private static async Task<IResult> RegisterStaff(
+        RegisterStaffRequest request,
+        ICurrentUserService currentUser,
+        CoreDbContext db,
+        IPasswordHasher passwordHasher,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) ||
+            string.IsNullOrWhiteSpace(request.PhoneNumber) ||
+            string.IsNullOrWhiteSpace(request.Password) ||
+            string.IsNullOrWhiteSpace(request.FullName))
+        {
+            return Results.BadRequest(ErrorResponse.BadRequest(
+                "Email, phone number, password, and full name are required.",
+                code: "VALIDATION_ERROR",
+                traceId: httpContext.TraceIdentifier));
+        }
+
+        if (!Enum.TryParse<UserRole>(request.Role, true, out var role) ||
+            role is not (UserRole.TenantAdmin or UserRole.Reception or UserRole.Doctor or UserRole.Nurse))
+        {
+            return Results.BadRequest(ErrorResponse.BadRequest(
+                "Staff role must be TenantAdmin, Reception, Doctor, or Nurse.",
+                code: "VALIDATION_ERROR",
+                traceId: httpContext.TraceIdentifier));
+        }
+
+        if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == request.Email, ct))
+            return Results.Conflict(ErrorResponse.Conflict("This email address is already registered.", code: "EMAIL_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
+
+        var passwordHash = passwordHasher.Hash(request.Password);
+        var tenantId = request.TenantId ?? currentUser.TenantId;
+        var user = User.Create(tenantId, request.Email, request.PhoneNumber, passwordHash, request.FullName, role);
+
+        db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new RegisterStaffResponse(user.Id, user.Email, user.FullName, user.Role.ToString(), user.TenantId));
     }
 
     private static async Task<IResult> Login(
@@ -413,4 +463,19 @@ public static class AuthEndpoints
     public sealed record LogoutRequest(string? RefreshToken = null);
 
     public sealed record LogoutResponse(bool Success, string Message);
+
+    public sealed record RegisterStaffRequest(
+        string Email,
+        string PhoneNumber,
+        string Password,
+        string FullName,
+        string Role,
+        Guid? TenantId = null);
+
+    public sealed record RegisterStaffResponse(
+        Guid UserId,
+        string Email,
+        string FullName,
+        string Role,
+        Guid? TenantId);
 }

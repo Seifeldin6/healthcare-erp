@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Erp.Api\Erp.Api.csproj" />
     <ProjectReference Include="..\..\src\Modules\Erp.Modules.Core\Erp.Modules.Core.csproj" />
     <ProjectReference Include="..\..\src\Modules\Erp.Modules.Consultations\Erp.Modules.Consultations.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Erp.Modules.HospitalBookings\Erp.Modules.HospitalBookings.csproj" />
     <ProjectReference Include="..\..\src\Erp.SharedKernel\Erp.SharedKernel.csproj" />
   </ItemGroup>
 

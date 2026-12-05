@@ -18,9 +18,10 @@ graph TB
             Interfaces["Adapters Interfaces<br/>(IVideoProvider, IPaymentGateway, IFileStorageService)"]
         end
 
-        subgraph ActiveModules ["Active Modules (MVP Phase 1)"]
+        subgraph ActiveModules ["Active Modules (MVP Phase 1 & 2)"]
             CoreMod["Core Module<br/>(IAM, Tenants/SaaS, Global Patient EHR)"]
             ConsultMod["Consultations Module<br/>(Multi-Specialty Consultants, Calendar Slots, Chat, Video, Prescriptions)"]
+            HospMod["HospitalBookings Module<br/>(Online & Walk-In Booking, Queue, Swaps, Visits, Print, Research Analytics)"]
         end
 
         subgraph FutureModules ["Future Modules (Phase 2 & 3 - Plug & Play)"]
@@ -39,6 +40,7 @@ graph TB
     subgraph Database ["PostgreSQL Database (Single DB, Isolated Schemas)"]
         CoreSchema[("Schema: core<br/>Users, Tenants, Patients")]
         ConsultSchema[("Schema: consultations<br/>Consultants, Slots, Chats, Prescriptions")]
+        HospSchema[("Schema: hospital_bookings<br/>Centers, Schedules, Bookings, Visits")]
         InpatientSchema[("Schema: inpatient<br/>Rooms, Vitals, eMAR")]
         InventorySchema[("Schema: inventory<br/>Drugs, Batches")]
     end
@@ -47,13 +49,16 @@ graph TB
     WebApp <==>|"REST API + SignalR"| APIGateway
     APIGateway --> CoreMod
     APIGateway --> ConsultMod
+    APIGateway --> HospMod
     CoreMod <--> EventBus
     ConsultMod <--> EventBus
+    HospMod <--> EventBus
     ConsultMod --> Interfaces
     Interfaces --> VideoSDK
     Interfaces --> PaymentGW
     CoreMod ==> CoreSchema
     ConsultMod ==> ConsultSchema
+    HospMod ==> HospSchema
 ```
 
 ## 2. Consultations End-to-End Sequence Flow

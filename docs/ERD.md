@@ -233,4 +233,156 @@ erDiagram
         text Instructions
         boolean IsDeleted
     }
+
+    CORE_TENANTS ||--o{ HOSPITAL_BOOKINGS_CENTERS : "owns_optional"
+    HOSPITAL_BOOKINGS_CENTERS ||--o{ HOSPITAL_BOOKINGS_DEPARTMENTS : "contains_departments"
+    HOSPITAL_BOOKINGS_CENTERS ||--o{ HOSPITAL_BOOKINGS_SCHEDULE_SLOTS : "offers_slots"
+    HOSPITAL_BOOKINGS_DEPARTMENTS ||--o{ HOSPITAL_BOOKINGS_SCHEDULE_SLOTS : "schedules"
+    CORE_USERS ||--o{ HOSPITAL_BOOKINGS_SCHEDULE_SLOTS : "doctor_schedule"
+    HOSPITAL_BOOKINGS_CENTERS ||--o{ HOSPITAL_BOOKINGS_BOOKINGS : "receives_bookings"
+    HOSPITAL_BOOKINGS_DEPARTMENTS ||--o{ HOSPITAL_BOOKINGS_BOOKINGS : "departmental_booking"
+    HOSPITAL_BOOKINGS_SCHEDULE_SLOTS ||--o| HOSPITAL_BOOKINGS_BOOKINGS : "reserves_slot"
+    CORE_PATIENTS ||--o{ HOSPITAL_BOOKINGS_BOOKINGS : "books_appointment"
+    HOSPITAL_BOOKINGS_BOOKINGS ||--o{ HOSPITAL_BOOKINGS_BOOKING_HISTORIES : "tracks_changes"
+    HOSPITAL_BOOKINGS_BOOKINGS ||--o{ HOSPITAL_BOOKINGS_BOOKING_NOTIFICATIONS : "emits_notifications"
+    HOSPITAL_BOOKINGS_BOOKINGS ||--o| HOSPITAL_BOOKINGS_CLINICAL_VISITS : "produces_visit"
+    HOSPITAL_BOOKINGS_CLINICAL_VISITS ||--o| HOSPITAL_BOOKINGS_VISIT_PRESCRIPTIONS : "issues_rx"
+    HOSPITAL_BOOKINGS_VISIT_PRESCRIPTIONS ||--|{ HOSPITAL_BOOKINGS_VISIT_PRESCRIPTION_ITEMS : "contains_items"
+    HOSPITAL_BOOKINGS_BOOKINGS ||..o| CORE_PAYMENTS : "polymorphic_payment_ref"
+
+    HOSPITAL_BOOKINGS_CENTERS {
+        uuid Id PK
+        uuid TenantId FK "Nullable"
+        varchar Name
+        varchar CenterType "Hospital | MedicalCenter | Clinic"
+        varchar Address
+        varchar Phone
+        boolean AllowReceptionRescheduleOrSwap
+        boolean IsActive
+        boolean IsDeleted
+        timestamptz CreatedAtUtc
+    }
+
+    HOSPITAL_BOOKINGS_DEPARTMENTS {
+        uuid Id PK
+        uuid HospitalCenterId FK
+        varchar Name
+        varchar Specialty
+        varchar RoomNumber
+        boolean IsActive
+        boolean IsDeleted
+    }
+
+    HOSPITAL_BOOKINGS_SCHEDULE_SLOTS {
+        uuid Id PK
+        uuid HospitalCenterId FK
+        uuid DepartmentId FK
+        uuid DoctorUserId FK "References CORE_USERS"
+        varchar DoctorName
+        varchar Specialty
+        timestamptz StartAtUtc
+        timestamptz EndAtUtc
+        decimal ConsultationFee
+        varchar Status "Available | Booked | Blocked"
+        uint xmin "PostgreSQL optimistic concurrency token"
+        boolean IsDeleted
+    }
+
+    HOSPITAL_BOOKINGS_BOOKINGS {
+        uuid Id PK
+        varchar BookingNumber UK
+        uuid HospitalCenterId FK
+        uuid DepartmentId FK
+        uuid ScheduleSlotId FK "Nullable FK to SCHEDULE_SLOTS"
+        uuid PatientId FK "References CORE_PATIENTS"
+        uuid DoctorUserId FK "References CORE_USERS"
+        varchar DoctorName
+        varchar Specialty
+        varchar BookingType "Online | WalkIn"
+        varchar Priority "Normal | Urgent | Emergency"
+        varchar Status "Confirmed | CheckedIn | InProgress | Completed | Cancelled | NoShow"
+        varchar PaymentMethod "OnlineGateway | Cash | Card | POS"
+        varchar PaymentStatus "Paid | Pending | Refunded"
+        decimal PaidAmount
+        varchar Currency
+        timestamptz PaidAtUtc
+        timestamptz ScheduledStartUtc
+        timestamptz ScheduledEndUtc
+        timestamptz BookedAtUtc
+        timestamptz ArrivedAtUtc
+        integer QueueNumber
+        varchar ReferralSourceType "Nullable for future clinic referrals"
+        uuid ReferralReferenceId "Nullable"
+        text ReferralNotes
+        uint xmin "PostgreSQL optimistic concurrency token"
+        boolean IsDeleted
+    }
+
+    HOSPITAL_BOOKINGS_BOOKING_HISTORIES {
+        uuid Id PK
+        uuid BookingId FK
+        varchar ActionType "Created | Rescheduled | Swapped | CheckedIn | Started | Completed | Cancelled | NoShow"
+        uuid PerformedByUserId
+        varchar PerformedByRole
+        uuid PreviousSlotId
+        uuid NewSlotId
+        timestamptz PreviousStartUtc
+        timestamptz NewStartUtc
+        uuid SwappedWithBookingId
+        text Notes
+        timestamptz OccurredAtUtc
+    }
+
+    HOSPITAL_BOOKINGS_BOOKING_NOTIFICATIONS {
+        uuid Id PK
+        uuid BookingId FK
+        uuid PatientId FK
+        varchar NotificationType "Rescheduled | Swapped | Cancelled"
+        text Message
+        boolean IsRead
+        timestamptz CreatedAtUtc
+    }
+
+    HOSPITAL_BOOKINGS_CLINICAL_VISITS {
+        uuid Id PK
+        uuid BookingId FK "Unique Reference to HOSPITAL_BOOKINGS_BOOKINGS"
+        uuid HospitalCenterId FK
+        uuid DepartmentId FK
+        uuid PatientId FK
+        uuid DoctorUserId FK
+        varchar DoctorName
+        varchar Specialty
+        text ChiefComplaint
+        text Diagnosis
+        text ClinicalNotes
+        jsonb VitalsJson
+        timestamptz VisitedAtUtc
+        timestamptz CompletedAtUtc
+        boolean IsCompleted
+        boolean IsDeleted
+    }
+
+    HOSPITAL_BOOKINGS_VISIT_PRESCRIPTIONS {
+        uuid Id PK
+        uuid ClinicalVisitId FK "Unique Reference to CLINICAL_VISITS"
+        uuid PatientId FK
+        uuid DoctorUserId FK
+        varchar PrescriptionNumber UK
+        text DiagnosisSummary
+        text GeneralInstructions
+        timestamptz FollowUpDateUtc
+        timestamptz IssuedAtUtc
+        boolean IsDeleted
+    }
+
+    HOSPITAL_BOOKINGS_VISIT_PRESCRIPTION_ITEMS {
+        uuid Id PK
+        uuid VisitPrescriptionId FK
+        varchar MedicationName
+        varchar Dosage
+        varchar Frequency
+        varchar Duration
+        text Instructions
+        boolean IsDeleted
+    }
 ```

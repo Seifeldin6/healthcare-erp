@@ -19,9 +19,10 @@ This document provides production deployment, containerization, reverse proxy, a
 ## 2. Database Requirements
 
 - **Engine**: PostgreSQL 18+ (PostgreSQL 18.6 tested and verified)
-- **Database Architecture**: Single database instance (e.g. `healthcare_erp`) with two isolated schemas:
+- **Database Architecture**: Single database instance (e.g. `healthcare_erp`) with isolated schemas:
   - `core`
   - `consultations`
+  - `hospital_bookings`
 - **Migrations & Seeding**:
   - In `Development` mode, EF Core migrations and test seeder execution run automatically at startup.
   - In `Production` mode, migrations are executed either as part of a pre-deployment migration step (`dotnet ef database update`) or controlled container startup.
@@ -161,6 +162,7 @@ COPY src/Erp.Api/Erp.Api.csproj ./src/Erp.Api/
 COPY src/Erp.SharedKernel/Erp.SharedKernel.csproj ./src/Erp.SharedKernel/
 COPY src/Modules/Erp.Modules.Core/Erp.Modules.Core.csproj ./src/Modules/Erp.Modules.Core/
 COPY src/Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj ./src/Modules/Erp.Modules.Consultations/
+COPY src/Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj ./src/Modules/Erp.Modules.HospitalBookings/
 
 # Restore dependencies
 RUN dotnet restore src/Erp.Api/Erp.Api.csproj

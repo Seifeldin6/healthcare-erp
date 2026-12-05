@@ -9,6 +9,8 @@ using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Hubs;
 using Erp.Modules.Core;
 using Erp.Modules.Core.Data;
+using Erp.Modules.HospitalBookings;
+using Erp.Modules.HospitalBookings.Data;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -146,6 +148,18 @@ builder.Services.AddAuthorization(options =>
 
     options.AddPolicy("ClinicalStaff", policy =>
         policy.RequireAuthenticatedUser().RequireRole("Pharmacist", "Doctor"));
+
+    options.AddPolicy("HospitalAdmin", policy =>
+        policy.RequireAuthenticatedUser().RequireRole("SuperAdmin", "TenantAdmin"));
+
+    options.AddPolicy("HospitalFrontDesk", policy =>
+        policy.RequireAuthenticatedUser().RequireRole("SuperAdmin", "TenantAdmin", "Reception"));
+
+    options.AddPolicy("HospitalDoctor", policy =>
+        policy.RequireAuthenticatedUser().RequireRole("SuperAdmin", "TenantAdmin", "Doctor"));
+
+    options.AddPolicy("HospitalStaff", policy =>
+        policy.RequireAuthenticatedUser().RequireRole("SuperAdmin", "TenantAdmin", "Reception", "Doctor", "Nurse"));
 });
 
 builder.Services.AddHttpContextAccessor();
@@ -191,7 +205,8 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services
     .AddCoreModule(builder.Configuration)
-    .AddConsultationsModule(builder.Configuration);
+    .AddConsultationsModule(builder.Configuration)
+    .AddHospitalBookingsModule(builder.Configuration);
 
 var app = builder.Build();
 
@@ -244,13 +259,16 @@ if (app.Environment.IsDevelopment())
     using var scope = app.Services.CreateScope();
     var coreDb = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
     var consultationsDb = scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
+    var hospitalBookingsDb = scope.ServiceProvider.GetRequiredService<HospitalBookingsDbContext>();
     var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
 
     await coreDb.Database.MigrateAsync();
     await consultationsDb.Database.MigrateAsync();
+    await hospitalBookingsDb.Database.MigrateAsync();
 
     await CoreDbSeeder.SeedAsync(coreDb, passwordHasher);
     await ConsultationsDbSeeder.SeedAsync(consultationsDb);
+    await HospitalBookingsDbSeeder.SeedAsync(hospitalBookingsDb);
 }
 
 app.UseAuthentication();
@@ -261,6 +279,7 @@ app.MapHub<ConsultationHub>("/hubs/consultation");
 
 app.MapCoreEndpoints();
 app.MapConsultationsEndpoints();
+app.MapHospitalBookingsEndpoints();
 
 app.Run();
 

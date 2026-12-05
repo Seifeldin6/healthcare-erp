@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Modules\Erp.Modules.Core\Erp.Modules.Core.csproj" />
     <ProjectReference Include="..\Modules\Erp.Modules.Consultations\Erp.Modules.Consultations.csproj" />
+    <ProjectReference Include="..\Modules\Erp.Modules.HospitalBookings\Erp.Modules.HospitalBookings.csproj" />
   </ItemGroup>
 
   <ItemGroup>

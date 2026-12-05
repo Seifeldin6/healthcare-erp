@@ -7,5 +7,6 @@ public enum UserRole
     Doctor,
     Pharmacist,
     Nurse,
+    Reception,
     Patient
 }

@@ -226,4 +226,160 @@ classDiagram
     ConsultationPaidIntegrationEvent ..> Consultation : confirms and opens chat
     Prescription ..> PrescriptionIssuedIntegrationEvent : publishes
     PrescriptionIssuedIntegrationEvent ..> PatientClinicalSummary : updates herbs and meds
+
+    class HospitalCenter {
+        +Guid Id
+        +Guid? TenantId
+        +string Name
+        +HospitalCenterType CenterType
+        +bool AllowReceptionRescheduleOrSwap
+        +bool IsActive
+        +SetReceptionPermission(allowed) void
+    }
+
+    class Department {
+        +Guid Id
+        +Guid HospitalCenterId
+        +string Name
+        +string Specialty
+        +string? RoomNumber
+    }
+
+    class PractitionerScheduleSlot {
+        +Guid Id
+        +Guid HospitalCenterId
+        +Guid DepartmentId
+        +Guid DoctorUserId
+        +DateTimeOffset StartAtUtc
+        +DateTimeOffset EndAtUtc
+        +decimal ConsultationFee
+        +HospitalSlotStatus Status
+        +MarkBooked() void
+        +Release() void
+        +Block() void
+    }
+
+    class HospitalBooking {
+        +Guid Id
+        +string BookingNumber
+        +Guid HospitalCenterId
+        +Guid DepartmentId
+        +Guid? ScheduleSlotId
+        +Guid PatientId
+        +Guid DoctorUserId
+        +BookingType BookingType
+        +BookingPriority Priority
+        +BookingStatus Status
+        +BookingPaymentMethod PaymentMethod
+        +BookingPaymentStatus PaymentStatus
+        +DateTimeOffset ScheduledStartUtc
+        +DateTimeOffset BookedAtUtc
+        +int QueueNumber
+        +string? ReferralSourceType
+        +Guid? ReferralReferenceId
+        +CheckIn() void
+        +Reschedule(slotId, start, end) void
+        +MarkCompleted() void
+        +MarkCancelled() void
+        +MarkNoShow() void
+    }
+
+    class BookingHistory {
+        +Guid Id
+        +Guid BookingId
+        +BookingHistoryAction ActionType
+        +Guid PerformedByUserId
+        +string PerformedByRole
+        +DateTimeOffset OccurredAtUtc
+    }
+
+    class BookingNotification {
+        +Guid Id
+        +Guid BookingId
+        +Guid PatientId
+        +string NotificationType
+        +string Message
+        +bool IsRead
+    }
+
+    class ClinicalVisit {
+        +Guid Id
+        +Guid BookingId
+        +Guid PatientId
+        +Guid DoctorUserId
+        +string Diagnosis
+        +string? ClinicalNotes
+        +bool IsCompleted
+        +Complete(diagnosis, notes) void
+    }
+
+    class VisitPrescription {
+        +Guid Id
+        +Guid ClinicalVisitId
+        +string PrescriptionNumber
+        +string? GeneralInstructions
+        +IReadOnlyCollection~VisitPrescriptionItem~ Items
+        +AddItem(item) void
+    }
+
+    class VisitPrescriptionItem {
+        +Guid Id
+        +Guid VisitPrescriptionId
+        +string MedicationName
+        +string Dosage
+        +string? Frequency
+        +string? Duration
+        +string? Instructions
+    }
+
+    class HospitalBookingPaidIntegrationEvent {
+        <<event>>
+        +Guid BookingId
+        +Guid PatientId
+        +decimal Amount
+        +string GatewayTransactionId
+    }
+
+    class BookingRescheduledIntegrationEvent {
+        <<event>>
+        +Guid BookingId
+        +Guid PatientId
+        +DateTimeOffset PreviousStartUtc
+        +DateTimeOffset NewStartUtc
+    }
+
+    class BookingsSwappedIntegrationEvent {
+        <<event>>
+        +Guid FirstBookingId
+        +Guid FirstPatientId
+        +Guid SecondBookingId
+        +Guid SecondPatientId
+    }
+
+    class HospitalVisitCompletedIntegrationEvent {
+        <<event>>
+        +Guid VisitId
+        +Guid BookingId
+        +Guid PatientId
+        +string HospitalName
+        +string DoctorName
+        +string Diagnosis
+        +string PrescribedMedicationsJson
+    }
+
+    HospitalCenter "1" --> "0..*" Department
+    HospitalCenter "1" --> "0..*" PractitionerScheduleSlot
+    Department "1" --> "0..*" PractitionerScheduleSlot
+    PractitionerScheduleSlot "0..1" <-- "0..*" HospitalBooking
+    HospitalBooking "1" --> "0..*" BookingHistory
+    HospitalBooking "1" --> "0..*" BookingNotification
+    HospitalBooking "1" --> "0..1" ClinicalVisit
+    ClinicalVisit "1" --> "0..1" VisitPrescription
+    VisitPrescription "1" *-- "0..*" VisitPrescriptionItem
+    HospitalBooking ..> HospitalBookingPaidIntegrationEvent : publishes
+    HospitalBookingPaidIntegrationEvent ..> Payment : records in Core
+    HospitalBooking ..> BookingRescheduledIntegrationEvent : publishes
+    HospitalBooking ..> BookingsSwappedIntegrationEvent : publishes
+    ClinicalVisit ..> HospitalVisitCompletedIntegrationEvent : publishes
+    HospitalVisitCompletedIntegrationEvent ..> PatientClinicalSummary : updates medications
 ```

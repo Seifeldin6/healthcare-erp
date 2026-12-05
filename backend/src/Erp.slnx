@@ -2,6 +2,7 @@
   <Folder Name="/Modules/">
     <Project Path="Modules/Erp.Modules.Core/Erp.Modules.Core.csproj" />
     <Project Path="Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj" />
+    <Project Path="Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="../tests/Erp.Tests/Erp.Tests.csproj" />

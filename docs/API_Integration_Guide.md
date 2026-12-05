@@ -26,6 +26,9 @@ The development database seeds the following verified accounts upon initial star
 |---|---|---|---|
 | Pharmacist | `pharmacist@erp.local` | `Password123!` | UserId: `22222222-2222-2222-2222-222222222222`<br/>ProfileId: `55555555-5555-5555-5555-555555555555`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Specialization: `HerbalAndComplementaryMedicine`<br/>Fee: `150.00 EGP`<br/>Status: `Approved`, `Available` |
 | Patient | `patient@erp.local` | `Password123!` | UserId: `33333333-3333-3333-3333-333333333333`<br/>PatientId: `44444444-4444-4444-4444-444444444444`<br/>NationalId: `29001011234567`<br/>Gender: `Male`, BloodType: `APositive` |
+| Hospital Admin | `admin@erp.local` | `Password123!` | UserId: `66666666-6666-6666-6666-666666666666`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Role: `TenantAdmin` |
+| Reception | `reception@erp.local` | `Password123!` | UserId: `77777777-7777-7777-7777-777777777777`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Role: `Reception` |
+| Hospital Doctor | `doctor@erp.local` | `Password123!` | UserId: `88888888-8888-8888-8888-888888888888`<br/>TenantId: `11111111-1111-1111-1111-111111111111`<br/>Role: `Doctor` |
 
 ### 1.3 HTTP Authorization Header Format
 
@@ -58,8 +61,14 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 | `PrescriptionItemType` | `"Herb"`, `"Medication"` | Unified prescription item category |
 | `VideoProviderType` | `"Jitsi"`, `"Agora"`, `"CustomWebRtc"` | WebRTC infrastructure provider |
 | `VideoSessionStatus` | `"Ringing"`, `"Active"`, `"Ended"`, `"Missed"` | Video call state |
-| `UserRole` | `"SuperAdmin"`, `"TenantAdmin"`, `"Doctor"`, `"Pharmacist"`, `"Nurse"`, `"Patient"` | IAM role |
+| `UserRole` | `"SuperAdmin"`, `"TenantAdmin"`, `"Doctor"`, `"Pharmacist"`, `"Nurse"`, `"Reception"`, `"Patient"` | IAM role |
 | `PaymentStatus` | `"Pending"`, `"Paid"`, `"Failed"`, `"Refunded"` | Financial transaction status |
+| `HospitalCenterType` | `"Hospital"`, `"MedicalCenter"`, `"Clinic"` | Medical facility type |
+| `HospitalSlotStatus` | `"Available"`, `"Booked"`, `"Blocked"` | Hospital doctor schedule slot status |
+| `BookingType` | `"Online"`, `"WalkIn"` | Hospital booking channel |
+| `BookingPriority` | `"Normal"`, `"Urgent"`, `"Emergency"` | Hospital queue priority |
+| `BookingStatus` | `"Confirmed"`, `"CheckedIn"`, `"InProgress"`, `"Completed"`, `"Cancelled"`, `"NoShow"` | Hospital booking lifecycle status |
+| `BookingPaymentMethod` | `"OnlineGateway"`, `"Cash"`, `"Card"`, `"POS"` | Hospital booking payment method |
 
 ---
 
@@ -789,6 +798,88 @@ Retrieves chat history for the consultation.
 
 ---
 
+### 3.7 Hospital Bookings Module (`/api/hospital-bookings`)
+
+#### `GET /api/hospital-bookings/hospitals`
+Returns paginated hospital/medical centers with their departments and `allowReceptionRescheduleOrSwap` setting.
+
+#### `POST /api/hospital-bookings/hospitals` (`TenantAdmin` / `SuperAdmin`)
+Creates a new hospital or medical center.
+
+#### `PUT /api/hospital-bookings/hospitals/{id}/settings` (`TenantAdmin` / `SuperAdmin`)
+Configures reception permissions (`{ "allowReceptionRescheduleOrSwap": true }`).
+
+#### `POST /api/hospital-bookings/hospitals/{id}/departments` (`TenantAdmin` / `SuperAdmin`)
+Adds a department/clinic room (`{ "name": "Cardiology", "specialty": "Cardiology", "roomNumber": "C-101" }`).
+
+#### `POST /api/hospital-bookings/schedules/slots` (`TenantAdmin` / `Reception` / `Doctor`)
+Creates single or bulk schedule slots (`slotDurationMinutes`), rejecting overlaps with `409 SLOT_OVERLAP`.
+
+#### `GET /api/hospital-bookings/schedules/slots`
+Returns paginated `Available` future schedule slots filterable by `hospitalCenterId`, `departmentId`, `doctorUserId`, `specialty`, `from`, `to`.
+
+#### `POST /api/hospital-bookings/bookings/online` (`Patient`)
+Books an available slot with immediate online payment (`OnlineGateway`, `Paid`), protecting the slot from displacement (`409 ONLINE_PAID_SLOT_PROTECTED` against walk-ins).
+```json
+{
+  "scheduleSlotId": "...",
+  "priority": "Normal",
+  "currency": "EGP",
+  "referralSourceType": null,
+  "referralReferenceId": null,
+  "referralNotes": null
+}
+```
+
+#### `POST /api/hospital-bookings/bookings/walk-in` (`TenantAdmin` / `Reception`)
+Registers a manual walk-in patient arrival with immediate payment recording (`"Cash"`, `"Card"`, or `"POS"`). Can target an available `scheduleSlotId` or an open ad-hoc time window (`scheduledStartUtc` / `scheduledEndUtc`). Never displaces confirmed/paid online slots (`409 ONLINE_PAID_SLOT_PROTECTED`).
+
+#### `POST /api/hospital-bookings/bookings/{id}/reschedule` & `POST /api/hospital-bookings/bookings/swap` (`TenantAdmin` / `Reception`)
+Reschedules a booking to `newScheduleSlotId` or swaps two bookings atomically inside a transaction, logs `BookingHistory`, creates patient `BookingNotification`s, and publishes integration events. Returns `403 RECEPTION_PERMISSION_DENIED` if called by `Reception` when `allowReceptionRescheduleOrSwap` is `false`.
+
+#### `POST /api/hospital-bookings/bookings/{id}/check-in`, `/no-show`, `/cancel`
+Updates booking status, releases slots on `NoShow`/`Cancelled`, and records audit history.
+
+#### `GET /api/hospital-bookings/notifications/me` (`Patient`)
+Returns paged notifications for rescheduled/swapped/cancelled bookings.
+
+#### `POST /api/hospital-bookings/bookings/{bookingId}/visit` (`Doctor` / `Admin`)
+Completes the clinical visit with `diagnosis`, `clinicalNotes`, `vitalsJson`, and structured `prescriptionItems`, updating `PatientClinicalSummary` in `Core`.
+
+#### `POST/PUT/DELETE /api/hospital-bookings/visits/{visitId}/prescription/items` (`Doctor` / `Admin`)
+Adds, updates, or soft-deletes prescription items.
+
+#### `GET /api/hospital-bookings/visits/{visitId}/print`
+Returns structured print-ready payload (`hospitalName`, `hospitalAddress`, `departmentName`, `roomNumber`, `doctorName`, `specialty`, `patientName`, `visitDateUtc`, `diagnosis`, `clinicalNotes`, `prescriptionNumber`, `generalInstructions`, `prescriptionItems`).
+
+#### `GET /api/hospital-bookings/patients/me/visits` (`Patient`) & `GET /api/hospital-bookings/patients/{patientId}/visits` (`HospitalStaff`)
+Returns paged completed visit summaries with visit date/time, hospital/center, doctor & specialty, diagnosis, and prescription.
+
+#### `GET /api/hospital-bookings/reports/visits` (`HospitalStaff`)
+Filtered dashboard visit report (`from`, `to`, `hospitalCenterId`, `doctorUserId`, `specialty`, `bookingType`, `status`, `pageNumber`, `pageSize`).
+
+#### `GET /api/hospital-bookings/analytics/research` (`SuperAdmin` / `TenantAdmin` / `Doctor`)
+Returns aggregated, de-identified analytics (zero PII) for management and scientific research:
+```json
+{
+  "fromUtc": null,
+  "toUtc": null,
+  "totalBookings": 3,
+  "onlineBookingsCount": 1,
+  "walkInBookingsCount": 2,
+  "completedVisitsCount": 1,
+  "cancelledCount": 1,
+  "noShowCount": 0,
+  "totalPaidRevenue": 750.00,
+  "bySpecialty": [{ "specialty": "Cardiology", "bookingsCount": 3, "completedVisitsCount": 1, "onlineCount": 1, "walkInCount": 2 }],
+  "byDiagnosis": [{ "diagnosis": "Essential Hypertension", "count": 1, "percentage": 100.00 }],
+  "byStatus": [{ "status": "Confirmed", "count": 1 }],
+  "dailyTrends": [{ "date": "2026-12-08", "bookingsCount": 3, "completedVisitsCount": 1, "onlineCount": 1, "walkInCount": 2 }]
+}
+```
+
+---
+
 ## 4. End-to-End Business Workflow Sequence
 
 ```mermaid
@@ -1123,6 +1214,7 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh token is invalid or has expired. | Refresh attempt with a missing, malformed, expired, or revoked/reused refresh token. |
 | `SESSION_EXPIRED` | 401 | Your session has expired. Please sign in again. | Missing, expired, or invalid Bearer JWT, or missing authentication claims. |
 | `FORBIDDEN` | 403 | You do not have permission to perform this action. | Access control failure or IDOR violation (e.g. patient accessing another patient's record). |
+| `RECEPTION_PERMISSION_DENIED` | 403 | Reception staff are not permitted to reschedule or swap bookings for this hospital. | Reception attempts reschedule/swap when `AllowReceptionRescheduleOrSwap` is `false`. |
 | `ACCOUNT_DEACTIVATED` | 403 | Your account has been deactivated. Please contact support. | Login attempt by a user whose account is inactive (`IsActive = false`). |
 | `RESOURCE_NOT_FOUND` | 404 | The requested resource was not found. | General resource lookup failure or unmatched endpoint route. |
 | `PATIENT_NOT_FOUND` | 404 | Patient profile could not be found. | Patient record does not exist for the specified identifier. |
@@ -1130,6 +1222,10 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `CONSULTANT_NOT_FOUND` | 404 | Consultant profile could not be found. | Consultant profile record does not exist for the specified identifier. |
 | `HERB_NOT_FOUND` | 404 | The requested herb could not be found. | Herb catalog entry does not exist for the given ID. |
 | `CONSULTATION_NOT_FOUND` | 404 | The requested consultation could not be found. | Consultation record does not exist for the given ID. |
+| `HOSPITAL_NOT_FOUND` | 404 | Hospital center could not be found. | Hospital center record does not exist for the given ID. |
+| `DEPARTMENT_NOT_FOUND` | 404 | Department could not be found in the specified hospital. | Department record does not exist for the given ID/hospital. |
+| `BOOKING_NOT_FOUND` | 404 | Booking could not be found. | Hospital booking record does not exist for the given ID. |
+| `VISIT_NOT_FOUND` | 404 | Clinical visit could not be found. | Clinical visit record does not exist for the given ID. |
 | `CHAT_ROOM_NOT_FOUND` | 404 | Chat room could not be found for this consultation. | Consultation has no active or associated chat room. |
 | `CONFLICT` | 409 | A conflict occurred with the current state of the resource. | Generic entity state conflict. |
 | `EMAIL_ALREADY_EXISTS` | 409 | This email address is already registered. | Registration attempt with an email that is already registered. |
@@ -1138,7 +1234,8 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `INVALID_STATUS_TRANSITION` | 409 | This action cannot be completed in the current status. | Lifecycle state machine guard failure (e.g. accepting non-pending, video before active chat, paying unaccepted). |
 | `CONSULTATION_EXPIRED` | 409 | This consultation request has expired. | Attempting to accept a consultation whose expiration window has passed. |
 | `SLOT_OVERLAP` | 409 | One or more requested slots overlap with existing calendar slots. | Consultant creates calendar slots overlapping existing non-deleted slots. |
-| `SLOT_UNAVAILABLE` | 409 | The selected calendar slot is no longer available. | Patient books a slot that is already held, booked, blocked, or in the past. |
+| `SLOT_UNAVAILABLE` | 409 | The selected calendar slot is no longer available. | Patient books a slot that is already booked, blocked, or in the past. |
+| `ONLINE_PAID_SLOT_PROTECTED` | 409 | This slot is reserved by a confirmed and paid online booking and cannot be displaced. | Walk-in attempts to book or overlap a confirmed/paid online hospital booking slot. |
 | `SLOT_NOT_FOUND` | 404 | Availability slot could not be found. | Target calendar slot does not exist. |
 | `METHOD_NOT_ALLOWED` | 405 | The requested HTTP method is not allowed for this endpoint. | HTTP method is not supported by the requested endpoint route. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The submitted media format is unsupported. Please use application/json. | Content-Type header is not `application/json`. |
