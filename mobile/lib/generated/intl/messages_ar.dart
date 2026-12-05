@@ -20,10 +20,90 @@ typedef String MessageIfAbsent(String messageStr, List<dynamic> args);
 class MessageLookup extends MessageLookupByLibrary {
   String get localeName => 'ar';
 
+  static String m0(count) =>
+      "${Intl.plural(count, zero: '0 عناصر', one: 'عنصر واحد', two: 'عنصران', few: '${count} عناصر', other: '${count} عنصر')}";
+
+  static String m1(date) => "آخر تحديث ${date}";
+
+  static String m2(count) => "+${count} أخرى";
+
+  static String m3(current, total) => "الخطوة ${current} من ${total}";
+
+  static String m4(date) => "آخر تحديث ${date}";
+
+  static String m5(age) => "${age} سنة";
+
+  static String m6(count) => "قائمة الأدوية الحالية (${count})";
+
+  static String m7(count) => "قائمة الحساسية (${count})";
+
+  static String m8(count) => "قائمة الأمراض المزمنة (${count})";
+
+  static String m9(count) => "قائمة العمليات الجراحية (${count})";
+
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
+    "accountDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "بيانات الحساب",
+    ),
+    "accountSectionTitle": MessageLookupByLibrary.simpleMessage("1 · الحساب"),
+    "activeHerbalPrescriptionsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "الوصفات العشبية الموصوفة من الصيدلي",
+    ),
+    "activeHerbalPrescriptionsTitle": MessageLookupByLibrary.simpleMessage(
+      "الوصفات العشبية الحالية",
+    ),
+    "activeMedicationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "الأدوية التي تتناولها بانتظام",
+    ),
+    "activeMedicationsTitle": MessageLookupByLibrary.simpleMessage(
+      "الأدوية الحالية",
+    ),
+    "addAction": MessageLookupByLibrary.simpleMessage("إضافة"),
+    "addActiveMedicationHint": MessageLookupByLibrary.simpleMessage(
+      "مثلاً: ميتفورمين 500 مجم",
+    ),
+    "addActiveMedicationLabel": MessageLookupByLibrary.simpleMessage(
+      "أضف دواءً حالياً",
+    ),
+    "addAllergyHint": MessageLookupByLibrary.simpleMessage(
+      "مثلاً: الأسبرين، المأكولات البحرية",
+    ),
+    "addAllergyLabel": MessageLookupByLibrary.simpleMessage("أضف حساسية"),
+    "addChronicConditionHint": MessageLookupByLibrary.simpleMessage(
+      "مثلاً: السكري من النوع الثاني",
+    ),
+    "addChronicConditionLabel": MessageLookupByLibrary.simpleMessage(
+      "أضف مرضاً مزمناً",
+    ),
+    "addMajorSurgeryHint": MessageLookupByLibrary.simpleMessage(
+      "مثلاً: استئصال الزائدة الدودية",
+    ),
+    "addMajorSurgeryLabel": MessageLookupByLibrary.simpleMessage(
+      "أضف عملية جراحية",
+    ),
+    "addedByPharmacistNote": MessageLookupByLibrary.simpleMessage(
+      "يضيفها الصيدلي بعد إصدار وصفة",
+    ),
+    "allergiesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "حساسية الأدوية والأطعمة والأعشاب",
+    ),
+    "allergiesTitle": MessageLookupByLibrary.simpleMessage("الحساسية"),
+    "alreadyHaveAccount": MessageLookupByLibrary.simpleMessage(
+      "لديك حساب بالفعل؟",
+    ),
     "appName": MessageLookupByLibrary.simpleMessage("شفاء"),
     "appNameSecondary": MessageLookupByLibrary.simpleMessage("Shifa"),
+    "backButton": MessageLookupByLibrary.simpleMessage("رجوع"),
+    "bloodLabel": MessageLookupByLibrary.simpleMessage("فصيلة الدم"),
+    "bloodTypeLabel": MessageLookupByLibrary.simpleMessage("فصيلة الدم"),
+    "cancelAction": MessageLookupByLibrary.simpleMessage("إلغاء"),
+    "categoryDetailHelperNote": MessageLookupByLibrary.simpleMessage(
+      "حدّث هذه القائمة باستمرار ليتمكّن الصيدلي من مراجعة كل توصية في ضوئها.",
+    ),
+    "changesSavedSuccess": MessageLookupByLibrary.simpleMessage(
+      "تم حفظ التعديلات بنجاح",
+    ),
     "chatMockupActiveStatus": MessageLookupByLibrary.simpleMessage(
       "محادثة نشطة",
     ),
@@ -58,7 +138,102 @@ class MessageLookup extends MessageLookupByLibrary {
     "chooseLanguageTitleEn": MessageLookupByLibrary.simpleMessage(
       "Choose your language",
     ),
+    "chronicConditionsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "الحالات المزمنة مثل السكري أو ارتفاع الضغط",
+    ),
+    "chronicConditionsTitle": MessageLookupByLibrary.simpleMessage(
+      "الأمراض المزمنة",
+    ),
+    "clinicalBasicsSection": MessageLookupByLibrary.simpleMessage(
+      "البيانات الصحية الأساسية",
+    ),
+    "clinicalBasicsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "تساعد الصيدلي على تقديم المشورة بأمان",
+    ),
+    "clinicalBasicsTitle": MessageLookupByLibrary.simpleMessage(
+      "البيانات الطبية الأساسية",
+    ),
+    "clinicalInfoBanner": MessageLookupByLibrary.simpleMessage(
+      "يمكنك إضافة الحساسية والأمراض المزمنة والأدوية لاحقاً في ملخصك الصحي.",
+    ),
+    "clinicalSectionTitle": MessageLookupByLibrary.simpleMessage(
+      "3 · البيانات الصحية",
+    ),
+    "clinicalSummaryPrivacyNotice": MessageLookupByLibrary.simpleMessage(
+      "لا يطّلع الصيدلي على هذا الملخص إلا إذا وافقت على مشاركته عند طلب استشارة.",
+    ),
+    "clinicalSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "الملخص الصحي",
+    ),
+    "cmUnit": MessageLookupByLibrary.simpleMessage("سم"),
+    "confirmPasswordLabel": MessageLookupByLibrary.simpleMessage(
+      "تأكيد كلمة المرور",
+    ),
+    "confirmPasswordRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى تأكيد كلمة المرور",
+    ),
+    "contactNameHint": MessageLookupByLibrary.simpleMessage("مثال: أحمد مصطفى"),
+    "contactNameLabel": MessageLookupByLibrary.simpleMessage("اسم جهة الاتصال"),
+    "contactPhoneLabel": MessageLookupByLibrary.simpleMessage(
+      "هاتف جهة الاتصال",
+    ),
+    "continueButton": MessageLookupByLibrary.simpleMessage("متابعة"),
+    "continueToReviewButton": MessageLookupByLibrary.simpleMessage(
+      "المتابعة للمراجعة",
+    ),
+    "couldntCreateAccountSubtitle": MessageLookupByLibrary.simpleMessage(
+      "تم حفظ باقي بياناتك. صحح الحقل المحدد ثم تابع للمراجعة.",
+    ),
+    "couldntCreateAccountTitle": MessageLookupByLibrary.simpleMessage(
+      "لم نتمكن من إنشاء حسابك",
+    ),
     "createAccount": MessageLookupByLibrary.simpleMessage("إنشاء حساب"),
+    "createAccountButton": MessageLookupByLibrary.simpleMessage("إنشاء حساب"),
+    "createAccountTitle": MessageLookupByLibrary.simpleMessage("إنشاء حسابك"),
+    "createPasswordHint": MessageLookupByLibrary.simpleMessage(
+      "أنشئ كلمة مرور",
+    ),
+    "dateOfBirthHint": MessageLookupByLibrary.simpleMessage("يوم / شهر / سنة"),
+    "dateOfBirthLabel": MessageLookupByLibrary.simpleMessage("تاريخ الميلاد"),
+    "dateOfBirthRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى اختيار تاريخ الميلاد",
+    ),
+    "dontKnowBloodType": MessageLookupByLibrary.simpleMessage(
+      "لا أعرف فصيلة دمي",
+    ),
+    "editAction": MessageLookupByLibrary.simpleMessage("تعديل"),
+    "editActiveMedications": MessageLookupByLibrary.simpleMessage(
+      "تعديل الأدوية الحالية",
+    ),
+    "editActiveMedicationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "الأدوية التي تتناولها بانتظام، كل دواء على حدة",
+    ),
+    "editAllergies": MessageLookupByLibrary.simpleMessage("تعديل الحساسية"),
+    "editAllergiesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "حساسية الأدوية والأطعمة والأعشاب، كل واحدة على حدة",
+    ),
+    "editButton": MessageLookupByLibrary.simpleMessage("تعديل"),
+    "editChronicConditions": MessageLookupByLibrary.simpleMessage(
+      "تعديل الأمراض المزمنة",
+    ),
+    "editChronicConditionsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "الحالات المزمنة مثل السكري أو الضغط، كل واحدة على حدة",
+    ),
+    "editInputHelper": MessageLookupByLibrary.simpleMessage(
+      "اكتبها كما تقولها للصيدلي، بالعربية أو الإنجليزية.",
+    ),
+    "editItemDialogTitle": MessageLookupByLibrary.simpleMessage("تعديل العنصر"),
+    "editMajorSurgeries": MessageLookupByLibrary.simpleMessage(
+      "تعديل العمليات الجراحية",
+    ),
+    "editMajorSurgeriesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "العمليات الجراحية السابقة، كل عملية على حدة",
+    ),
+    "editPrivacyNotice": MessageLookupByLibrary.simpleMessage(
+      "لا يطّلع على ملخصك الصحي إلا الصيدلي الذي توافق على مشاركته معه.",
+    ),
+    "emailHint": MessageLookupByLibrary.simpleMessage("name@example.com"),
+    "emailLabel": MessageLookupByLibrary.simpleMessage("البريد الإلكتروني"),
     "emailOrPhoneHint": MessageLookupByLibrary.simpleMessage(
       "name@example.com",
     ),
@@ -71,8 +246,64 @@ class MessageLookup extends MessageLookupByLibrary {
     "emailOrPhoneRequiredError": MessageLookupByLibrary.simpleMessage(
       "يرجى إدخال البريد الإلكتروني أو رقم الهاتف",
     ),
+    "emailRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال البريد الإلكتروني",
+    ),
+    "emergencyContactNameHint": MessageLookupByLibrary.simpleMessage(
+      "أحمد مصطفى",
+    ),
+    "emergencyContactNameLabel": MessageLookupByLibrary.simpleMessage(
+      "اسم جهة الاتصال",
+    ),
+    "emergencyContactPhoneHint": MessageLookupByLibrary.simpleMessage(
+      "+20 108 765 4321",
+    ),
+    "emergencyContactPhoneLabel": MessageLookupByLibrary.simpleMessage(
+      "هاتف جهة الاتصال",
+    ),
+    "emergencyContactSection": MessageLookupByLibrary.simpleMessage(
+      "جهة اتصال للطوارئ",
+    ),
+    "emergencyContactSubtitle": MessageLookupByLibrary.simpleMessage(
+      "ثم راجع بياناتك وأنشئ حسابك",
+    ),
+    "emergencyContactTitle": MessageLookupByLibrary.simpleMessage(
+      "جهة اتصال الطوارئ",
+    ),
+    "femaleOption": MessageLookupByLibrary.simpleMessage("أنثى"),
+    "fullNameHint": MessageLookupByLibrary.simpleMessage(
+      "اسمك الكامل بالعربية أو الإنجليزية",
+    ),
+    "fullNameLabel": MessageLookupByLibrary.simpleMessage("الاسم الكامل"),
+    "fullNameRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال الاسم الكامل",
+    ),
+    "genderLabel": MessageLookupByLibrary.simpleMessage("النوع"),
+    "genderRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى اختيار النوع",
+    ),
+    "heightHint": MessageLookupByLibrary.simpleMessage("0"),
+    "heightLabel": MessageLookupByLibrary.simpleMessage("الطول"),
+    "herbalDetailReadOnlyNote": MessageLookupByLibrary.simpleMessage(
+      "تُدار هذه القائمة بواسطة الصيدلي بعد الاستشارة ولا يمكن تعديلها مباشرة.",
+    ),
+    "invalidEmailError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال بريد إلكتروني صحيح",
+    ),
+    "invalidNationalIdError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال رقم قومي صحيح مكون من 14 رقماً",
+    ),
+    "invalidNumberError": MessageLookupByLibrary.simpleMessage("رقم غير صحيح"),
+    "invalidPhoneError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال رقم هاتف صحيح",
+    ),
+    "isThisYourAccount": MessageLookupByLibrary.simpleMessage("هل هذا حسابك؟"),
+    "itemsCount": m0,
+    "kgUnit": MessageLookupByLibrary.simpleMessage("كجم"),
     "languageArabicOption": MessageLookupByLibrary.simpleMessage("العربية"),
     "languageEnglishOption": MessageLookupByLibrary.simpleMessage("English"),
+    "lastUpdatedAt": m1,
+    "logInAction": MessageLookupByLibrary.simpleMessage("تسجيل الدخول"),
     "loginButton": MessageLookupByLibrary.simpleMessage("تسجيل الدخول"),
     "loginErrorDescription": MessageLookupByLibrary.simpleMessage(
       "البريد الإلكتروني أو رقم الهاتف أو كلمة المرور غير صحيحة. تحقّق منها وحاول مرة أخرى.",
@@ -84,7 +315,39 @@ class MessageLookup extends MessageLookupByLibrary {
       "سجّل الدخول لمتابعة استشاراتك وإدارة ملخصك الصحي.",
     ),
     "loginWelcomeTitle": MessageLookupByLibrary.simpleMessage("مرحبًا بعودتك"),
+    "majorSurgeriesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "العمليات الجراحية السابقة",
+    ),
+    "majorSurgeriesTitle": MessageLookupByLibrary.simpleMessage(
+      "العمليات الجراحية الكبرى",
+    ),
+    "maleOption": MessageLookupByLibrary.simpleMessage("ذكر"),
+    "moreItemsCount": m2,
+    "nationalIdHint": MessageLookupByLibrary.simpleMessage(
+      "مثال: 29801011234568",
+    ),
+    "nationalIdLabel": MessageLookupByLibrary.simpleMessage("الرقم القومي"),
+    "nationalIdRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال الرقم القومي",
+    ),
+    "navConsultations": MessageLookupByLibrary.simpleMessage("الاستشارات"),
+    "navHome": MessageLookupByLibrary.simpleMessage("الرئيسية"),
+    "navPharmacists": MessageLookupByLibrary.simpleMessage("الصيادلة"),
+    "navProfile": MessageLookupByLibrary.simpleMessage("حسابي"),
+    "newBadge": MessageLookupByLibrary.simpleMessage("جديد"),
     "newToShifa": MessageLookupByLibrary.simpleMessage("جديد على شفاء؟ "),
+    "noItemsInCategory": MessageLookupByLibrary.simpleMessage(
+      "لا توجد عناصر مسجلة في هذا القسم حتى الآن.",
+    ),
+    "notProvided": MessageLookupByLibrary.simpleMessage("غير محدد"),
+    "notUpdatedYet": MessageLookupByLibrary.simpleMessage("لم يُحدَّث بعد"),
+    "nothingRecorded": MessageLookupByLibrary.simpleMessage("لا شيء مسجّل"),
+    "nothingRecordedYetSubtitle": MessageLookupByLibrary.simpleMessage(
+      "أضف الحساسية والأمراض والأدوية والعمليات السابقة ليقدّم لك الصيدلي نصيحة آمنة.",
+    ),
+    "nothingRecordedYetTitle": MessageLookupByLibrary.simpleMessage(
+      "لم تُسجَّل أي معلومات بعد",
+    ),
     "onboardingAlreadyHaveAccount": MessageLookupByLibrary.simpleMessage(
       "لديّ حساب بالفعل",
     ),
@@ -112,13 +375,37 @@ class MessageLookup extends MessageLookupByLibrary {
     "onboardingStep3Title": MessageLookupByLibrary.simpleMessage(
       "وصفتك وصحتك في مكان\nواحد",
     ),
+    "openClinicalSummarySubtitle": MessageLookupByLibrary.simpleMessage(
+      "الحساسية والأمراض والأدوية وغيرها",
+    ),
+    "openClinicalSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "فتح الملخص الصحي",
+    ),
     "passwordHint": MessageLookupByLibrary.simpleMessage("••••••••"),
     "passwordLabel": MessageLookupByLibrary.simpleMessage("كلمة المرور"),
+    "passwordLengthError": MessageLookupByLibrary.simpleMessage(
+      "يجب أن تكون كلمة المرور 8 أحرف على الأقل",
+    ),
     "passwordRequiredError": MessageLookupByLibrary.simpleMessage(
       "يرجى إدخال كلمة المرور",
     ),
+    "passwordsDoNotMatchError": MessageLookupByLibrary.simpleMessage(
+      "كلمتا المرور غير متطابقتين",
+    ),
     "patientPortalNotice": MessageLookupByLibrary.simpleMessage(
       "هذا التطبيق مخصص للمرضى. يسجّل الصيادلة الدخول عبر بوابة الويب.",
+    ),
+    "personalDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "كما هي مدونة في بطاقة الرقم القومي",
+    ),
+    "personalDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "البيانات الشخصية",
+    ),
+    "personalInformationSection": MessageLookupByLibrary.simpleMessage(
+      "البيانات الشخصية",
+    ),
+    "personalSectionTitle": MessageLookupByLibrary.simpleMessage(
+      "2 · البيانات الشخصية",
     ),
     "pharmacistMockupAvailable": MessageLookupByLibrary.simpleMessage("متاح"),
     "pharmacistMockupCurrency": MessageLookupByLibrary.simpleMessage("ج.م"),
@@ -150,6 +437,13 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "pharmacistMockupSpecialty2": MessageLookupByLibrary.simpleMessage(
       "الطب العشبي والتكميلي",
+    ),
+    "phoneNumberHint": MessageLookupByLibrary.simpleMessage(
+      "⁦+20 10 1234 5678⁩",
+    ),
+    "phoneNumberLabel": MessageLookupByLibrary.simpleMessage("رقم الهاتف"),
+    "phoneRequiredError": MessageLookupByLibrary.simpleMessage(
+      "يرجى إدخال رقم الهاتف",
     ),
     "prescriptionMockupAllergies": MessageLookupByLibrary.simpleMessage(
       "الحساسية",
@@ -183,11 +477,54 @@ class MessageLookup extends MessageLookupByLibrary {
     "prescriptionMockupTitle": MessageLookupByLibrary.simpleMessage(
       "وصفة عشبية",
     ),
+    "profileEditUnavailableNotice": MessageLookupByLibrary.simpleMessage(
+      "تعديل بيانات الحساب غير متاح في التطبيق حاليًا.",
+    ),
+    "profileTitle": MessageLookupByLibrary.simpleMessage("حسابي"),
+    "reEnterPasswordHint": MessageLookupByLibrary.simpleMessage(
+      "أعد كتابة كلمة المرور",
+    ),
+    "registerInfoBannerPrefix": MessageLookupByLibrary.simpleMessage(
+      "لن يُرسل أي شيء حتى تراجع بياناتك وتضغط ",
+    ),
+    "registerInfoBannerSuffix": MessageLookupByLibrary.simpleMessage(
+      " في الخطوة 4.",
+    ),
+    "reviewYourDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "راجع بياناتك",
+    ),
+    "saveChangesAction": MessageLookupByLibrary.simpleMessage("حفظ التغييرات"),
+    "sectionAccount": MessageLookupByLibrary.simpleMessage("١ · الحساب"),
+    "sectionClinical": MessageLookupByLibrary.simpleMessage(
+      "٣ · البيانات الطبية",
+    ),
+    "sectionPersonal": MessageLookupByLibrary.simpleMessage(
+      "٢ · البيانات الشخصية",
+    ),
     "splashFooterAr": MessageLookupByLibrary.simpleMessage("صيدلية عن بُعد"),
     "splashFooterEn": MessageLookupByLibrary.simpleMessage("TELE-PHARMACY"),
     "splashTagline": MessageLookupByLibrary.simpleMessage(
       "رعاية صيدلانية موثوقة، أينما كنت.",
     ),
+    "startWithAllergies": MessageLookupByLibrary.simpleMessage(
+      "ابدأ بالحساسية",
+    ),
+    "stepOfTotal": m3,
+    "tapEditToChangeStep": MessageLookupByLibrary.simpleMessage(
+      "اضغط على تعديل لتغيير أي خطوة",
+    ),
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("حاول مرة أخرى"),
+    "updateAction": MessageLookupByLibrary.simpleMessage("تحديث"),
+    "updatedAtShort": m4,
+    "viewOnlyAddedByPharmacist": MessageLookupByLibrary.simpleMessage(
+      "للعرض فقط · يضيفها الصيدلي",
+    ),
+    "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
+    "weightLabel": MessageLookupByLibrary.simpleMessage("الوزن"),
+    "yearsOld": m5,
+    "yourActiveMedicationsCount": m6,
+    "yourAllergiesCount": m7,
+    "yourChronicConditionsCount": m8,
+    "yourMajorSurgeriesCount": m9,
   };
 }

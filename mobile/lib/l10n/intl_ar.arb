@@ -74,5 +74,205 @@
     "newToShifa": "جديد على شفاء؟ ",
     "createAccount": "إنشاء حساب",
     "emailOrPhoneRequiredError": "يرجى إدخال البريد الإلكتروني أو رقم الهاتف",
-    "passwordRequiredError": "يرجى إدخال كلمة المرور"
+    "passwordRequiredError": "يرجى إدخال كلمة المرور",
+    "stepOfTotal": "الخطوة {current} من {total}",
+    "createAccountTitle": "إنشاء حسابك",
+    "accountDetailsSubtitle": "بيانات الحساب",
+    "personalDetailsTitle": "البيانات الشخصية",
+    "personalDetailsSubtitle": "كما هي مدونة في بطاقة الرقم القومي",
+    "clinicalBasicsTitle": "البيانات الطبية الأساسية",
+    "clinicalBasicsSubtitle": "تساعد الصيدلي على تقديم المشورة بأمان",
+    "emergencyContactTitle": "جهة اتصال الطوارئ",
+    "emergencyContactSubtitle": "ثم راجع بياناتك وأنشئ حسابك",
+    "emailLabel": "البريد الإلكتروني",
+    "emailHint": "name@example.com",
+    "phoneNumberLabel": "رقم الهاتف",
+    "phoneNumberHint": "\u2066+20 10 1234 5678\u2069",
+    "createPasswordHint": "أنشئ كلمة مرور",
+    "confirmPasswordLabel": "تأكيد كلمة المرور",
+    "reEnterPasswordHint": "أعد كتابة كلمة المرور",
+    "registerInfoBannerPrefix": "لن يُرسل أي شيء حتى تراجع بياناتك وتضغط ",
+    "registerInfoBannerSuffix": " في الخطوة 4.",
+    "continueButton": "متابعة",
+    "continueToReviewButton": "المتابعة للمراجعة",
+    "backButton": "رجوع",
+    "alreadyHaveAccount": "لديك حساب بالفعل؟",
+    "isThisYourAccount": "هل هذا حسابك؟",
+    "logInAction": "تسجيل الدخول",
+    "fullNameLabel": "الاسم الكامل",
+    "fullNameHint": "اسمك الكامل بالعربية أو الإنجليزية",
+    "nationalIdLabel": "الرقم القومي",
+    "nationalIdHint": "مثال: 29801011234568",
+    "dateOfBirthLabel": "تاريخ الميلاد",
+    "dateOfBirthHint": "يوم / شهر / سنة",
+    "genderLabel": "النوع",
+    "maleOption": "ذكر",
+    "femaleOption": "أنثى",
+    "bloodTypeLabel": "فصيلة الدم",
+    "dontKnowBloodType": "لا أعرف فصيلة دمي",
+    "weightLabel": "الوزن",
+    "heightLabel": "الطول",
+    "clinicalInfoBanner": "يمكنك إضافة الحساسية والأمراض المزمنة والأدوية لاحقاً في ملخصك الصحي.",
+    "contactNameLabel": "اسم جهة الاتصال",
+    "contactNameHint": "مثال: أحمد مصطفى",
+    "contactPhoneLabel": "هاتف جهة الاتصال",
+    "reviewYourDetailsTitle": "راجع بياناتك",
+    "tapEditToChangeStep": "اضغط على تعديل لتغيير أي خطوة",
+    "editAction": "تعديل",
+    "sectionAccount": "١ · الحساب",
+    "sectionPersonal": "٢ · البيانات الشخصية",
+    "sectionClinical": "٣ · البيانات الطبية",
+    "createAccountButton": "إنشاء حساب",
+    "notProvided": "غير محدد",
+    "couldntCreateAccountTitle": "لم نتمكن من إنشاء حسابك",
+    "couldntCreateAccountSubtitle": "تم حفظ باقي بياناتك. صحح الحقل المحدد ثم تابع للمراجعة.",
+    "emailRequiredError": "يرجى إدخال البريد الإلكتروني",
+    "invalidEmailError": "يرجى إدخال بريد إلكتروني صحيح",
+    "phoneRequiredError": "يرجى إدخال رقم الهاتف",
+    "invalidPhoneError": "يرجى إدخال رقم هاتف صحيح",
+    "passwordLengthError": "يجب أن تكون كلمة المرور 8 أحرف على الأقل",
+    "confirmPasswordRequiredError": "يرجى تأكيد كلمة المرور",
+    "passwordsDoNotMatchError": "كلمتا المرور غير متطابقتين",
+    "fullNameRequiredError": "يرجى إدخال الاسم الكامل",
+    "nationalIdRequiredError": "يرجى إدخال الرقم القومي",
+    "invalidNationalIdError": "يرجى إدخال رقم قومي صحيح مكون من 14 رقماً",
+    "dateOfBirthRequiredError": "يرجى اختيار تاريخ الميلاد",
+    "genderRequiredError": "يرجى اختيار النوع",
+    "weightHint": "0.0",
+    "heightHint": "0",
+    "kgUnit": "كجم",
+    "cmUnit": "سم",
+    "invalidNumberError": "رقم غير صحيح",
+    "emergencyContactNameLabel": "اسم جهة الاتصال",
+    "emergencyContactNameHint": "أحمد مصطفى",
+    "emergencyContactPhoneLabel": "هاتف جهة الاتصال",
+    "emergencyContactPhoneHint": "+20 108 765 4321",
+    "accountSectionTitle": "1 · الحساب",
+    "personalSectionTitle": "2 · البيانات الشخصية",
+    "clinicalSectionTitle": "3 · البيانات الصحية",
+    "editButton": "تعديل",
+    "bloodLabel": "فصيلة الدم",
+    "navHome": "الرئيسية",
+    "navPharmacists": "الصيادلة",
+    "navConsultations": "الاستشارات",
+    "navProfile": "حسابي",
+    "profileTitle": "حسابي",
+    "personalInformationSection": "البيانات الشخصية",
+    "clinicalBasicsSection": "البيانات الصحية الأساسية",
+    "emergencyContactSection": "جهة اتصال للطوارئ",
+    "yearsOld": "{age} سنة",
+    "openClinicalSummaryTitle": "فتح الملخص الصحي",
+    "openClinicalSummarySubtitle": "الحساسية والأمراض والأدوية وغيرها",
+    "profileEditUnavailableNotice": "تعديل بيانات الحساب غير متاح في التطبيق حاليًا.",
+    "clinicalSummaryTitle": "الملخص الصحي",
+    "notUpdatedYet": "لم يُحدَّث بعد",
+    "lastUpdatedAt": "آخر تحديث {date}",
+    "@lastUpdatedAt": {
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "nothingRecordedYetTitle": "لم تُسجَّل أي معلومات بعد",
+    "nothingRecordedYetSubtitle": "أضف الحساسية والأمراض والأدوية والعمليات السابقة ليقدّم لك الصيدلي نصيحة آمنة.",
+    "startWithAllergies": "ابدأ بالحساسية",
+    "allergiesTitle": "الحساسية",
+    "chronicConditionsTitle": "الأمراض المزمنة",
+    "activeMedicationsTitle": "الأدوية الحالية",
+    "activeHerbalPrescriptionsTitle": "الوصفات العشبية الحالية",
+    "majorSurgeriesTitle": "العمليات الجراحية الكبرى",
+    "nothingRecorded": "لا شيء مسجّل",
+    "addedByPharmacistNote": "يضيفها الصيدلي بعد إصدار وصفة",
+    "viewOnlyAddedByPharmacist": "للعرض فقط · يضيفها الصيدلي",
+    "addAction": "إضافة",
+    "moreItemsCount": "+{count} أخرى",
+    "@moreItemsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "clinicalSummaryPrivacyNotice": "لا يطّلع الصيدلي على هذا الملخص إلا إذا وافقت على مشاركته عند طلب استشارة.",
+    "allergiesSubtitle": "حساسية الأدوية والأطعمة والأعشاب",
+    "chronicConditionsSubtitle": "الحالات المزمنة مثل السكري أو ارتفاع الضغط",
+    "activeMedicationsSubtitle": "الأدوية التي تتناولها بانتظام",
+    "activeHerbalPrescriptionsSubtitle": "الوصفات العشبية الموصوفة من الصيدلي",
+    "majorSurgeriesSubtitle": "العمليات الجراحية السابقة",
+    "itemsCount": "{count, plural, =0{0 عناصر} =1{عنصر واحد} =2{عنصران} few{{count} عناصر} other{{count} عنصر}}",
+    "@itemsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "updatedAtShort": "آخر تحديث {date}",
+    "@updatedAtShort": {
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "categoryDetailHelperNote": "حدّث هذه القائمة باستمرار ليتمكّن الصيدلي من مراجعة كل توصية في ضوئها.",
+    "herbalDetailReadOnlyNote": "تُدار هذه القائمة بواسطة الصيدلي بعد الاستشارة ولا يمكن تعديلها مباشرة.",
+    "noItemsInCategory": "لا توجد عناصر مسجلة في هذا القسم حتى الآن.",
+    "editAllergies": "تعديل الحساسية",
+    "editChronicConditions": "تعديل الأمراض المزمنة",
+    "editActiveMedications": "تعديل الأدوية الحالية",
+    "editMajorSurgeries": "تعديل العمليات الجراحية",
+    "editAllergiesSubtitle": "حساسية الأدوية والأطعمة والأعشاب، كل واحدة على حدة",
+    "editChronicConditionsSubtitle": "الحالات المزمنة مثل السكري أو الضغط، كل واحدة على حدة",
+    "editActiveMedicationsSubtitle": "الأدوية التي تتناولها بانتظام، كل دواء على حدة",
+    "editMajorSurgeriesSubtitle": "العمليات الجراحية السابقة، كل عملية على حدة",
+    "editPrivacyNotice": "لا يطّلع على ملخصك الصحي إلا الصيدلي الذي توافق على مشاركته معه.",
+    "addAllergyLabel": "أضف حساسية",
+    "addChronicConditionLabel": "أضف مرضاً مزمناً",
+    "addActiveMedicationLabel": "أضف دواءً حالياً",
+    "addMajorSurgeryLabel": "أضف عملية جراحية",
+    "addAllergyHint": "مثلاً: الأسبرين، المأكولات البحرية",
+    "addChronicConditionHint": "مثلاً: السكري من النوع الثاني",
+    "addActiveMedicationHint": "مثلاً: ميتفورمين 500 مجم",
+    "addMajorSurgeryHint": "مثلاً: استئصال الزائدة الدودية",
+    "editInputHelper": "اكتبها كما تقولها للصيدلي، بالعربية أو الإنجليزية.",
+    "yourAllergiesCount": "قائمة الحساسية ({count})",
+    "@yourAllergiesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourChronicConditionsCount": "قائمة الأمراض المزمنة ({count})",
+    "@yourChronicConditionsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourActiveMedicationsCount": "قائمة الأدوية الحالية ({count})",
+    "@yourActiveMedicationsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourMajorSurgeriesCount": "قائمة العمليات الجراحية ({count})",
+    "@yourMajorSurgeriesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newBadge": "جديد",
+    "editItemDialogTitle": "تعديل العنصر",
+    "cancelAction": "إلغاء",
+    "saveChangesAction": "حفظ التغييرات",
+    "updateAction": "تحديث",
+    "changesSavedSuccess": "تم حفظ التعديلات بنجاح"
 }

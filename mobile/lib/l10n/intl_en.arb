@@ -74,5 +74,222 @@
     "newToShifa": "New to Shifa? ",
     "createAccount": "Create account",
     "emailOrPhoneRequiredError": "Please enter your email or phone number",
-    "passwordRequiredError": "Please enter your password"
+    "passwordRequiredError": "Please enter your password",
+    "stepOfTotal": "Step {current} of {total}",
+    "@stepOfTotal": {
+        "placeholders": {
+            "current": {
+                "type": "int"
+            },
+            "total": {
+                "type": "int"
+            }
+        }
+    },
+    "createAccountTitle": "Create your account",
+    "accountDetailsSubtitle": "Account details",
+    "personalDetailsTitle": "Personal details",
+    "personalDetailsSubtitle": "As shown on your national ID",
+    "clinicalBasicsTitle": "Clinical basics",
+    "clinicalBasicsSubtitle": "Helps your pharmacist advise safely",
+    "emergencyContactTitle": "Emergency contact",
+    "emergencyContactSubtitle": "Then review and create your account",
+    "emailLabel": "Email",
+    "emailHint": "name@example.com",
+    "phoneNumberLabel": "Phone number",
+    "phoneNumberHint": "+20 10 1234 5678",
+    "createPasswordHint": "Create a password",
+    "confirmPasswordLabel": "Confirm password",
+    "reEnterPasswordHint": "Re-enter your password",
+    "registerInfoBannerPrefix": "Nothing is sent until you review your details and tap ",
+    "registerInfoBannerSuffix": " in step 4.",
+    "continueButton": "Continue",
+    "continueToReviewButton": "Continue to review",
+    "backButton": "Back",
+    "alreadyHaveAccount": "Already have an account?",
+    "isThisYourAccount": "Is this your account?",
+    "logInAction": "Log in",
+    "fullNameLabel": "Full name",
+    "fullNameHint": "Your full name, Arabic or English",
+    "nationalIdLabel": "National ID",
+    "nationalIdHint": "e.g. 29801011234568",
+    "dateOfBirthLabel": "Date of birth",
+    "dateOfBirthHint": "DD / MM / YYYY",
+    "genderLabel": "Gender",
+    "maleOption": "Male",
+    "femaleOption": "Female",
+    "bloodTypeLabel": "Blood type",
+    "dontKnowBloodType": "I don't know my blood type",
+    "weightLabel": "Weight",
+    "heightLabel": "Height",
+    "clinicalInfoBanner": "You can add allergies, conditions and medications later in your health summary.",
+    "contactNameLabel": "Contact name",
+    "contactNameHint": "e.g. Ahmed Mostafa",
+    "contactPhoneLabel": "Contact phone",
+    "reviewYourDetailsTitle": "Review your details",
+    "tapEditToChangeStep": "Tap Edit to change a step",
+    "editAction": "Edit",
+    "sectionAccount": "1 · ACCOUNT",
+    "sectionPersonal": "2 · PERSONAL",
+    "sectionClinical": "3 · CLINICAL",
+    "createAccountButton": "Create account",
+    "notProvided": "Not provided",
+    "couldntCreateAccountTitle": "We couldn't create your account",
+    "couldntCreateAccountSubtitle": "Your other details are saved. Fix the highlighted field, then continue to review.",
+    "emailRequiredError": "Please enter your email address",
+    "invalidEmailError": "Please enter a valid email address",
+    "phoneRequiredError": "Please enter your phone number",
+    "invalidPhoneError": "Please enter a valid phone number",
+    "passwordLengthError": "Password must be at least 8 characters",
+    "confirmPasswordRequiredError": "Please confirm your password",
+    "passwordsDoNotMatchError": "Passwords do not match",
+    "fullNameRequiredError": "Please enter your full name",
+    "nationalIdRequiredError": "Please enter your national ID",
+    "invalidNationalIdError": "Please enter a valid 14-digit national ID",
+    "dateOfBirthRequiredError": "Please select your date of birth",
+    "genderRequiredError": "Please select your gender",
+    "weightHint": "0.0",
+    "heightHint": "0",
+    "kgUnit": "kg",
+    "cmUnit": "cm",
+    "invalidNumberError": "Invalid number",
+    "emergencyContactNameLabel": "Contact name",
+    "emergencyContactNameHint": "Ahmed Mostafa",
+    "emergencyContactPhoneLabel": "Contact phone",
+    "emergencyContactPhoneHint": "+20 108 765 4321",
+    "accountSectionTitle": "1 · ACCOUNT",
+    "personalSectionTitle": "2 · PERSONAL",
+    "clinicalSectionTitle": "3 · CLINICAL",
+    "editButton": "Edit",
+    "bloodLabel": "Blood",
+    "navHome": "Home",
+    "navPharmacists": "Pharmacists",
+    "navConsultations": "Consultations",
+    "navProfile": "Profile",
+    "profileTitle": "Profile",
+    "personalInformationSection": "PERSONAL INFORMATION",
+    "clinicalBasicsSection": "CLINICAL BASICS",
+    "emergencyContactSection": "EMERGENCY CONTACT",
+    "yearsOld": "{age} years",
+    "@yearsOld": {
+        "placeholders": {
+            "age": {
+                "type": "int"
+            }
+        }
+    },
+    "openClinicalSummaryTitle": "Open clinical summary",
+    "openClinicalSummarySubtitle": "Allergies, conditions, medications and more",
+    "profileEditUnavailableNotice": "Changing your profile details isn't available in the app yet.",
+    "clinicalSummaryTitle": "Clinical summary",
+    "notUpdatedYet": "Not updated yet",
+    "lastUpdatedAt": "Last updated {date}",
+    "@lastUpdatedAt": {
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "nothingRecordedYetTitle": "Nothing recorded yet",
+    "nothingRecordedYetSubtitle": "Add your allergies, conditions, medicines and past surgeries so a pharmacist can advise you safely.",
+    "startWithAllergies": "Start with allergies",
+    "allergiesTitle": "Allergies",
+    "chronicConditionsTitle": "Chronic Conditions",
+    "activeMedicationsTitle": "Active Medications",
+    "activeHerbalPrescriptionsTitle": "Active Herbal Prescriptions",
+    "majorSurgeriesTitle": "Major Surgeries",
+    "nothingRecorded": "Nothing recorded",
+    "addedByPharmacistNote": "Added by your pharmacist after a prescription",
+    "viewOnlyAddedByPharmacist": "View only · added by your pharmacist",
+    "addAction": "Add",
+    "moreItemsCount": "+{count} more",
+    "@moreItemsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "clinicalSummaryPrivacyNotice": "A pharmacist sees this summary only when you agree to share it in a consultation request.",
+    "allergiesSubtitle": "Drug, food and herb allergies",
+    "chronicConditionsSubtitle": "Ongoing conditions like diabetes or hypertension",
+    "activeMedicationsSubtitle": "Medicines you take regularly",
+    "activeHerbalPrescriptionsSubtitle": "Herbal remedies prescribed by your pharmacist",
+    "majorSurgeriesSubtitle": "Past surgical procedures and operations",
+    "itemsCount": "{count, plural, =0{0 items} =1{1 item} other{{count} items}}",
+    "@itemsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "updatedAtShort": "Updated {date}",
+    "@updatedAtShort": {
+        "placeholders": {
+            "date": {
+                "type": "String"
+            }
+        }
+    },
+    "categoryDetailHelperNote": "Keep this list up to date so your pharmacist can check every recommendation against it.",
+    "herbalDetailReadOnlyNote": "This list is managed by your pharmacist after a consultation and cannot be edited directly.",
+    "noItemsInCategory": "No items recorded in this category yet.",
+    "editAllergies": "Edit allergies",
+    "editChronicConditions": "Edit chronic conditions",
+    "editActiveMedications": "Edit active medications",
+    "editMajorSurgeries": "Edit major surgeries",
+    "editAllergiesSubtitle": "Drug, food and herb allergies, one per item",
+    "editChronicConditionsSubtitle": "Ongoing conditions like diabetes or hypertension, one per item",
+    "editActiveMedicationsSubtitle": "Medicines you take regularly, one per item",
+    "editMajorSurgeriesSubtitle": "Past surgical procedures and operations, one per item",
+    "editPrivacyNotice": "Only a pharmacist you agree to share with can read your clinical summary.",
+    "addAllergyLabel": "Add an allergy",
+    "addChronicConditionLabel": "Add a chronic condition",
+    "addActiveMedicationLabel": "Add an active medication",
+    "addMajorSurgeryLabel": "Add a major surgery",
+    "addAllergyHint": "e.g. Aspirin, shellfish",
+    "addChronicConditionHint": "e.g. Type 2 diabetes, asthma",
+    "addActiveMedicationHint": "e.g. Metformin 500mg",
+    "addMajorSurgeryHint": "e.g. Appendectomy (2021)",
+    "editInputHelper": "Write it as you would tell a pharmacist, in Arabic or English.",
+    "yourAllergiesCount": "Your allergies ({count})",
+    "@yourAllergiesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourChronicConditionsCount": "Your chronic conditions ({count})",
+    "@yourChronicConditionsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourActiveMedicationsCount": "Your active medications ({count})",
+    "@yourActiveMedicationsCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "yourMajorSurgeriesCount": "Your major surgeries ({count})",
+    "@yourMajorSurgeriesCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "newBadge": "New",
+    "editItemDialogTitle": "Edit item",
+    "cancelAction": "Cancel",
+    "saveChangesAction": "Save changes",
+    "updateAction": "Update",
+    "changesSavedSuccess": "Changes saved successfully"
 }

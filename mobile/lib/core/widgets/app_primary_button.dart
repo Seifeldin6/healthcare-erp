@@ -12,6 +12,7 @@ class AppPrimaryButton extends StatelessWidget {
   final Color? backgroundColor;
   final TextStyle? textStyle;
   final BorderSide? borderSide;
+  final double? iconSize;
 
   const AppPrimaryButton({
     super.key,
@@ -23,6 +24,7 @@ class AppPrimaryButton extends StatelessWidget {
     this.backgroundColor,
     this.textStyle,
     this.borderSide,
+    this.iconSize,
   });
 
   @override
@@ -52,10 +54,17 @@ class AppPrimaryButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (prefixIcon != null) ...[
-                  Icon(prefixIcon, size: 18.sp, color: iconColor),
+                  Icon(prefixIcon, size: iconSize ?? 18.sp, color: iconColor),
                   SizedBox(width: AppDimensions.spacing8.w),
                 ],
-                Text(text, style: effectiveTextStyle),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: effectiveTextStyle,
+                  ),
+                ),
                 if (suffixIcon != null) ...[
                   SizedBox(width: AppDimensions.spacing8.w),
                   Icon(suffixIcon, size: 18.sp, color: iconColor),

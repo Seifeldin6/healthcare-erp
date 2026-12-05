@@ -2,9 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:healthcare_app/core/di/dependency_injection.dart';
 import 'package:healthcare_app/features/auth/presentation/cubit/login_cubit.dart';
+import 'package:healthcare_app/features/auth/presentation/cubit/register_patient_cubit.dart';
 import 'package:healthcare_app/features/auth/presentation/screens/login_screen.dart';
+import 'package:healthcare_app/features/auth/presentation/screens/register_screen.dart';
 import 'package:healthcare_app/features/choose_language/presentation/screens/choose_language_screen.dart';
-import 'package:healthcare_app/features/home_screen.dart';
+import 'package:healthcare_app/features/main_layout/presentation/main_layout_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/clinical_category_detail_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/clinical_summary_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/edit_clinical_category_screen.dart';
+import 'package:healthcare_app/features/patient_profile/presentation/screens/patient_profile_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/splash/presentation/screens/splash_screen.dart';
 import 'routes.dart';
@@ -26,8 +33,53 @@ class AppRouter {
           ),
         );
       case Routes.homeScreen:
-        return MaterialPageRoute(builder: (_) => const HomeScreen());
-
+        final initialIndex = settings.arguments as int? ?? 0;
+        return MaterialPageRoute(
+          builder: (_) => MainLayoutScreen(initialIndex: initialIndex),
+        );
+      case Routes.registerScreen:
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider(
+            create: (_) => getIt<RegisterPatientCubit>(),
+            child: const RegisterScreen(),
+          ),
+        );
+      case Routes.patientProfileScreen:
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider(
+            create: (_) => getIt<PatientProfileCubit>()..getPatientProfile(),
+            child: const PatientProfileScreen(),
+          ),
+        );
+      case Routes.clinicalSummaryScreen:
+        final cubit = settings.arguments as PatientProfileCubit;
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider.value(
+            value: cubit,
+            child: const ClinicalSummaryScreen(),
+          ),
+        );
+      case Routes.clinicalCategoryDetailScreen:
+        final args = settings.arguments as ClinicalCategoryDetailArgs;
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider.value(
+            value: args.cubit,
+            child: ClinicalCategoryDetailScreen(
+              category: args.category,
+            ),
+          ),
+        );
+      case Routes.editClinicalCategoryScreen:
+        final args = settings.arguments as EditClinicalCategoryArgs;
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider.value(
+            value: args.cubit,
+            child: EditClinicalCategoryScreen(
+              category: args.category,
+              initialItems: args.initialItems,
+            ),
+          ),
+        );
       default:
         return null;
     }

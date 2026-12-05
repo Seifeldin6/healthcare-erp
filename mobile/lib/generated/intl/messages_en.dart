@@ -20,10 +20,90 @@ typedef String MessageIfAbsent(String messageStr, List<dynamic> args);
 class MessageLookup extends MessageLookupByLibrary {
   String get localeName => 'en';
 
+  static String m0(count) =>
+      "${Intl.plural(count, zero: '0 items', one: '1 item', other: '${count} items')}";
+
+  static String m1(date) => "Last updated ${date}";
+
+  static String m2(count) => "+${count} more";
+
+  static String m3(current, total) => "Step ${current} of ${total}";
+
+  static String m4(date) => "Updated ${date}";
+
+  static String m5(age) => "${age} years";
+
+  static String m6(count) => "Your active medications (${count})";
+
+  static String m7(count) => "Your allergies (${count})";
+
+  static String m8(count) => "Your chronic conditions (${count})";
+
+  static String m9(count) => "Your major surgeries (${count})";
+
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
+    "accountDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Account details",
+    ),
+    "accountSectionTitle": MessageLookupByLibrary.simpleMessage("1 · ACCOUNT"),
+    "activeHerbalPrescriptionsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Herbal remedies prescribed by your pharmacist",
+    ),
+    "activeHerbalPrescriptionsTitle": MessageLookupByLibrary.simpleMessage(
+      "Active Herbal Prescriptions",
+    ),
+    "activeMedicationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Medicines you take regularly",
+    ),
+    "activeMedicationsTitle": MessageLookupByLibrary.simpleMessage(
+      "Active Medications",
+    ),
+    "addAction": MessageLookupByLibrary.simpleMessage("Add"),
+    "addActiveMedicationHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. Metformin 500mg",
+    ),
+    "addActiveMedicationLabel": MessageLookupByLibrary.simpleMessage(
+      "Add an active medication",
+    ),
+    "addAllergyHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. Aspirin, shellfish",
+    ),
+    "addAllergyLabel": MessageLookupByLibrary.simpleMessage("Add an allergy"),
+    "addChronicConditionHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. Type 2 diabetes, asthma",
+    ),
+    "addChronicConditionLabel": MessageLookupByLibrary.simpleMessage(
+      "Add a chronic condition",
+    ),
+    "addMajorSurgeryHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. Appendectomy (2021)",
+    ),
+    "addMajorSurgeryLabel": MessageLookupByLibrary.simpleMessage(
+      "Add a major surgery",
+    ),
+    "addedByPharmacistNote": MessageLookupByLibrary.simpleMessage(
+      "Added by your pharmacist after a prescription",
+    ),
+    "allergiesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Drug, food and herb allergies",
+    ),
+    "allergiesTitle": MessageLookupByLibrary.simpleMessage("Allergies"),
+    "alreadyHaveAccount": MessageLookupByLibrary.simpleMessage(
+      "Already have an account?",
+    ),
     "appName": MessageLookupByLibrary.simpleMessage("Shifa"),
     "appNameSecondary": MessageLookupByLibrary.simpleMessage("شفاء"),
+    "backButton": MessageLookupByLibrary.simpleMessage("Back"),
+    "bloodLabel": MessageLookupByLibrary.simpleMessage("Blood"),
+    "bloodTypeLabel": MessageLookupByLibrary.simpleMessage("Blood type"),
+    "cancelAction": MessageLookupByLibrary.simpleMessage("Cancel"),
+    "categoryDetailHelperNote": MessageLookupByLibrary.simpleMessage(
+      "Keep this list up to date so your pharmacist can check every recommendation against it.",
+    ),
+    "changesSavedSuccess": MessageLookupByLibrary.simpleMessage(
+      "Changes saved successfully",
+    ),
     "chatMockupActiveStatus": MessageLookupByLibrary.simpleMessage(
       "Active chat",
     ),
@@ -58,7 +138,106 @@ class MessageLookup extends MessageLookupByLibrary {
     "chooseLanguageTitleEn": MessageLookupByLibrary.simpleMessage(
       "Choose your language",
     ),
+    "chronicConditionsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Ongoing conditions like diabetes or hypertension",
+    ),
+    "chronicConditionsTitle": MessageLookupByLibrary.simpleMessage(
+      "Chronic Conditions",
+    ),
+    "clinicalBasicsSection": MessageLookupByLibrary.simpleMessage(
+      "CLINICAL BASICS",
+    ),
+    "clinicalBasicsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Helps your pharmacist advise safely",
+    ),
+    "clinicalBasicsTitle": MessageLookupByLibrary.simpleMessage(
+      "Clinical basics",
+    ),
+    "clinicalInfoBanner": MessageLookupByLibrary.simpleMessage(
+      "You can add allergies, conditions and medications later in your health summary.",
+    ),
+    "clinicalSectionTitle": MessageLookupByLibrary.simpleMessage(
+      "3 · CLINICAL",
+    ),
+    "clinicalSummaryPrivacyNotice": MessageLookupByLibrary.simpleMessage(
+      "A pharmacist sees this summary only when you agree to share it in a consultation request.",
+    ),
+    "clinicalSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "Clinical summary",
+    ),
+    "cmUnit": MessageLookupByLibrary.simpleMessage("cm"),
+    "confirmPasswordLabel": MessageLookupByLibrary.simpleMessage(
+      "Confirm password",
+    ),
+    "confirmPasswordRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please confirm your password",
+    ),
+    "contactNameHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. Ahmed Mostafa",
+    ),
+    "contactNameLabel": MessageLookupByLibrary.simpleMessage("Contact name"),
+    "contactPhoneLabel": MessageLookupByLibrary.simpleMessage("Contact phone"),
+    "continueButton": MessageLookupByLibrary.simpleMessage("Continue"),
+    "continueToReviewButton": MessageLookupByLibrary.simpleMessage(
+      "Continue to review",
+    ),
+    "couldntCreateAccountSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Your other details are saved. Fix the highlighted field, then continue to review.",
+    ),
+    "couldntCreateAccountTitle": MessageLookupByLibrary.simpleMessage(
+      "We couldn\'t create your account",
+    ),
     "createAccount": MessageLookupByLibrary.simpleMessage("Create account"),
+    "createAccountButton": MessageLookupByLibrary.simpleMessage(
+      "Create account",
+    ),
+    "createAccountTitle": MessageLookupByLibrary.simpleMessage(
+      "Create your account",
+    ),
+    "createPasswordHint": MessageLookupByLibrary.simpleMessage(
+      "Create a password",
+    ),
+    "dateOfBirthHint": MessageLookupByLibrary.simpleMessage("DD / MM / YYYY"),
+    "dateOfBirthLabel": MessageLookupByLibrary.simpleMessage("Date of birth"),
+    "dateOfBirthRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please select your date of birth",
+    ),
+    "dontKnowBloodType": MessageLookupByLibrary.simpleMessage(
+      "I don\'t know my blood type",
+    ),
+    "editAction": MessageLookupByLibrary.simpleMessage("Edit"),
+    "editActiveMedications": MessageLookupByLibrary.simpleMessage(
+      "Edit active medications",
+    ),
+    "editActiveMedicationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Medicines you take regularly, one per item",
+    ),
+    "editAllergies": MessageLookupByLibrary.simpleMessage("Edit allergies"),
+    "editAllergiesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Drug, food and herb allergies, one per item",
+    ),
+    "editButton": MessageLookupByLibrary.simpleMessage("Edit"),
+    "editChronicConditions": MessageLookupByLibrary.simpleMessage(
+      "Edit chronic conditions",
+    ),
+    "editChronicConditionsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Ongoing conditions like diabetes or hypertension, one per item",
+    ),
+    "editInputHelper": MessageLookupByLibrary.simpleMessage(
+      "Write it as you would tell a pharmacist, in Arabic or English.",
+    ),
+    "editItemDialogTitle": MessageLookupByLibrary.simpleMessage("Edit item"),
+    "editMajorSurgeries": MessageLookupByLibrary.simpleMessage(
+      "Edit major surgeries",
+    ),
+    "editMajorSurgeriesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Past surgical procedures and operations, one per item",
+    ),
+    "editPrivacyNotice": MessageLookupByLibrary.simpleMessage(
+      "Only a pharmacist you agree to share with can read your clinical summary.",
+    ),
+    "emailHint": MessageLookupByLibrary.simpleMessage("name@example.com"),
+    "emailLabel": MessageLookupByLibrary.simpleMessage("Email"),
     "emailOrPhoneHint": MessageLookupByLibrary.simpleMessage(
       "name@example.com or +20...",
     ),
@@ -69,8 +248,68 @@ class MessageLookup extends MessageLookupByLibrary {
     "emailOrPhoneRequiredError": MessageLookupByLibrary.simpleMessage(
       "Please enter your email or phone number",
     ),
+    "emailRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please enter your email address",
+    ),
+    "emergencyContactNameHint": MessageLookupByLibrary.simpleMessage(
+      "Ahmed Mostafa",
+    ),
+    "emergencyContactNameLabel": MessageLookupByLibrary.simpleMessage(
+      "Contact name",
+    ),
+    "emergencyContactPhoneHint": MessageLookupByLibrary.simpleMessage(
+      "+20 108 765 4321",
+    ),
+    "emergencyContactPhoneLabel": MessageLookupByLibrary.simpleMessage(
+      "Contact phone",
+    ),
+    "emergencyContactSection": MessageLookupByLibrary.simpleMessage(
+      "EMERGENCY CONTACT",
+    ),
+    "emergencyContactSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Then review and create your account",
+    ),
+    "emergencyContactTitle": MessageLookupByLibrary.simpleMessage(
+      "Emergency contact",
+    ),
+    "femaleOption": MessageLookupByLibrary.simpleMessage("Female"),
+    "fullNameHint": MessageLookupByLibrary.simpleMessage(
+      "Your full name, Arabic or English",
+    ),
+    "fullNameLabel": MessageLookupByLibrary.simpleMessage("Full name"),
+    "fullNameRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please enter your full name",
+    ),
+    "genderLabel": MessageLookupByLibrary.simpleMessage("Gender"),
+    "genderRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please select your gender",
+    ),
+    "heightHint": MessageLookupByLibrary.simpleMessage("0"),
+    "heightLabel": MessageLookupByLibrary.simpleMessage("Height"),
+    "herbalDetailReadOnlyNote": MessageLookupByLibrary.simpleMessage(
+      "This list is managed by your pharmacist after a consultation and cannot be edited directly.",
+    ),
+    "invalidEmailError": MessageLookupByLibrary.simpleMessage(
+      "Please enter a valid email address",
+    ),
+    "invalidNationalIdError": MessageLookupByLibrary.simpleMessage(
+      "Please enter a valid 14-digit national ID",
+    ),
+    "invalidNumberError": MessageLookupByLibrary.simpleMessage(
+      "Invalid number",
+    ),
+    "invalidPhoneError": MessageLookupByLibrary.simpleMessage(
+      "Please enter a valid phone number",
+    ),
+    "isThisYourAccount": MessageLookupByLibrary.simpleMessage(
+      "Is this your account?",
+    ),
+    "itemsCount": m0,
+    "kgUnit": MessageLookupByLibrary.simpleMessage("kg"),
     "languageArabicOption": MessageLookupByLibrary.simpleMessage("العربية"),
     "languageEnglishOption": MessageLookupByLibrary.simpleMessage("English"),
+    "lastUpdatedAt": m1,
+    "logInAction": MessageLookupByLibrary.simpleMessage("Log in"),
     "loginButton": MessageLookupByLibrary.simpleMessage("Log in"),
     "loginErrorDescription": MessageLookupByLibrary.simpleMessage(
       "The email, phone number or password is incorrect. Check them and try again.",
@@ -82,7 +321,39 @@ class MessageLookup extends MessageLookupByLibrary {
       "Log in to follow your consultations and manage your health summary.",
     ),
     "loginWelcomeTitle": MessageLookupByLibrary.simpleMessage("Welcome back"),
+    "majorSurgeriesSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Past surgical procedures and operations",
+    ),
+    "majorSurgeriesTitle": MessageLookupByLibrary.simpleMessage(
+      "Major Surgeries",
+    ),
+    "maleOption": MessageLookupByLibrary.simpleMessage("Male"),
+    "moreItemsCount": m2,
+    "nationalIdHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. 29801011234568",
+    ),
+    "nationalIdLabel": MessageLookupByLibrary.simpleMessage("National ID"),
+    "nationalIdRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please enter your national ID",
+    ),
+    "navConsultations": MessageLookupByLibrary.simpleMessage("Consultations"),
+    "navHome": MessageLookupByLibrary.simpleMessage("Home"),
+    "navPharmacists": MessageLookupByLibrary.simpleMessage("Pharmacists"),
+    "navProfile": MessageLookupByLibrary.simpleMessage("Profile"),
+    "newBadge": MessageLookupByLibrary.simpleMessage("New"),
     "newToShifa": MessageLookupByLibrary.simpleMessage("New to Shifa? "),
+    "noItemsInCategory": MessageLookupByLibrary.simpleMessage(
+      "No items recorded in this category yet.",
+    ),
+    "notProvided": MessageLookupByLibrary.simpleMessage("Not provided"),
+    "notUpdatedYet": MessageLookupByLibrary.simpleMessage("Not updated yet"),
+    "nothingRecorded": MessageLookupByLibrary.simpleMessage("Nothing recorded"),
+    "nothingRecordedYetSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Add your allergies, conditions, medicines and past surgeries so a pharmacist can advise you safely.",
+    ),
+    "nothingRecordedYetTitle": MessageLookupByLibrary.simpleMessage(
+      "Nothing recorded yet",
+    ),
     "onboardingAlreadyHaveAccount": MessageLookupByLibrary.simpleMessage(
       "Already have an account?",
     ),
@@ -110,13 +381,37 @@ class MessageLookup extends MessageLookupByLibrary {
     "onboardingStep3Title": MessageLookupByLibrary.simpleMessage(
       "Your prescription and\nhealth, in one place",
     ),
+    "openClinicalSummarySubtitle": MessageLookupByLibrary.simpleMessage(
+      "Allergies, conditions, medications and more",
+    ),
+    "openClinicalSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "Open clinical summary",
+    ),
     "passwordHint": MessageLookupByLibrary.simpleMessage("Enter your password"),
     "passwordLabel": MessageLookupByLibrary.simpleMessage("Password"),
+    "passwordLengthError": MessageLookupByLibrary.simpleMessage(
+      "Password must be at least 8 characters",
+    ),
     "passwordRequiredError": MessageLookupByLibrary.simpleMessage(
       "Please enter your password",
     ),
+    "passwordsDoNotMatchError": MessageLookupByLibrary.simpleMessage(
+      "Passwords do not match",
+    ),
     "patientPortalNotice": MessageLookupByLibrary.simpleMessage(
       "This app is for patients. Pharmacists sign in through the web portal.",
+    ),
+    "personalDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "As shown on your national ID",
+    ),
+    "personalDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "Personal details",
+    ),
+    "personalInformationSection": MessageLookupByLibrary.simpleMessage(
+      "PERSONAL INFORMATION",
+    ),
+    "personalSectionTitle": MessageLookupByLibrary.simpleMessage(
+      "2 · PERSONAL",
     ),
     "pharmacistMockupAvailable": MessageLookupByLibrary.simpleMessage(
       "Available",
@@ -150,6 +445,11 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "pharmacistMockupSpecialty2": MessageLookupByLibrary.simpleMessage(
       "Herbal & Complementary",
+    ),
+    "phoneNumberHint": MessageLookupByLibrary.simpleMessage("+20 10 1234 5678"),
+    "phoneNumberLabel": MessageLookupByLibrary.simpleMessage("Phone number"),
+    "phoneRequiredError": MessageLookupByLibrary.simpleMessage(
+      "Please enter your phone number",
     ),
     "prescriptionMockupAllergies": MessageLookupByLibrary.simpleMessage(
       "Allergies",
@@ -185,11 +485,50 @@ class MessageLookup extends MessageLookupByLibrary {
     "prescriptionMockupTitle": MessageLookupByLibrary.simpleMessage(
       "Herbal prescription",
     ),
+    "profileEditUnavailableNotice": MessageLookupByLibrary.simpleMessage(
+      "Changing your profile details isn\'t available in the app yet.",
+    ),
+    "profileTitle": MessageLookupByLibrary.simpleMessage("Profile"),
+    "reEnterPasswordHint": MessageLookupByLibrary.simpleMessage(
+      "Re-enter your password",
+    ),
+    "registerInfoBannerPrefix": MessageLookupByLibrary.simpleMessage(
+      "Nothing is sent until you review your details and tap ",
+    ),
+    "registerInfoBannerSuffix": MessageLookupByLibrary.simpleMessage(
+      " in step 4.",
+    ),
+    "reviewYourDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "Review your details",
+    ),
+    "saveChangesAction": MessageLookupByLibrary.simpleMessage("Save changes"),
+    "sectionAccount": MessageLookupByLibrary.simpleMessage("1 · ACCOUNT"),
+    "sectionClinical": MessageLookupByLibrary.simpleMessage("3 · CLINICAL"),
+    "sectionPersonal": MessageLookupByLibrary.simpleMessage("2 · PERSONAL"),
     "splashFooterAr": MessageLookupByLibrary.simpleMessage("صيدلية عن بُعد"),
     "splashFooterEn": MessageLookupByLibrary.simpleMessage("TELE-PHARMACY"),
     "splashTagline": MessageLookupByLibrary.simpleMessage(
       "Trusted pharmacy care, wherever you are.",
     ),
+    "startWithAllergies": MessageLookupByLibrary.simpleMessage(
+      "Start with allergies",
+    ),
+    "stepOfTotal": m3,
+    "tapEditToChangeStep": MessageLookupByLibrary.simpleMessage(
+      "Tap Edit to change a step",
+    ),
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("Try again"),
+    "updateAction": MessageLookupByLibrary.simpleMessage("Update"),
+    "updatedAtShort": m4,
+    "viewOnlyAddedByPharmacist": MessageLookupByLibrary.simpleMessage(
+      "View only · added by your pharmacist",
+    ),
+    "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
+    "weightLabel": MessageLookupByLibrary.simpleMessage("Weight"),
+    "yearsOld": m5,
+    "yourActiveMedicationsCount": m6,
+    "yourAllergiesCount": m7,
+    "yourChronicConditionsCount": m8,
+    "yourMajorSurgeriesCount": m9,
   };
 }
