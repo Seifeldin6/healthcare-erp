@@ -19,7 +19,8 @@ public class ErpTestWebApplicationFactory : WebApplicationFactory<Program>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Video:ServerUrl"] = DefaultVideoServerUrl
+                ["Video:ServerUrl"] = DefaultVideoServerUrl,
+                ["RateLimiting:AuthPermitLimit"] = "1000"
             });
         });
     }

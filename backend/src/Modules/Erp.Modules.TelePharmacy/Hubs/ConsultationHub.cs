@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Erp.Modules.TelePharmacy.Data;
+using Erp.Modules.TelePharmacy.Endpoints;
 using Erp.Modules.TelePharmacy.Entities;
 using Erp.Modules.TelePharmacy.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -49,12 +50,10 @@ public class ConsultationHub : Hub
         string messageType,
         string? attachmentUrl)
     {
-        var userIdStr = Context.User?.FindFirstValue("sub")
-            ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? Context.UserIdentifier;
+        var userId = GetCurrentUserId();
 
-        if (!Guid.TryParse(userIdStr, out var userId))
-            throw new HubException("Unauthorized: missing user identifier.");
+        if (string.IsNullOrWhiteSpace(messageContent) && string.IsNullOrWhiteSpace(attachmentUrl))
+            throw new HubException("Message content or attachment is required.");
 
         var chatRoom = await _db.ChatRooms
             .AsNoTracking()
@@ -88,20 +87,67 @@ public class ConsultationHub : Hub
         _db.ChatMessages.Add(message);
         await _db.SaveChangesAsync(Context.ConnectionAborted);
 
-        var broadcastPayload = new
-        {
+        var broadcastPayload = new ConsultationEndpoints.ChatMessageResponse(
             message.Id,
             message.ChatRoomId,
             message.SenderUserId,
-            SenderRole = message.SenderRole.ToString(),
-            MessageType = message.MessageType.ToString(),
+            message.SenderRole.ToString(),
+            message.MessageType.ToString(),
             message.MessageContent,
             message.AttachmentUrl,
-            message.SentAtUtc,
-            message.IsRead
-        };
+            message.IsRead,
+            message.SentAtUtc);
 
         await Clients.Group(chatRoomId.ToString()).SendAsync("ReceiveMessage", broadcastPayload, Context.ConnectionAborted);
+    }
+
+    public async Task MarkMessagesRead(Guid chatRoomId)
+    {
+        var userId = GetCurrentUserId();
+
+        var chatRoom = await _db.ChatRooms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == chatRoomId && !r.IsDeleted, Context.ConnectionAborted);
+
+        if (chatRoom is null)
+            throw new HubException("Chat room not found.");
+
+        await ValidateChatRoomAccessAsync(chatRoom.ConsultationId);
+
+        var unreadMessages = await _db.ChatMessages
+            .Where(m => m.ChatRoomId == chatRoomId &&
+                        !m.IsDeleted &&
+                        !m.IsRead &&
+                        m.SenderUserId != userId)
+            .ToListAsync(Context.ConnectionAborted);
+
+        if (unreadMessages.Count == 0)
+            return;
+
+        foreach (var message in unreadMessages)
+            message.MarkAsRead();
+
+        await _db.SaveChangesAsync(Context.ConnectionAborted);
+
+        await Clients.Group(chatRoomId.ToString()).SendAsync("MessagesRead", new
+        {
+            ChatRoomId = chatRoomId,
+            ReadByUserId = userId,
+            MarkedCount = unreadMessages.Count,
+            ReadAtUtc = DateTimeOffset.UtcNow
+        }, Context.ConnectionAborted);
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var userIdStr = Context.User?.FindFirstValue("sub")
+            ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? Context.UserIdentifier;
+
+        if (!Guid.TryParse(userIdStr, out var userId))
+            throw new HubException("Unauthorized: missing user identifier.");
+
+        return userId;
     }
 
     private async Task ValidateChatRoomAccessAsync(Guid consultationId)

@@ -19,25 +19,46 @@ public static class AuthEndpoints
 
         group.MapPost("/register-patient", RegisterPatient)
             .AllowAnonymous()
+            .RequireRateLimiting("auth")
             .WithName("RegisterPatient")
             .Produces<RegisterPatientResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
-            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
+            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
 
         group.MapPost("/register-pharmacist", RegisterPharmacist)
             .AllowAnonymous()
+            .RequireRateLimiting("auth")
             .WithName("RegisterPharmacist")
             .Produces<RegisterPharmacistResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
-            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
+            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
 
         group.MapPost("/login", Login)
             .AllowAnonymous()
+            .RequireRateLimiting("auth")
             .WithName("Login")
             .Produces<LoginResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
-            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden);
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
+
+        group.MapPost("/refresh", Refresh)
+            .AllowAnonymous()
+            .RequireRateLimiting("auth")
+            .WithName("RefreshToken")
+            .Produces<RefreshResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
+
+        group.MapPost("/logout", Logout)
+            .RequireAuthorization()
+            .WithName("Logout")
+            .Produces<LogoutResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized);
 
         return app;
     }
@@ -141,13 +162,112 @@ public static class AuthEndpoints
         }
 
         var token = tokenGenerator.GenerateToken(user, patientId);
+        var (refreshToken, rawRefreshToken) = RefreshToken.Create(user.Id);
+
+        db.RefreshTokens.Add(refreshToken);
+        await db.SaveChangesAsync(ct);
 
         return Results.Ok(new LoginResponse(
             token,
             user.Id,
             user.Role.ToString(),
             user.TenantId,
+            patientId,
+            token,
+            rawRefreshToken));
+    }
+
+    private static async Task<IResult> Refresh(
+        RefreshRequest request,
+        CoreDbContext db,
+        JwtTokenGenerator tokenGenerator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.RefreshToken))
+            return Results.Json(
+                ErrorResponse.Unauthorized("Refresh token is invalid or has expired.", code: "INVALID_REFRESH_TOKEN", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status401Unauthorized);
+
+        var tokenHash = RefreshToken.HashToken(request.RefreshToken);
+        var storedToken = await db.RefreshTokens
+            .FirstOrDefaultAsync(rt => rt.TokenHash == tokenHash, ct);
+
+        if (storedToken is null || !storedToken.IsActive)
+            return Results.Json(
+                ErrorResponse.Unauthorized("Refresh token is invalid or has expired.", code: "INVALID_REFRESH_TOKEN", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status401Unauthorized);
+
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == storedToken.UserId, ct);
+        if (user is null)
+            return Results.Json(
+                ErrorResponse.Unauthorized("Refresh token is invalid or has expired.", code: "INVALID_REFRESH_TOKEN", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status401Unauthorized);
+
+        if (!user.IsActive)
+            return Results.Json(
+                ErrorResponse.Forbidden("Your account has been deactivated. Please contact support.", code: "ACCOUNT_DEACTIVATED", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden);
+
+        storedToken.Revoke();
+        var (newRefreshToken, rawNewRefreshToken) = RefreshToken.Create(user.Id);
+        db.RefreshTokens.Add(newRefreshToken);
+        await db.SaveChangesAsync(ct);
+
+        Guid? patientId = null;
+        if (user.Role == UserRole.Patient)
+        {
+            var patient = await db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == user.Id, ct);
+            patientId = patient?.Id;
+        }
+
+        var accessToken = tokenGenerator.GenerateToken(user, patientId);
+
+        return Results.Ok(new RefreshResponse(
+            accessToken,
+            accessToken,
+            rawNewRefreshToken,
+            user.Id,
+            user.Role.ToString(),
+            user.TenantId,
             patientId));
+    }
+
+    private static async Task<IResult> Logout(
+        LogoutRequest? request,
+        ICurrentUserService currentUser,
+        CoreDbContext db,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+            return Results.Json(
+                ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status401Unauthorized);
+
+        var userId = currentUser.UserId.Value;
+
+        if (!string.IsNullOrWhiteSpace(request?.RefreshToken))
+        {
+            var tokenHash = RefreshToken.HashToken(request.RefreshToken);
+            var token = await db.RefreshTokens
+                .FirstOrDefaultAsync(rt => rt.TokenHash == tokenHash && rt.UserId == userId && rt.RevokedAtUtc == null, ct);
+
+            token?.Revoke();
+        }
+        else
+        {
+            var activeTokens = await db.RefreshTokens
+                .Where(rt => rt.UserId == userId && rt.RevokedAtUtc == null)
+                .ToListAsync(ct);
+
+            foreach (var activeToken in activeTokens)
+                activeToken.Revoke();
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new LogoutResponse(true, "Logged out successfully."));
     }
 
     public sealed record RegisterPatientRequest(
@@ -192,5 +312,22 @@ public static class AuthEndpoints
         Guid UserId,
         string Role,
         Guid? TenantId,
+        Guid? PatientId,
+        string AccessToken = "",
+        string RefreshToken = "");
+
+    public sealed record RefreshRequest(string RefreshToken);
+
+    public sealed record RefreshResponse(
+        string Token,
+        string AccessToken,
+        string RefreshToken,
+        Guid UserId,
+        string Role,
+        Guid? TenantId,
         Guid? PatientId);
+
+    public sealed record LogoutRequest(string? RefreshToken = null);
+
+    public sealed record LogoutResponse(bool Success, string Message);
 }

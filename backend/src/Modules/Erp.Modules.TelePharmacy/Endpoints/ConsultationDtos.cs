@@ -43,7 +43,13 @@ public static partial class ConsultationEndpoints
         DateTime RequestedAtUtc,
         DateTime ExpiresAtUtc,
         DateTime? AcceptedAtUtc,
-        DateTime? CompletedAtUtc);
+        DateTime? CompletedAtUtc,
+        string? PatientName = null,
+        string? PharmacistName = null,
+        string? PharmacistSpecialization = null,
+        Guid? ChatRoomId = null,
+        int UnreadMessageCount = 0,
+        DateTime? LastMessageAtUtc = null);
 
     public sealed record ChatMessageResponse(
         Guid Id,
@@ -93,7 +99,8 @@ public static partial class ConsultationEndpoints
         bool IsChatReadOnly,
         ChatRoomDetailResponse? ChatRoom,
         HerbalPrescriptionDetailResponse? Prescription,
-        VideoSessionDetailResponse? VideoSession);
+        VideoSessionDetailResponse? VideoSession,
+        int UnreadMessageCount = 0);
 
     public sealed record StartVideoResponse(
         Guid VideoSessionId,

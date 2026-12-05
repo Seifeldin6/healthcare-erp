@@ -44,5 +44,8 @@ public class DatabaseMigrationAndSeedingTests
 
         var herbsCount = await telePharmDb.HerbsCatalog.AsNoTracking().CountAsync();
         Assert.True(herbsCount >= 5);
+
+        var refreshTokensCount = await coreDb.RefreshTokens.AsNoTracking().CountAsync();
+        Assert.True(refreshTokensCount >= 0);
     }
 }

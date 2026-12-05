@@ -70,6 +70,7 @@ public static class PharmacistEndpoints
         [AsParameters] PagedRequest pagedRequest,
         PharmacistSpecialization? specialization,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         CancellationToken ct)
     {
         var query = db.PharmacistProfiles
@@ -83,27 +84,26 @@ public static class PharmacistEndpoints
 
         query = query.OrderByDescending(p => p.VerifiedAtUtc);
 
-        var result = await query
-            .Select(p => new PharmacistResponse(
-                p.Id,
-                p.UserId,
-                p.TenantId,
-                p.SyndicateLicenseNumber,
-                p.LicenseDocumentUrl,
-                p.VerificationStatus.ToString(),
-                p.Specialization.ToString(),
-                p.Bio,
-                p.ConsultationFee,
-                p.IsAvailableForRequests,
-                p.VerifiedAtUtc))
-            .ToPagedResultAsync(pagedRequest, ct);
+        var pagedProfiles = await query.ToPagedResultAsync(pagedRequest, ct);
+        var userNames = await userLookup.GetUserNamesByIdsAsync(
+            pagedProfiles.Items.Select(p => p.UserId),
+            ct);
 
-        return Results.Ok(result);
+        var mappedItems = pagedProfiles.Items
+            .Select(p => MapProfile(p, userNames.GetValueOrDefault(p.UserId)))
+            .ToList();
+
+        return Results.Ok(PagedResult<PharmacistResponse>.Create(
+            mappedItems,
+            pagedProfiles.TotalCount,
+            pagedProfiles.PageNumber,
+            pagedProfiles.PageSize));
     }
 
     private static async Task<IResult> GetMyPharmacistProfile(
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -117,13 +117,15 @@ public static class PharmacistEndpoints
         if (profile is null)
             return Results.NotFound(ErrorResponse.NotFound("Pharmacist profile could not be found.", code: "PHARMACIST_NOT_FOUND", traceId: httpContext.TraceIdentifier));
 
-        return Results.Ok(MapProfile(profile));
+        var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);
+        return Results.Ok(MapProfile(profile, userNames.GetValueOrDefault(profile.UserId)));
     }
 
     private static async Task<IResult> UpsertMyPharmacistProfile(
         UpsertPharmacistProfileRequest request,
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         IWebHostEnvironment environment,
         HttpContext httpContext,
         CancellationToken ct)
@@ -181,7 +183,8 @@ public static class PharmacistEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        return Results.Ok(MapProfile(profile));
+        var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);
+        return Results.Ok(MapProfile(profile, userNames.GetValueOrDefault(profile.UserId)));
     }
 
     private static async Task<IResult> ToggleMyAvailability(
@@ -220,6 +223,7 @@ public static class PharmacistEndpoints
         Guid id,
         VerifyPharmacistRequest? request,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -244,10 +248,11 @@ public static class PharmacistEndpoints
 
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(MapProfile(profile));
+        var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);
+        return Results.Ok(MapProfile(profile, userNames.GetValueOrDefault(profile.UserId)));
     }
 
-    private static PharmacistResponse MapProfile(PharmacistProfile p) => new(
+    private static PharmacistResponse MapProfile(PharmacistProfile p, string? fullName = null) => new(
         p.Id,
         p.UserId,
         p.TenantId,
@@ -258,7 +263,8 @@ public static class PharmacistEndpoints
         p.Bio,
         p.ConsultationFee,
         p.IsAvailableForRequests,
-        p.VerifiedAtUtc);
+        p.VerifiedAtUtc,
+        fullName);
 
     public sealed record PharmacistResponse(
         Guid Id,
@@ -271,7 +277,8 @@ public static class PharmacistEndpoints
         string? Bio,
         decimal ConsultationFee,
         bool IsAvailableForRequests,
-        DateTime? VerifiedAtUtc);
+        DateTime? VerifiedAtUtc,
+        string? FullName = null);
 
     public sealed record PharmacistAvailabilityResponse(
         Guid PharmacistProfileId,

@@ -107,6 +107,7 @@ public static partial class ConsultationEndpoints
         CreateConsultationRequest request,
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -144,7 +145,8 @@ public static partial class ConsultationEndpoints
         db.Consultations.Add(consultation);
         await db.SaveChangesAsync(ct);
 
-        return Results.Created($"/api/telepharmacy/consultations/{consultation.Id}", MapConsultation(consultation));
+        var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
+        return Results.Created($"/api/telepharmacy/consultations/{consultation.Id}", enriched[0]);
     }
 
     private static async Task<IResult> AcceptConsultation(
@@ -152,6 +154,7 @@ public static partial class ConsultationEndpoints
         AcceptConsultationRequest? request,
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -192,7 +195,8 @@ public static partial class ConsultationEndpoints
 
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(MapConsultation(consultation));
+        var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
+        return Results.Ok(enriched[0]);
     }
 
     private static async Task<IResult> RejectConsultation(
@@ -200,6 +204,7 @@ public static partial class ConsultationEndpoints
         RejectConsultationRequest request,
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -234,7 +239,8 @@ public static partial class ConsultationEndpoints
         consultation.Reject(request.RejectionReason);
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(MapConsultation(consultation));
+        var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
+        return Results.Ok(enriched[0]);
     }
 
     private static async Task<IResult> GetMyConsultations(
@@ -242,6 +248,7 @@ public static partial class ConsultationEndpoints
         ConsultationStatus? status,
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -275,30 +282,21 @@ public static partial class ConsultationEndpoints
 
         query = query.OrderByDescending(c => c.RequestedAtUtc);
 
-        var result = await query
-            .Select(c => new ConsultationResponse(
-                c.Id,
-                c.PatientId,
-                c.PharmacistProfileId,
-                c.TenantId,
-                c.AgreedFeeAmount,
-                c.ChiefComplaintAndSymptoms,
-                c.ClinicalSummaryConsentGranted,
-                c.Status.ToString(),
-                c.RejectionReason,
-                c.RequestedAtUtc,
-                c.ExpiresAtUtc,
-                c.AcceptedAtUtc,
-                c.CompletedAtUtc))
-            .ToPagedResultAsync(pagedRequest, ct);
+        var paged = await query.ToPagedResultAsync(pagedRequest, ct);
+        var enrichedItems = await EnrichConsultationsAsync(paged.Items, db, userLookup, currentUser.UserId, ct);
 
-        return Results.Ok(result);
+        return Results.Ok(PagedResult<ConsultationResponse>.Create(
+            enrichedItems,
+            paged.TotalCount,
+            paged.PageNumber,
+            paged.PageSize));
     }
 
     private static async Task<IResult> GetConsultationById(
         Guid id,
         ICurrentUserService currentUser,
         TelePharmacyDbContext db,
+        IUserLookupService userLookup,
         IVideoProvider videoProvider,
         HttpContext httpContext,
         CancellationToken ct)
@@ -389,13 +387,16 @@ public static partial class ConsultationEndpoints
             latestVideoSession.EndedAtUtc,
             latestVideoSession.DurationSeconds);
 
+        var enrichedConsultation = (await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct))[0];
+
         var response = new ConsultationDetailResponse(
-            MapConsultation(consultation),
+            enrichedConsultation,
             chatRoom?.Id,
             chatRoom?.IsReadOnly ?? false,
             chatRoomDto,
             prescriptionDto,
-            videoSessionDto);
+            videoSessionDto,
+            enrichedConsultation.UnreadMessageCount);
 
         return Results.Ok(response);
     }
@@ -739,18 +740,88 @@ public static partial class ConsultationEndpoints
         return Results.Ok(messages);
     }
 
-    private static ConsultationResponse MapConsultation(Consultation c) => new(
-        c.Id,
-        c.PatientId,
-        c.PharmacistProfileId,
-        c.TenantId,
-        c.AgreedFeeAmount,
-        c.ChiefComplaintAndSymptoms,
-        c.ClinicalSummaryConsentGranted,
-        c.Status.ToString(),
-        c.RejectionReason,
-        c.RequestedAtUtc,
-        c.ExpiresAtUtc,
-        c.AcceptedAtUtc,
-        c.CompletedAtUtc);
+    private static async Task<IReadOnlyList<ConsultationResponse>> EnrichConsultationsAsync(
+        IReadOnlyList<Consultation> consultations,
+        TelePharmacyDbContext db,
+        IUserLookupService userLookup,
+        Guid? currentUserId,
+        CancellationToken ct)
+    {
+        if (consultations.Count == 0)
+            return [];
+
+        var pharmacistIds = consultations.Select(c => c.PharmacistProfileId).Distinct().ToArray();
+        var consultationIds = consultations.Select(c => c.Id).Distinct().ToArray();
+        var patientIds = consultations.Select(c => c.PatientId).Distinct().ToArray();
+
+        var pharmacistProfiles = await db.PharmacistProfiles
+            .AsNoTracking()
+            .Where(p => pharmacistIds.Contains(p.Id) && !p.IsDeleted)
+            .Select(p => new { p.Id, p.UserId, Specialization = p.Specialization.ToString() })
+            .ToDictionaryAsync(p => p.Id, ct);
+
+        var chatRooms = await db.ChatRooms
+            .AsNoTracking()
+            .Where(r => consultationIds.Contains(r.ConsultationId) && !r.IsDeleted)
+            .Select(r => new { r.ConsultationId, r.Id })
+            .ToDictionaryAsync(r => r.ConsultationId, r => r.Id, ct);
+
+        var chatRoomIds = chatRooms.Values.Distinct().ToArray();
+        var messageStats = chatRoomIds.Length == 0
+            ? new Dictionary<Guid, (int UnreadCount, DateTime? LastMessageAtUtc)>()
+            : await db.ChatMessages
+                .AsNoTracking()
+                .Where(m => chatRoomIds.Contains(m.ChatRoomId) && !m.IsDeleted)
+                .GroupBy(m => m.ChatRoomId)
+                .Select(g => new
+                {
+                    ChatRoomId = g.Key,
+                    UnreadCount = g.Count(m => !m.IsRead && (!currentUserId.HasValue || m.SenderUserId != currentUserId.Value)),
+                    LastMessageAtUtc = g.Max(m => (DateTime?)m.SentAtUtc)
+                })
+                .ToDictionaryAsync(x => x.ChatRoomId, x => (x.UnreadCount, x.LastMessageAtUtc), ct);
+
+        var patientNames = await userLookup.GetPatientNamesByIdsAsync(patientIds, ct);
+        var pharmacistUserNames = await userLookup.GetUserNamesByIdsAsync(
+            pharmacistProfiles.Values.Select(p => p.UserId),
+            ct);
+
+        return consultations.Select(c =>
+        {
+            pharmacistProfiles.TryGetValue(c.PharmacistProfileId, out var pharmacist);
+            string? pharmacistName = null;
+            if (pharmacist is not null)
+                pharmacistUserNames.TryGetValue(pharmacist.UserId, out pharmacistName);
+
+            Guid? chatRoomId = chatRooms.TryGetValue(c.Id, out var roomId) ? roomId : null;
+            var unreadCount = 0;
+            DateTime? lastMessageAtUtc = null;
+            if (chatRoomId.HasValue && messageStats.TryGetValue(chatRoomId.Value, out var stats))
+            {
+                unreadCount = stats.UnreadCount;
+                lastMessageAtUtc = stats.LastMessageAtUtc;
+            }
+
+            return new ConsultationResponse(
+                c.Id,
+                c.PatientId,
+                c.PharmacistProfileId,
+                c.TenantId,
+                c.AgreedFeeAmount,
+                c.ChiefComplaintAndSymptoms,
+                c.ClinicalSummaryConsentGranted,
+                c.Status.ToString(),
+                c.RejectionReason,
+                c.RequestedAtUtc,
+                c.ExpiresAtUtc,
+                c.AcceptedAtUtc,
+                c.CompletedAtUtc,
+                patientNames.GetValueOrDefault(c.PatientId),
+                pharmacistName,
+                pharmacist?.Specialization,
+                chatRoomId,
+                unreadCount,
+                lastMessageAtUtc);
+        }).ToList();
+    }
 }

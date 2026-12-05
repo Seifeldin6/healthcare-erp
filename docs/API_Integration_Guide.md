@@ -64,6 +64,9 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 
 ### 3.1 Authentication Module (`/api/core/auth`)
 
+> [!NOTE]
+> `register-patient`, `register-pharmacist`, `login`, and `refresh` are protected by a fixed-window rate limiter (`10` requests per minute per client IP). Exceeding the limit returns `429 Too Many Requests` with error code `TOO_MANY_REQUESTS`.
+
 #### `POST /api/core/auth/register-patient`
 Registers a new patient profile and returns an authentication token.
 
@@ -148,7 +151,70 @@ Authenticates a user via email or phone number.
   "userId": "33333333-3333-3333-3333-333333333333",
   "role": "Patient",
   "tenantId": null,
+  "patientId": "44444444-4444-4444-4444-444444444444",
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refreshToken": "dGhpcy1pcy1hLXNlY3VyZS1yYW5kb20tcmVmcmVzaC10b2tlbg"
+}
+```
+
+> [!NOTE]
+> `token` and `accessToken` contain the same JWT string for backward compatibility. New mobile and web clients should read `accessToken` and `refreshToken`.
+
+---
+
+#### `POST /api/core/auth/refresh`
+Validates and rotates an active refresh token, revoking the old token and returning a fresh `accessToken` + `refreshToken` pair.
+
+- Request Body:
+```json
+{
+  "refreshToken": "dGhpcy1pcy1hLXNlY3VyZS1yYW5kb20tcmVmcmVzaC10b2tlbg"
+}
+```
+
+- Response `200 OK`:
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refreshToken": "bmV3LXJvdGF0ZWQtcmVmcmVzaC10b2tlbi12YWx1ZQ",
+  "userId": "33333333-3333-3333-3333-333333333333",
+  "role": "Patient",
+  "tenantId": null,
   "patientId": "44444444-4444-4444-4444-444444444444"
+}
+```
+
+- Error `401 Unauthorized` (missing, expired, or already revoked/reused token):
+```json
+{
+  "success": false,
+  "statusCode": 401,
+  "code": "INVALID_REFRESH_TOKEN",
+  "message": "Refresh token is invalid or has expired.",
+  "errors": null,
+  "traceId": "0HN1234567890"
+}
+```
+
+---
+
+#### `POST /api/core/auth/logout`
+Revokes the active refresh token (or all active refresh tokens for the authenticated user if `refreshToken` is omitted).
+
+- Headers: `Authorization: Bearer <accessToken>`
+- Request Body (optional):
+```json
+{
+  "refreshToken": "bmV3LXJvdGF0ZWQtcmVmcmVzaC10b2tlbi12YWx1ZQ"
+}
+```
+
+- Response `200 OK`:
+```json
+{
+  "success": true,
+  "message": "Logged out successfully."
 }
 ```
 
@@ -317,7 +383,8 @@ Returns paginated list of verified and available pharmacists for patient booking
       "bio": "Licensed clinical pharmacist specializing in herbal pharmacology, natural remedies, and drug-herb interactions.",
       "consultationFee": 150.00,
       "isAvailableForRequests": true,
-      "verifiedAtUtc": "2026-10-17T09:00:00Z"
+      "verifiedAtUtc": "2026-10-17T09:00:00Z",
+      "fullName": "Dr. Sarah Ahmed, PharmD"
     }
   ],
   "pageNumber": 1,
@@ -384,9 +451,24 @@ Patient submits a consultation request to a specific pharmacist.
   "requestedAtUtc": "2026-10-20T10:10:00Z",
   "expiresAtUtc": "2026-10-21T10:10:00Z",
   "acceptedAtUtc": null,
-  "completedAtUtc": null
+  "completedAtUtc": null,
+  "patientName": "Ahmed Mahmoud",
+  "pharmacistName": "Dr. Sarah Ahmed, PharmD",
+  "pharmacistSpecialization": "HerbalAndComplementaryMedicine",
+  "chatRoomId": null,
+  "unreadMessageCount": 0,
+  "lastMessageAtUtc": null
 }
 ```
+
+---
+
+#### `GET /api/telepharmacy/consultations`
+Returns a paginated list of consultations for the authenticated patient or pharmacist, enriched with display metadata (`patientName`, `pharmacistName`, `pharmacistSpecialization`, `chatRoomId`, `unreadMessageCount`, `lastMessageAtUtc`).
+
+- Headers: `Authorization: Bearer <JWT>`
+- Query Parameters: `pageNumber=1`, `pageSize=20`, `status=ActiveChat` (optional)
+- Response `200 OK`: `PagedResult<ConsultationResponse>` (`items`, `pageNumber`, `pageSize`, `totalCount`, `totalPages`, `hasPreviousPage`, `hasNextPage`).
 
 ---
 
@@ -425,7 +507,13 @@ Returns complete consultation details including associated `ChatRoom`, `VideoSes
     "requestedAtUtc": "2026-10-20T10:10:00Z",
     "expiresAtUtc": "2026-10-21T10:10:00Z",
     "acceptedAtUtc": "2026-10-20T10:12:00Z",
-    "completedAtUtc": null
+    "completedAtUtc": null,
+    "patientName": "Ahmed Mahmoud",
+    "pharmacistName": "Dr. Sarah Ahmed, PharmD",
+    "pharmacistSpecialization": "HerbalAndComplementaryMedicine",
+    "chatRoomId": "e22a7f05-72ff-4b8c-902e-c7cb0a672322",
+    "unreadMessageCount": 0,
+    "lastMessageAtUtc": "2026-10-20T10:16:00Z"
   },
   "chatRoomId": "e22a7f05-72ff-4b8c-902e-c7cb0a672322",
   "isChatReadOnly": false,
@@ -436,7 +524,8 @@ Returns complete consultation details including associated `ChatRoom`, `VideoSes
     "closedAtUtc": null
   },
   "prescription": null,
-  "videoSession": null
+  "videoSession": null,
+  "unreadMessageCount": 0
 }
 ```
 
@@ -603,20 +692,22 @@ sequenceDiagram
 
 | Method | Parameters | Description |
 |---|---|---|
-| `JoinRoom` | `Guid chatRoomId` | Subscribes the socket connection to the chat room group. |
+| `JoinRoom` | `Guid chatRoomId` | Subscribes the socket connection to the chat room group and emits `JoinedRoom` to caller. |
 | `LeaveRoom` | `Guid chatRoomId` | Unsubscribes from the chat room group. |
-| `SendMessage` | `Guid chatRoomId`, `string messageContent`, `string messageType`, `string? attachmentUrl` | Sends a chat message. `messageType` is `"Text"`, `"ImageAttachment"`, `"LabReportPdf"`, or `"SystemNotice"`. |
+| `SendMessage` | `Guid chatRoomId`, `string messageContent`, `string messageType`, `string? attachmentUrl` | Sends a chat message (`messageContent` or `attachmentUrl` required; room must not be read-only). `messageType` is `"Text"`, `"ImageAttachment"`, `"LabReportPdf"`, or `"SystemNotice"`. |
+| `MarkMessagesRead` | `Guid chatRoomId` | Marks unread messages from the other participant as read and broadcasts `MessagesRead` if any were updated. |
 
 ### 5.3 Server-to-Client Events
 
 | Event Name | Payload Type | Description |
 |---|---|---|
 | `JoinedRoom` | `{ chatRoomId: string, isReadOnly: boolean }` | Emitted to caller confirming successful room subscription. |
-| `ReceiveMessage` | `ChatMessageDto` | Broadcast to all room participants when a new message is posted. |
-| `VideoCallStarted` | `StartVideoResponse` | Broadcast to room when pharmacist triggers video call. |
-| `IncomingVideoCall` | `StartVideoResponse` | Notifies patient device of incoming call with room details. |
-| `VideoCallEnded` | `EndVideoResponse` | Broadcast to room when pharmacist ends call. |
-| `PrescriptionIssued` | `{ prescriptionId, prescriptionNumber, consultationId, issuedAtUtc, isChatClosed: true }` | Broadcast when session is completed and chat is locked. |
+| `ReceiveMessage` | `ChatMessageResponse` | Broadcast to all room participants when a new message is posted (`id`, `chatRoomId`, `senderUserId`, `senderRole`, `messageType`, `messageContent`, `attachmentUrl`, `isRead`, `sentAtUtc`). |
+| `MessagesRead` | `{ chatRoomId: string, readByUserId: string, markedCount: number, readAtUtc: string }` | Broadcast to room when unread messages are marked as read via `MarkMessagesRead`. |
+| `VideoCallStarted` | `StartVideoResponse` | Broadcast to room when pharmacist triggers video call (`videoSessionId`, `consultationId`, `provider`, `serverUrl`, `roomName`, `joinUrl`, `token`, `status`, `startedAtUtc`). |
+| `IncomingVideoCall` | `StartVideoResponse` | Broadcast to room alongside `VideoCallStarted` to notify patient device of incoming call with room details. |
+| `VideoCallEnded` | `EndVideoResponse` | Broadcast to room when pharmacist ends call (`consultationId`, `videoSessionId`, `status`, `endedAtUtc`, `durationSeconds`). |
+| `PrescriptionIssued` | `{ prescriptionId: string, prescriptionNumber: string, consultationId: string, issuedAtUtc: string, isChatClosed: true }` | Broadcast when session is completed and chat is locked. |
 
 ---
 
@@ -885,6 +976,7 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `PHARMACIST_UNAVAILABLE` | 400 | This pharmacist is currently unavailable for new consultations. | Consultation requested with pharmacist who is unapproved or set to unavailable. |
 | `PHARMACIST_NOT_APPROVED` | 400 | Only approved pharmacists can accept consultation requests. | Pharmacist attempts to set availability before license verification is approved. |
 | `INVALID_CREDENTIALS` | 401 | Invalid email or password. | Login attempt with invalid username/email or incorrect password. |
+| `INVALID_REFRESH_TOKEN` | 401 | Refresh token is invalid or has expired. | Refresh attempt with a missing, malformed, expired, or revoked/reused refresh token. |
 | `SESSION_EXPIRED` | 401 | Your session has expired. Please sign in again. | Missing, expired, or invalid Bearer JWT, or missing authentication claims. |
 | `FORBIDDEN` | 403 | You do not have permission to perform this action. | Access control failure or IDOR violation (e.g. patient accessing another patient's record). |
 | `ACCOUNT_DEACTIVATED` | 403 | Your account has been deactivated. Please contact support. | Login attempt by a user whose account is inactive (`IsActive = false`). |
@@ -903,5 +995,6 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `CONSULTATION_EXPIRED` | 409 | This consultation request has expired. | Attempting to accept a consultation whose expiration window has passed. |
 | `METHOD_NOT_ALLOWED` | 405 | The requested HTTP method is not allowed for this endpoint. | HTTP method is not supported by the requested endpoint route. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The submitted media format is unsupported. Please use application/json. | Content-Type header is not `application/json`. |
+| `TOO_MANY_REQUESTS` | 429 | Too many authentication requests. Please try again later. | Fixed-window rate limit (`10` req/min per IP) exceeded on `register`, `login`, or `refresh`. |
 | `INTERNAL_ERROR` | 500 | Something went wrong on our end. Please try again later. | Unhandled server error (stack trace and sensitive details suppressed outside Development). |
 

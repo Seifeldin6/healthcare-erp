@@ -100,9 +100,23 @@ public class ConsultationLifecycleTests
         var detail = await detailRes.Content.ReadFromJsonAsync<ConsultationEndpoints.ConsultationDetailResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(detail);
         Assert.Equal("ActiveChat", detail.Consultation.Status);
+        Assert.Equal("Ahmed Mahmoud", detail.Consultation.PatientName);
+        Assert.Equal("Dr. Sarah Ahmed, PharmD", detail.Consultation.PharmacistName);
+        Assert.Equal("HerbalAndComplementaryMedicine", detail.Consultation.PharmacistSpecialization);
         Assert.NotNull(detail.ChatRoomId);
+        Assert.Equal(detail.ChatRoomId, detail.Consultation.ChatRoomId);
         Assert.NotNull(detail.ChatRoom);
         Assert.False(detail.IsChatReadOnly);
+
+        var listRes = await patientClient.GetAsync("/api/telepharmacy/consultations?pageNumber=1&pageSize=10");
+        Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
+        var list = await listRes.Content.ReadFromJsonAsync<Erp.SharedKernel.Pagination.PagedResult<ConsultationEndpoints.ConsultationResponse>>(TestAuthHelper.JsonOptions);
+        Assert.NotNull(list);
+        var listedItem = Assert.Single(list.Items, x => x.Id == consultationId);
+        Assert.Equal("Ahmed Mahmoud", listedItem.PatientName);
+        Assert.Equal("Dr. Sarah Ahmed, PharmD", listedItem.PharmacistName);
+        Assert.Equal("HerbalAndComplementaryMedicine", listedItem.PharmacistSpecialization);
+        Assert.Equal(detail.ChatRoomId, listedItem.ChatRoomId);
 
         var chatRoomId = detail.ChatRoomId.Value;
 

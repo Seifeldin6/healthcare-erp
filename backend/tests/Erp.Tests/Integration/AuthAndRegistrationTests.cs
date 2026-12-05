@@ -5,6 +5,8 @@ using Erp.Modules.Core.Endpoints;
 using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
 using Erp.Tests.Helpers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace Erp.Tests.Integration;
@@ -181,5 +183,128 @@ public class AuthAndRegistrationTests
         Assert.Equal("EMAIL_ALREADY_EXISTS", err.Code);
         Assert.Contains("email", err.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Null(err.Errors);
+    }
+
+    [Fact]
+    public async Task RefreshToken_Rotation_IssuesNewTokens_And_RejectsReusedToken()
+    {
+        var client = _factory.CreateClient();
+        var login = await TestAuthHelper.LoginAsync(client, "patient@erp.local", "Password123!");
+
+        Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
+        Assert.False(string.IsNullOrWhiteSpace(login.RefreshToken));
+        Assert.Equal(login.Token, login.AccessToken);
+
+        var refreshRes = await client.PostAsJsonAsync(
+            "/api/core/auth/refresh",
+            new AuthEndpoints.RefreshRequest(login.RefreshToken),
+            TestAuthHelper.JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, refreshRes.StatusCode);
+
+        var rotated = await refreshRes.Content.ReadFromJsonAsync<AuthEndpoints.RefreshResponse>(TestAuthHelper.JsonOptions);
+        Assert.NotNull(rotated);
+        Assert.False(string.IsNullOrWhiteSpace(rotated.AccessToken));
+        Assert.False(string.IsNullOrWhiteSpace(rotated.RefreshToken));
+        Assert.NotEqual(login.RefreshToken, rotated.RefreshToken);
+        Assert.Equal(login.UserId, rotated.UserId);
+        Assert.Equal(login.PatientId, rotated.PatientId);
+
+        // Reusing the old/rotated refresh token must fail with 401 INVALID_REFRESH_TOKEN
+        var reuseRes = await client.PostAsJsonAsync(
+            "/api/core/auth/refresh",
+            new AuthEndpoints.RefreshRequest(login.RefreshToken),
+            TestAuthHelper.JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, reuseRes.StatusCode);
+        var err = await reuseRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
+        Assert.NotNull(err);
+        Assert.False(err.Success);
+        Assert.Equal(401, err.StatusCode);
+        Assert.Equal("INVALID_REFRESH_TOKEN", err.Code);
+    }
+
+    [Fact]
+    public async Task Logout_RevokesActiveRefreshToken_And_RequiresAuth()
+    {
+        var anonymousClient = _factory.CreateClient();
+        var unauthLogoutRes = await anonymousClient.PostAsync("/api/core/auth/logout", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthLogoutRes.StatusCode);
+
+        var login = await TestAuthHelper.LoginAsync(anonymousClient, "pharmacist@erp.local", "Password123!");
+        var authedClient = TestAuthHelper.CreateAuthenticatedClient(_factory, login.AccessToken);
+
+        var logoutRes = await authedClient.PostAsJsonAsync(
+            "/api/core/auth/logout",
+            new AuthEndpoints.LogoutRequest(login.RefreshToken),
+            TestAuthHelper.JsonOptions);
+
+        Assert.Equal(HttpStatusCode.OK, logoutRes.StatusCode);
+        var logoutBody = await logoutRes.Content.ReadFromJsonAsync<AuthEndpoints.LogoutResponse>(TestAuthHelper.JsonOptions);
+        Assert.NotNull(logoutBody);
+        Assert.True(logoutBody.Success);
+
+        var refreshAfterLogoutRes = await anonymousClient.PostAsJsonAsync(
+            "/api/core/auth/refresh",
+            new AuthEndpoints.RefreshRequest(login.RefreshToken),
+            TestAuthHelper.JsonOptions);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterLogoutRes.StatusCode);
+        var err = await refreshAfterLogoutRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
+        Assert.NotNull(err);
+        Assert.Equal("INVALID_REFRESH_TOKEN", err.Code);
+
+        // Also verify logout with no body revokes all active refresh tokens for the authenticated user
+        var secondLogin = await TestAuthHelper.LoginAsync(anonymousClient, "pharmacist@erp.local", "Password123!");
+        var secondAuthedClient = TestAuthHelper.CreateAuthenticatedClient(_factory, secondLogin.AccessToken);
+        var blankLogoutRes = await secondAuthedClient.PostAsync("/api/core/auth/logout", null);
+        Assert.Equal(HttpStatusCode.OK, blankLogoutRes.StatusCode);
+
+        var refreshAfterBlankLogoutRes = await anonymousClient.PostAsJsonAsync(
+            "/api/core/auth/refresh",
+            new AuthEndpoints.RefreshRequest(secondLogin.RefreshToken),
+            TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterBlankLogoutRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task AuthEndpoints_ExceedingRateLimit_Returns429TooManyRequests()
+    {
+        using var rateLimitedFactory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["RateLimiting:AuthPermitLimit"] = "3",
+                    ["RateLimiting:AuthWindowSeconds"] = "60"
+                });
+            });
+        });
+
+        var client = rateLimitedFactory.CreateClient();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var okRes = await client.PostAsJsonAsync(
+                "/api/core/auth/login",
+                new AuthEndpoints.LoginRequest("nobody@erp.local", "wrong"),
+                TestAuthHelper.JsonOptions);
+            Assert.Equal(HttpStatusCode.Unauthorized, okRes.StatusCode);
+        }
+
+        var limitedRes = await client.PostAsJsonAsync(
+            "/api/core/auth/login",
+            new AuthEndpoints.LoginRequest("nobody@erp.local", "wrong"),
+            TestAuthHelper.JsonOptions);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limitedRes.StatusCode);
+        Assert.Equal("application/json", limitedRes.Content.Headers.ContentType?.MediaType);
+
+        var err = await limitedRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
+        Assert.NotNull(err);
+        Assert.False(err.Success);
+        Assert.Equal(429, err.StatusCode);
+        Assert.Equal("TOO_MANY_REQUESTS", err.Code);
     }
 }

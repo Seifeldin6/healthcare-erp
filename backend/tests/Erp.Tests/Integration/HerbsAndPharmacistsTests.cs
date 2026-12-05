@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Erp.Modules.TelePharmacy.Data;
 using Erp.Modules.TelePharmacy.Endpoints;
+using Erp.Modules.TelePharmacy.Enums;
 using Erp.SharedKernel.Pagination;
 using Erp.Tests.Fixtures;
 using Erp.Tests.Helpers;
@@ -84,7 +85,8 @@ public class HerbsAndPharmacistsTests
         var result = await response.Content.ReadFromJsonAsync<PagedResult<PharmacistEndpoints.PharmacistResponse>>(TestAuthHelper.JsonOptions);
         Assert.NotNull(result);
         Assert.True(result.TotalCount >= 1);
-        Assert.Contains(result.Items, p => p.Id == TelePharmacyDbSeeder.DefaultPharmacistProfileId);
+        var seeded = Assert.Single(result.Items, p => p.Id == TelePharmacyDbSeeder.DefaultPharmacistProfileId);
+        Assert.Equal("Dr. Sarah Ahmed, PharmD", seeded.FullName);
     }
 
     [Fact]
@@ -96,6 +98,7 @@ public class HerbsAndPharmacistsTests
 
         // 1. Update Profile Details
         var updateRequest = new PharmacistEndpoints.UpsertPharmacistProfileRequest(
+            Specialization: PharmacistSpecialization.HerbalAndComplementaryMedicine,
             Bio: "Updated bio for clinical phytotherapy consultations.",
             ConsultationFee: 175.00m);
 
@@ -139,10 +142,11 @@ public class HerbsAndPharmacistsTests
         Assert.NotNull(verifiedProfile);
         Assert.Equal("Approved", verifiedProfile.VerificationStatus);
 
-        // Reset profile fee and bio back to default
+        // Reset profile fee, specialization, and bio back to default
         await pharmClient.PutAsJsonAsync(
             "/api/telepharmacy/pharmacists/me/profile",
             new PharmacistEndpoints.UpsertPharmacistProfileRequest(
+                Specialization: PharmacistSpecialization.HerbalAndComplementaryMedicine,
                 Bio: "Licensed clinical pharmacist specializing in herbal pharmacology, natural remedies, and drug-herb interactions.",
                 ConsultationFee: 150.00m),
             TestAuthHelper.JsonOptions);

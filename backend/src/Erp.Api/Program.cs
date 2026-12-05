@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Erp.Api.Middleware;
 using Erp.Api.Services;
 using Erp.Modules.Core;
@@ -150,6 +151,43 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("auth", httpContext =>
+    {
+        var config = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var authPermitLimit = config.GetValue<int?>("RateLimiting:AuthPermitLimit") ?? 10;
+        var authWindowSeconds = config.GetValue<int?>("RateLimiting:AuthWindowSeconds") ?? 60;
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = authPermitLimit,
+                Window = TimeSpan.FromSeconds(authWindowSeconds),
+                QueueLimit = 0
+            });
+    });
+
+    options.OnRejected = async (context, ct) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.ContentType = "application/json";
+
+        var error = ErrorResponse.TooManyRequests(
+            "Too many authentication requests. Please try again later.",
+            code: "TOO_MANY_REQUESTS",
+            traceId: context.HttpContext.TraceIdentifier);
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            error,
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase },
+            ct);
+    };
+});
+
 builder.Services
     .AddCoreModule(builder.Configuration)
     .AddTelePharmacyModule(builder.Configuration);
@@ -182,6 +220,7 @@ app.UseStatusCodePages(async statusCodeContext =>
         StatusCodes.Status404NotFound => ErrorResponse.NotFound("The requested resource was not found.", code: "RESOURCE_NOT_FOUND", traceId: traceId),
         StatusCodes.Status405MethodNotAllowed => new ErrorResponse(false, StatusCodes.Status405MethodNotAllowed, "METHOD_NOT_ALLOWED", "The requested HTTP method is not allowed for this endpoint.", null, traceId),
         StatusCodes.Status415UnsupportedMediaType => new ErrorResponse(false, StatusCodes.Status415UnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "The submitted media format is unsupported. Please use application/json.", null, traceId),
+        StatusCodes.Status429TooManyRequests => ErrorResponse.TooManyRequests("Too many requests. Please try again later.", code: "TOO_MANY_REQUESTS", traceId: traceId),
         _ => new ErrorResponse(false, statusCode, "INTERNAL_ERROR", "Something went wrong on our end. Please try again later.", null, traceId)
     };
 
@@ -215,6 +254,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapHub<ConsultationHub>("/hubs/consultation");
 

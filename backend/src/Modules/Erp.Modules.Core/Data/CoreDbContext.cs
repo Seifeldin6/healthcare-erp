@@ -10,6 +10,7 @@ public class CoreDbContext : DbContext
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Patient> Patients => Set<Patient>();
     public DbSet<PatientClinicalSummary> PatientClinicalSummaries => Set<PatientClinicalSummary>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -23,6 +24,7 @@ public class CoreDbContext : DbContext
 
         modelBuilder.ApplyConfiguration(new TenantConfiguration());
         modelBuilder.ApplyConfiguration(new UserConfiguration());
+        modelBuilder.ApplyConfiguration(new RefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new PatientConfiguration());
         modelBuilder.ApplyConfiguration(new PatientClinicalSummaryConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentConfiguration());

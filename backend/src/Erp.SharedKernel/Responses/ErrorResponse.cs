@@ -46,6 +46,12 @@ public sealed record ErrorResponse(
         string? traceId = null)
         => new(false, 422, code, message ?? "One or more validation errors occurred.", errors, traceId);
 
+    public static ErrorResponse TooManyRequests(
+        string? message = null,
+        string code = "TOO_MANY_REQUESTS",
+        string? traceId = null)
+        => new(false, 429, code, message ?? "Too many requests. Please try again later.", null, traceId);
+
     public static ErrorResponse InternalError(
         string? message = null,
         string code = "INTERNAL_ERROR",
