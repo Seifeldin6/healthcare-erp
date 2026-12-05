@@ -35,3 +35,4 @@ TestResults/
 # Logs & OS
 **/*.log
 .DS_Store
+App_Data/

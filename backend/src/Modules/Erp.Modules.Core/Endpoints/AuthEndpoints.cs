@@ -35,6 +35,15 @@ public static class AuthEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
             .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
 
+        group.MapPost("/register-consultant", RegisterConsultant)
+            .AllowAnonymous()
+            .RequireRateLimiting("auth")
+            .WithName("RegisterConsultant")
+            .Produces<RegisterConsultantResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict)
+            .Produces<ErrorResponse>(StatusCodes.Status429TooManyRequests);
+
         group.MapPost("/login", Login)
             .AllowAnonymous()
             .RequireRateLimiting("auth")
@@ -128,6 +137,63 @@ public static class AuthEndpoints
 
         return Results.Ok(new RegisterPharmacistResponse(
             token,
+            user.Id,
+            user.Role.ToString(),
+            user.TenantId));
+    }
+
+    private static async Task<IResult> RegisterConsultant(
+        RegisterConsultantRequest request,
+        CoreDbContext db,
+        IPasswordHasher passwordHasher,
+        JwtTokenGenerator tokenGenerator,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) ||
+            string.IsNullOrWhiteSpace(request.PhoneNumber) ||
+            string.IsNullOrWhiteSpace(request.Password) ||
+            string.IsNullOrWhiteSpace(request.FullName))
+        {
+            return Results.BadRequest(ErrorResponse.BadRequest(
+                "Email, phone number, password, and full name are required.",
+                code: "VALIDATION_ERROR",
+                traceId: httpContext.TraceIdentifier));
+        }
+
+        var roleInput = !string.IsNullOrWhiteSpace(request.Role)
+            ? request.Role.Trim()
+            : request.ConsultantType?.Trim() ?? "Pharmacist";
+
+        UserRole userRole;
+        if (string.Equals(roleInput, "Pharmacist", StringComparison.OrdinalIgnoreCase))
+            userRole = UserRole.Pharmacist;
+        else if (string.Equals(roleInput, "Doctor", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(roleInput, "Specialist", StringComparison.OrdinalIgnoreCase))
+            userRole = UserRole.Doctor;
+        else
+            return Results.BadRequest(ErrorResponse.BadRequest(
+                "Consultant role must be Pharmacist, Doctor, or Specialist.",
+                code: "VALIDATION_ERROR",
+                traceId: httpContext.TraceIdentifier));
+
+        if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == request.Email, ct))
+            return Results.Conflict(ErrorResponse.Conflict("This email address is already registered.", code: "EMAIL_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
+
+        var passwordHash = passwordHasher.Hash(request.Password);
+        var user = User.Create(request.TenantId, request.Email, request.PhoneNumber, passwordHash, request.FullName, userRole);
+
+        var (refreshToken, rawRefreshToken) = RefreshToken.Create(user.Id);
+        db.Users.Add(user);
+        db.RefreshTokens.Add(refreshToken);
+        await db.SaveChangesAsync(ct);
+
+        var token = tokenGenerator.GenerateToken(user);
+
+        return Results.Ok(new RegisterConsultantResponse(
+            token,
+            token,
+            rawRefreshToken,
             user.Id,
             user.Role.ToString(),
             user.TenantId));
@@ -299,6 +365,23 @@ public static class AuthEndpoints
 
     public sealed record RegisterPharmacistResponse(
         string Token,
+        Guid UserId,
+        string Role,
+        Guid? TenantId);
+
+    public sealed record RegisterConsultantRequest(
+        string Email,
+        string PhoneNumber,
+        string Password,
+        string FullName,
+        string? Role = null,
+        string? ConsultantType = null,
+        Guid? TenantId = null);
+
+    public sealed record RegisterConsultantResponse(
+        string Token,
+        string AccessToken,
+        string RefreshToken,
         Guid UserId,
         string Role,
         Guid? TenantId);

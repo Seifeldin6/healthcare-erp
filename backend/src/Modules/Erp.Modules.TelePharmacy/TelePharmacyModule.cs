@@ -1,7 +1,7 @@
 using Erp.Modules.TelePharmacy.Adapters;
 using Erp.Modules.TelePharmacy.Data;
 using Erp.Modules.TelePharmacy.Endpoints;
-using Erp.Modules.TelePharmacy.Hubs;
+using Erp.Modules.TelePharmacy.Services;
 using Erp.SharedKernel.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -23,6 +23,7 @@ public static class TelePharmacyModule
                 npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "telepharmacy")));
 
         services.AddScoped<IVideoProvider, JitsiVideoProvider>();
+        services.AddHostedService<ExpiredSlotCleanupService>();
 
         services.AddSignalR();
 

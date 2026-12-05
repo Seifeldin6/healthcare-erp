@@ -7,7 +7,8 @@ public static partial class ConsultationEndpoints
         string ChiefComplaintAndSymptoms,
         bool ClinicalSummaryConsentGranted,
         Guid? PatientId = null,
-        int? DurationHours = null);
+        int? DurationHours = null,
+        Guid? AvailabilitySlotId = null);
 
     public sealed record AcceptConsultationRequest(decimal? Fee = null);
 
@@ -30,6 +31,33 @@ public static partial class ConsultationEndpoints
         string? Frequency = null,
         int? DurationDays = null);
 
+    public sealed record CreatePrescriptionItemRequest(
+        string ItemType,
+        Guid? HerbId,
+        string Name,
+        string Dosage,
+        string? Frequency = null,
+        string? Duration = null,
+        string? Instructions = null);
+
+    public sealed record IssuePrescriptionRequest(
+        string? ClinicalDiagnosisSummary,
+        List<CreatePrescriptionItemRequest> Items,
+        string? InteractionWarnings = null,
+        string? DietaryAndLifestyleInstructions = null,
+        int DurationDays = 30,
+        string? PdfDocumentUrl = null);
+
+    public sealed record PrescriptionItemDto(
+        Guid Id,
+        string ItemType,
+        Guid? HerbId,
+        string Name,
+        string Dosage,
+        string? Frequency,
+        string? Duration,
+        string? Instructions);
+
     public sealed record ConsultationResponse(
         Guid Id,
         Guid PatientId,
@@ -49,7 +77,10 @@ public static partial class ConsultationEndpoints
         string? PharmacistSpecialization = null,
         Guid? ChatRoomId = null,
         int UnreadMessageCount = 0,
-        DateTime? LastMessageAtUtc = null);
+        DateTime? LastMessageAtUtc = null,
+        Guid? AvailabilitySlotId = null,
+        DateTimeOffset? ScheduledStartUtc = null,
+        DateTimeOffset? ScheduledEndUtc = null);
 
     public sealed record ChatMessageResponse(
         Guid Id,
@@ -77,7 +108,9 @@ public static partial class ConsultationEndpoints
         string? DietaryAndLifestyleInstructions,
         int DurationDays,
         string? PdfDocumentUrl,
-        DateTime IssuedAtUtc);
+        DateTime IssuedAtUtc,
+        IReadOnlyList<PrescriptionItemDto>? Items = null,
+        string? InteractionWarnings = null);
 
     public sealed record VideoSessionDetailResponse(
         Guid VideoSessionId,
@@ -135,4 +168,26 @@ public static partial class ConsultationEndpoints
         DateTime IssuedAtUtc,
         string ConsultationStatus,
         bool ChatRoomClosed);
+
+    public sealed record PrescriptionResponse(
+        Guid PrescriptionId,
+        string PrescriptionNumber,
+        Guid ConsultationId,
+        Guid PatientId,
+        Guid PharmacistProfileId,
+        string? ClinicalDiagnosisSummary,
+        string? InteractionWarnings,
+        string? DietaryAndLifestyleInstructions,
+        int DurationDays,
+        string? PdfDocumentUrl,
+        DateTime IssuedAtUtc,
+        string ConsultationStatus,
+        bool ChatRoomClosed,
+        IReadOnlyList<PrescriptionItemDto> Items);
+
+    public sealed record AttachmentUploadResponse(
+        string AttachmentUrl,
+        string FileName,
+        string ContentType,
+        long SizeBytes);
 }

@@ -46,7 +46,7 @@ public class ConsultationHub : Hub
 
     public async Task SendMessage(
         Guid chatRoomId,
-        string messageContent,
+        string? messageContent,
         string messageType,
         string? attachmentUrl)
     {
@@ -161,8 +161,7 @@ public class ConsultationHub : Hub
 
         var role = Context.User?.FindFirstValue(ClaimTypes.Role);
 
-        if (string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(role, "Doctor", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -176,7 +175,8 @@ public class ConsultationHub : Hub
             throw new HubException("Access denied.");
         }
 
-        if (string.Equals(role, "Pharmacist", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(role, "Doctor", StringComparison.OrdinalIgnoreCase))
         {
             var userIdStr = Context.User?.FindFirstValue("sub")
                 ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);

@@ -3,5 +3,11 @@ namespace Erp.Modules.TelePharmacy.Enums;
 public enum PharmacistSpecialization
 {
     ClinicalPharmacy,
-    HerbalAndComplementaryMedicine
+    HerbalAndComplementaryMedicine,
+    HerbalMedicine,
+    Orthopedics,
+    InternalMedicine,
+    Dermatology,
+    Nutrition,
+    GeneralPractice
 }

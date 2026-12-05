@@ -27,59 +27,79 @@ public sealed class HerbalPrescriptionIssuedHandler : INotificationHandler<Herba
             _db.PatientClinicalSummaries.Add(summary);
         }
 
-        var prescriptionsList = new List<object>();
-
-        if (!string.IsNullOrWhiteSpace(summary.ActiveHerbalPrescriptionsJson))
+        var updatedHerbalJson = summary.ActiveHerbalPrescriptionsJson;
+        if (TryDeserializeArray(notification.PrescribedHerbsJson, out var herbsPayload) && herbsPayload.Count > 0)
         {
-            try
-            {
-                using var existingDoc = JsonDocument.Parse(summary.ActiveHerbalPrescriptionsJson);
-                if (existingDoc.RootElement.ValueKind == JsonValueKind.Array)
+            updatedHerbalJson = AppendPrescriptionEntry(
+                updatedHerbalJson,
+                new
                 {
-                    foreach (var element in existingDoc.RootElement.EnumerateArray())
-                    {
-                        var deserialized = JsonSerializer.Deserialize<object>(element.GetRawText());
-                        if (deserialized is not null)
-                            prescriptionsList.Add(deserialized);
-                    }
-                }
-            }
-            catch (JsonException)
-            {
-                // In case of corrupted existing JSON, reset to fresh list
-            }
+                    notification.PrescriptionId,
+                    notification.ConsultationId,
+                    notification.PharmacistProfileId,
+                    notification.PrescriptionNumber,
+                    Herbs = herbsPayload,
+                    notification.IssuedAtUtc
+                });
         }
 
-        object herbsPayload;
-        try
+        var updatedMedicationsJson = summary.ActiveMedicationsJson;
+        if (TryDeserializeArray(notification.PrescribedMedicationsJson, out var medsPayload) && medsPayload.Count > 0)
         {
-            herbsPayload = JsonSerializer.Deserialize<object>(notification.PrescribedHerbsJson)
-                ?? notification.PrescribedHerbsJson;
+            updatedMedicationsJson = AppendPrescriptionEntry(
+                updatedMedicationsJson,
+                new
+                {
+                    notification.PrescriptionId,
+                    notification.ConsultationId,
+                    notification.PharmacistProfileId,
+                    notification.PrescriptionNumber,
+                    Medications = medsPayload,
+                    notification.IssuedAtUtc
+                });
         }
-        catch (JsonException)
-        {
-            herbsPayload = notification.PrescribedHerbsJson;
-        }
-
-        prescriptionsList.Add(new
-        {
-            notification.PrescriptionId,
-            notification.ConsultationId,
-            notification.PharmacistProfileId,
-            notification.PrescriptionNumber,
-            Herbs = herbsPayload,
-            notification.IssuedAtUtc
-        });
-
-        var updatedHerbalJson = JsonSerializer.Serialize(prescriptionsList);
 
         summary.Update(
             summary.AllergiesJson,
             summary.ChronicConditionsJson,
-            summary.ActiveMedicationsJson,
+            updatedMedicationsJson,
             updatedHerbalJson,
             summary.MajorSurgeriesJson);
 
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    private static bool TryDeserializeArray(string? json, out List<object> items)
+    {
+        items = [];
+        if (string.IsNullOrWhiteSpace(json))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                return false;
+
+            foreach (var element in doc.RootElement.EnumerateArray())
+            {
+                var item = JsonSerializer.Deserialize<object>(element.GetRawText());
+                if (item is not null)
+                    items.Add(item);
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static string AppendPrescriptionEntry(string existingJson, object newEntry)
+    {
+        TryDeserializeArray(existingJson, out var list);
+        list.Add(newEntry);
+        return JsonSerializer.Serialize(list);
     }
 }

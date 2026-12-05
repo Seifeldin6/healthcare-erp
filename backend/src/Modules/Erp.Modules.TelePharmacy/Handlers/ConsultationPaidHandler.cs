@@ -34,9 +34,23 @@ public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationP
                 $"Consultation {notification.ConsultationId} is not in the AcceptedAwaitingPayment state " +
                 $"(current: {consultation.Status}).");
 
-        consultation.ActivateChat();
+        if (consultation.AvailabilitySlotId.HasValue)
+        {
+            var slot = await _db.AvailabilitySlots
+                .FirstOrDefaultAsync(s => s.Id == consultation.AvailabilitySlotId.Value && !s.IsDeleted, cancellationToken);
 
-        // Idempotent: only insert a ChatRoom if one does not already exist.
+            if (slot is null || slot.Status != SlotStatus.Held || slot.ConsultationId != consultation.Id)
+                throw new InvalidOperationException(
+                    $"Availability slot for consultation {notification.ConsultationId} is no longer held.");
+
+            slot.Book();
+            consultation.Confirm();
+        }
+        else
+        {
+            consultation.ActivateChat();
+        }
+
         var existingRoom = await _db.ChatRooms
             .FirstOrDefaultAsync(r => r.ConsultationId == notification.ConsultationId, cancellationToken);
 

@@ -23,6 +23,65 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.AvailabilitySlot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConsultantProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConsultationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("EndAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("HeldUntilUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<DateTimeOffset>("StartAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultationId");
+
+                    b.HasIndex("Status", "HeldUntilUtc");
+
+                    b.HasIndex("ConsultantProfileId", "StartAtUtc", "EndAtUtc");
+
+                    b.ToTable("availability_slots", "telepharmacy");
+                });
+
             modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.ChatMessage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -137,6 +196,9 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("AvailabilitySlotId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ChiefComplaintAndSymptoms")
                         .IsRequired()
                         .HasColumnType("text");
@@ -174,6 +236,12 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
                     b.Property<DateTime>("RequestedAtUtc")
                         .HasColumnType("timestamptz");
 
+                    b.Property<DateTimeOffset?>("ScheduledEndUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("ScheduledStartUtc")
+                        .HasColumnType("timestamptz");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("text");
@@ -189,6 +257,8 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AvailabilitySlotId");
+
                     b.HasIndex("PatientId");
 
                     b.HasIndex("PharmacistProfileId");
@@ -196,81 +266,6 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("consultations", "telepharmacy");
-                });
-
-            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.HerbalPrescription", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("ClinicalDiagnosisSummary")
-                        .HasColumnType("text");
-
-                    b.Property<Guid>("ConsultationId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("CreatedBy")
-                        .HasColumnType("text");
-
-                    b.Property<DateTimeOffset?>("DeletedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DietaryAndLifestyleInstructions")
-                        .HasColumnType("text");
-
-                    b.Property<string>("DrugHerbInteractionWarnings")
-                        .HasColumnType("text");
-
-                    b.Property<int>("DurationDays")
-                        .HasColumnType("integer");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime>("IssuedAtUtc")
-                        .HasColumnType("timestamptz");
-
-                    b.Property<Guid>("PatientId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("PdfDocumentUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
-
-                    b.Property<Guid>("PharmacistProfileId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("PrescribedHerbsJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
-
-                    b.Property<string>("PrescriptionNumber")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("UpdatedBy")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ConsultationId")
-                        .IsUnique();
-
-                    b.HasIndex("PatientId");
-
-                    b.HasIndex("PharmacistProfileId");
-
-                    b.HasIndex("PrescriptionNumber")
-                        .IsUnique();
-
-                    b.ToTable("herbal_prescriptions", "telepharmacy");
                 });
 
             modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.HerbsCatalog", b =>
@@ -343,6 +338,12 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
 
+                    b.Property<string>("ConsultantType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pharmacist");
+
                     b.Property<decimal>("ConsultationFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -407,6 +408,141 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
                     b.ToTable("pharmacist_profiles", "telepharmacy");
                 });
 
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.Prescription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClinicalDiagnosisSummary")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("ConsultationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DietaryAndLifestyleInstructions")
+                        .HasColumnType("text");
+
+                    b.Property<int>("DurationDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("InteractionWarnings")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PdfDocumentUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Guid>("PharmacistProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PrescriptionNumber")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultationId")
+                        .IsUnique();
+
+                    b.HasIndex("PatientId");
+
+                    b.HasIndex("PharmacistProfileId");
+
+                    b.HasIndex("PrescriptionNumber")
+                        .IsUnique();
+
+                    b.ToTable("prescriptions", "telepharmacy");
+                });
+
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.PrescriptionItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Dosage")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Duration")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Frequency")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid?>("HerbId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ItemType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("PrescriptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HerbId");
+
+                    b.HasIndex("PrescriptionId");
+
+                    b.ToTable("prescription_items", "telepharmacy");
+                });
+
             modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.VideoSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -465,6 +601,42 @@ namespace Erp.Modules.TelePharmacy.Data.Migrations
                     b.HasIndex("TriggeredByPharmacistUserId");
 
                     b.ToTable("video_sessions", "telepharmacy");
+                });
+
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.AvailabilitySlot", b =>
+                {
+                    b.HasOne("Erp.Modules.TelePharmacy.Entities.PharmacistProfile", null)
+                        .WithMany()
+                        .HasForeignKey("ConsultantProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.Consultation", b =>
+                {
+                    b.HasOne("Erp.Modules.TelePharmacy.Entities.AvailabilitySlot", null)
+                        .WithMany()
+                        .HasForeignKey("AvailabilitySlotId")
+                        .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.PrescriptionItem", b =>
+                {
+                    b.HasOne("Erp.Modules.TelePharmacy.Entities.HerbsCatalog", null)
+                        .WithMany()
+                        .HasForeignKey("HerbId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Erp.Modules.TelePharmacy.Entities.Prescription", null)
+                        .WithMany("Items")
+                        .HasForeignKey("PrescriptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Modules.TelePharmacy.Entities.Prescription", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }

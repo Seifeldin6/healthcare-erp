@@ -7,6 +7,7 @@ public class PharmacistProfile : BaseEntity
 {
     public Guid UserId { get; private set; }
     public Guid? TenantId { get; private set; }
+    public ConsultantType ConsultantType { get; private set; } = ConsultantType.Pharmacist;
     public string SyndicateLicenseNumber { get; private set; } = string.Empty;
     public string? LicenseDocumentUrl { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; } = VerificationStatus.PendingReview;
@@ -25,12 +26,14 @@ public class PharmacistProfile : BaseEntity
         string? licenseDocumentUrl,
         PharmacistSpecialization specialization,
         string? bio,
-        decimal consultationFee)
+        decimal consultationFee,
+        ConsultantType consultantType = ConsultantType.Pharmacist)
     {
         return new PharmacistProfile
         {
             UserId = userId,
             TenantId = tenantId,
+            ConsultantType = consultantType,
             SyndicateLicenseNumber = syndicateLicenseNumber,
             LicenseDocumentUrl = licenseDocumentUrl,
             Specialization = specialization,
@@ -47,9 +50,10 @@ public class PharmacistProfile : BaseEntity
         string? licenseDocumentUrl,
         PharmacistSpecialization specialization,
         string? bio,
-        decimal consultationFee)
+        decimal consultationFee,
+        ConsultantType consultantType = ConsultantType.Pharmacist)
     {
-        var profile = Create(userId, tenantId, syndicateLicenseNumber, licenseDocumentUrl, specialization, bio, consultationFee);
+        var profile = Create(userId, tenantId, syndicateLicenseNumber, licenseDocumentUrl, specialization, bio, consultationFee, consultantType);
         profile.Id = id;
         return profile;
     }
@@ -70,11 +74,14 @@ public class PharmacistProfile : BaseEntity
         string? bio,
         decimal consultationFee,
         PharmacistSpecialization specialization,
-        string? licenseDocumentUrl = null)
+        string? licenseDocumentUrl = null,
+        ConsultantType? consultantType = null)
     {
         Bio = bio;
         ConsultationFee = consultationFee;
         Specialization = specialization;
+        if (consultantType.HasValue)
+            ConsultantType = consultantType.Value;
         if (!string.IsNullOrEmpty(licenseDocumentUrl))
             LicenseDocumentUrl = licenseDocumentUrl;
     }

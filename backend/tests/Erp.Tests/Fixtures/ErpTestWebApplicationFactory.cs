@@ -15,12 +15,15 @@ public class ErpTestWebApplicationFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development");
 
+        var testUploadsRoot = Path.Combine(Path.GetTempPath(), "healthcare-erp-test-uploads");
+
         builder.ConfigureAppConfiguration((_, config) =>
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Video:ServerUrl"] = DefaultVideoServerUrl,
-                ["RateLimiting:AuthPermitLimit"] = "1000"
+                ["RateLimiting:AuthPermitLimit"] = "1000",
+                ["FileStorage:RootPath"] = testUploadsRoot
             });
         });
     }

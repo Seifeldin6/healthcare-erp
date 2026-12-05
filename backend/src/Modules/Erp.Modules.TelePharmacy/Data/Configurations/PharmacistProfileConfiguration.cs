@@ -1,4 +1,5 @@
 using Erp.Modules.TelePharmacy.Entities;
+using Erp.Modules.TelePharmacy.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -24,6 +25,11 @@ public class PharmacistProfileConfiguration : IEntityTypeConfiguration<Pharmacis
         builder.Property(p => p.TenantId);
 
         builder.HasIndex(p => p.TenantId);
+
+        builder.Property(p => p.ConsultantType)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasDefaultValue(ConsultantType.Pharmacist);
 
         builder.Property(p => p.SyndicateLicenseNumber)
             .IsRequired()

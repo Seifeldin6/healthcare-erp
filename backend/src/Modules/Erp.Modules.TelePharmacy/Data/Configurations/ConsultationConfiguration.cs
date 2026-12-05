@@ -25,6 +25,21 @@ public class ConsultationConfiguration : IEntityTypeConfiguration<Consultation>
 
         builder.HasIndex(c => c.PharmacistProfileId);
 
+        builder.Property(c => c.AvailabilitySlotId);
+
+        builder.HasIndex(c => c.AvailabilitySlotId);
+
+        builder.HasOne<AvailabilitySlot>()
+            .WithMany()
+            .HasForeignKey(c => c.AvailabilitySlotId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Property(c => c.ScheduledStartUtc)
+            .HasColumnType("timestamptz");
+
+        builder.Property(c => c.ScheduledEndUtc)
+            .HasColumnType("timestamptz");
+
         builder.Property(c => c.TenantId);
 
         builder.HasIndex(c => c.TenantId);

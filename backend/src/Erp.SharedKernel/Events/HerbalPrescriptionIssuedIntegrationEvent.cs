@@ -9,4 +9,5 @@ public sealed record HerbalPrescriptionIssuedIntegrationEvent(
     Guid PharmacistProfileId,
     string PrescriptionNumber,
     string PrescribedHerbsJson,
-    DateTimeOffset IssuedAtUtc) : INotification;
+    DateTimeOffset IssuedAtUtc,
+    string PrescribedMedicationsJson = "[]") : INotification;

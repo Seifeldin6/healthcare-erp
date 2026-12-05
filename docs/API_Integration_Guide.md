@@ -48,11 +48,14 @@ All enums are serialized as strings in JSON payloads. Integer values are also ac
 |---|---|---|
 | `Gender` | `"Male"`, `"Female"` | Biological sex of patient |
 | `BloodType` | `"APositive"`, `"ANegative"`, `"BPositive"`, `"BNegative"`, `"ABPositive"`, `"ABNegative"`, `"OPositive"`, `"ONegative"`, `"Unknown"` | ABO and Rh blood group |
-| `PharmacistSpecialization` | `"ClinicalPharmacy"`, `"HerbalAndComplementaryMedicine"` | Pharmacist clinical domain |
-| `VerificationStatus` | `"PendingReview"`, `"Approved"`, `"Rejected"`, `"Suspended"` | Pharmacist license status |
-| `ConsultationStatus` | `"Pending"`, `"Rejected"`, `"Expired"`, `"AcceptedAwaitingPayment"`, `"ActiveChat"`, `"InVideoCall"`, `"Completed"` | Consultation state machine lifecycle |
-| `ChatSenderRole` | `"Patient"`, `"Pharmacist"`, `"System"` | Identity role of chat message sender |
-| `ChatMessageType` | `"Text"`, `"ImageAttachment"`, `"LabReportPdf"`, `"SystemNotice"` | Chat message category |
+| `PharmacistSpecialization` | `"ClinicalPharmacy"`, `"HerbalAndComplementaryMedicine"`, `"HerbalMedicine"`, `"Orthopedics"`, `"InternalMedicine"`, `"Dermatology"`, `"Nutrition"`, `"GeneralPractice"` | Consultant clinical domain |
+| `ConsultantType` | `"Pharmacist"`, `"Doctor"`, `"Specialist"` | Consultant practitioner category |
+| `SlotStatus` | `"Available"`, `"Held"`, `"Booked"`, `"Blocked"` | Calendar slot reservation status |
+| `VerificationStatus` | `"PendingReview"`, `"Approved"`, `"Rejected"`, `"Suspended"` | Consultant license status |
+| `ConsultationStatus` | `"Pending"`, `"PendingApproval"`, `"Rejected"`, `"Expired"`, `"AcceptedAwaitingPayment"`, `"Confirmed"`, `"ActiveChat"`, `"InVideoCall"`, `"Completed"` | Consultation state machine lifecycle |
+| `ChatSenderRole` | `"Patient"`, `"Pharmacist"`, `"Doctor"`, `"System"` | Identity role of chat message sender |
+| `ChatMessageType` | `"Text"`, `"Image"`, `"File"`, `"ImageAttachment"`, `"LabReportPdf"`, `"SystemNotice"` | Chat message category |
+| `PrescriptionItemType` | `"Herb"`, `"Medication"` | Unified prescription item category |
 | `VideoProviderType` | `"Jitsi"`, `"Agora"`, `"CustomWebRtc"` | WebRTC infrastructure provider |
 | `VideoSessionStatus` | `"Ringing"`, `"Active"`, `"Ended"`, `"Missed"` | Video call state |
 | `UserRole` | `"SuperAdmin"`, `"TenantAdmin"`, `"Doctor"`, `"Pharmacist"`, `"Nurse"`, `"Patient"` | IAM role |
@@ -127,6 +130,36 @@ Registers a new pharmacist user account.
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
   "userId": "283f5860-26cd-4d80-8777-a8a439366d48",
   "role": "Pharmacist",
+  "tenantId": null
+}
+```
+
+---
+
+#### `POST /api/core/auth/register-consultant`
+Registers a new multi-specialty consultant (`Pharmacist`, `Doctor`, or `Specialist` mapped to `Doctor`) and returns `accessToken` + `refreshToken`.
+
+- Request Body:
+```json
+{
+  "email": "dr.omar@example.com",
+  "phoneNumber": "+201055551234",
+  "password": "Password123!",
+  "fullName": "Dr. Omar Khaled",
+  "role": "Doctor",
+  "consultantType": "Doctor",
+  "tenantId": null
+}
+```
+
+- Response `200 OK`:
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refreshToken": "c2VjdXJlLXJhbmRvbS1yZWZyZXNoLXRva2Vu",
+  "userId": "443f5860-26cd-4d80-8777-a8a439366d48",
+  "role": "Doctor",
   "tenantId": null
 }
 ```
@@ -362,12 +395,15 @@ Returns a paginated list of approved medicinal herbs.
 
 ---
 
-### 3.5 Pharmacist Profiles Module (`/api/telepharmacy/pharmacists`)
+### 3.5 Consultants & Calendar Module (`/api/telepharmacy/consultants` and `/api/telepharmacy/pharmacists`)
 
-#### `GET /api/telepharmacy/pharmacists`
-Returns paginated list of verified and available pharmacists for patient booking.
+> [!NOTE]
+> Both `/api/telepharmacy/consultants` and `/api/telepharmacy/pharmacists` resolve to the same consultant directory, profile, availability, and calendar slot endpoints.
 
-- Query Parameters: `pageNumber=1`, `pageSize=10`, `specialization=HerbalAndComplementaryMedicine`
+#### `GET /api/telepharmacy/consultants`
+Returns paginated list of verified and available consultants for patient booking.
+
+- Query Parameters: `pageNumber=1`, `pageSize=10`, `consultantType=Doctor`, `specialization=Orthopedics`
 - Response `200 OK`:
 ```json
 {
@@ -384,7 +420,8 @@ Returns paginated list of verified and available pharmacists for patient booking
       "consultationFee": 150.00,
       "isAvailableForRequests": true,
       "verifiedAtUtc": "2026-10-17T09:00:00Z",
-      "fullName": "Dr. Sarah Ahmed, PharmD"
+      "fullName": "Dr. Sarah Ahmed, PharmD",
+      "consultantType": "Pharmacist"
     }
   ],
   "pageNumber": 1,
@@ -395,6 +432,52 @@ Returns paginated list of verified and available pharmacists for patient booking
   "hasNextPage": false
 }
 ```
+
+---
+
+#### `POST /api/telepharmacy/consultants/me/slots`
+Creates a single calendar availability slot or bulk-generates slots over a UTC date range when `slotDurationMinutes` is supplied. Returns `409 SLOT_OVERLAP` if any requested slot overlaps an existing slot.
+
+- Headers: `Authorization: Bearer <Consultant_JWT>` (`Pharmacist` or `Doctor`)
+- Request Body (Bulk generation example):
+```json
+{
+  "startAtUtc": "2026-12-10T09:00:00Z",
+  "endAtUtc": "2026-12-10T11:00:00Z",
+  "slotDurationMinutes": 30
+}
+```
+- Response `201 Created`:
+```json
+[
+  {
+    "id": "a1b2c3d4-0001-4000-8000-000000000001",
+    "consultantProfileId": "55555555-5555-5555-5555-555555555555",
+    "startAtUtc": "2026-12-10T09:00:00Z",
+    "endAtUtc": "2026-12-10T09:30:00Z",
+    "status": "Available",
+    "consultationId": null,
+    "heldUntilUtc": null
+  }
+]
+```
+
+---
+
+#### `DELETE /api/telepharmacy/consultants/me/slots/{slotId}`
+Removes an unbooked/unheld availability slot. Returns `409 INVALID_STATUS_TRANSITION` if the slot is currently `Held` or `Booked`.
+
+- Headers: `Authorization: Bearer <Consultant_JWT>`
+- Response `200 OK`: `{ "id": "...", "deleted": true }`
+
+---
+
+#### `GET /api/telepharmacy/consultants/{consultantProfileId}/slots`
+Returns future `Available` calendar slots for a consultant within optional `from` and `to` UTC bounds.
+
+- Headers: `Authorization: Bearer <JWT>`
+- Query Parameters: `pageNumber=1`, `pageSize=50`, `from=2026-12-10T00:00:00Z`, `to=2026-12-17T00:00:00Z`
+- Response `200 OK`: `PagedResult<AvailabilitySlotResponse>`
 
 ---
 
@@ -423,7 +506,7 @@ Toggles pharmacist online availability for incoming requests.
 ### 3.6 Consultations Module (`/api/telepharmacy/consultations`)
 
 #### `POST /api/telepharmacy/consultations`
-Patient submits a consultation request to a specific pharmacist.
+Patient submits a consultation request to a specific consultant. When `availabilitySlotId` is provided, the slot is atomically marked `Held` and the consultation starts in `PendingApproval` with `scheduledStartUtc` and `scheduledEndUtc` (or returns `409 SLOT_UNAVAILABLE` if already taken).
 
 - Headers: `Authorization: Bearer <Patient_JWT>`
 - Request Body:
@@ -432,7 +515,8 @@ Patient submits a consultation request to a specific pharmacist.
   "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
   "chiefComplaintAndSymptoms": "Persistent migraines and difficulty sleeping.",
   "clinicalSummaryConsentGranted": true,
-  "durationHours": 24
+  "durationHours": 24,
+  "availabilitySlotId": "a1b2c3d4-0001-4000-8000-000000000001"
 }
 ```
 
@@ -446,7 +530,7 @@ Patient submits a consultation request to a specific pharmacist.
   "agreedFeeAmount": 150.00,
   "chiefComplaintAndSymptoms": "Persistent migraines and difficulty sleeping.",
   "clinicalSummaryConsentGranted": true,
-  "status": "Pending",
+  "status": "PendingApproval",
   "rejectionReason": null,
   "requestedAtUtc": "2026-10-20T10:10:00Z",
   "expiresAtUtc": "2026-10-21T10:10:00Z",
@@ -457,9 +541,15 @@ Patient submits a consultation request to a specific pharmacist.
   "pharmacistSpecialization": "HerbalAndComplementaryMedicine",
   "chatRoomId": null,
   "unreadMessageCount": 0,
-  "lastMessageAtUtc": null
+  "lastMessageAtUtc": null,
+  "availabilitySlotId": "a1b2c3d4-0001-4000-8000-000000000001",
+  "scheduledStartUtc": "2026-12-10T09:00:00Z",
+  "scheduledEndUtc": "2026-12-10T09:30:00Z"
 }
 ```
+
+> [!NOTE]
+> Calendar Booking Flow: `Create` (`PendingApproval`, slot `Held`) -> Consultant `accept` (`AcceptedAwaitingPayment`, slot stays `Held`) -> Patient `POST /api/core/payments/checkout` (`Confirmed`, slot `Booked`, `ChatRoom` opened). If the consultant calls `reject` or the hold expires via `ExpiredSlotCleanupService`, the slot immediately returns to `Available`.
 
 ---
 
@@ -566,6 +656,108 @@ Pharmacist terminates the active video session. Transitions status back to `Acti
   "durationSeconds": 900
 }
 ```
+
+---
+
+#### `POST /api/telepharmacy/consultations/{id}/prescriptions`
+Unified prescription endpoint callable by any assigned consultant (`Pharmacist` or `Doctor`). Supports `Herb`, `Medication`, or mixed items, updates `PatientClinicalSummary` in `Core`, locks the chat room, and broadcasts `PrescriptionIssued`.
+
+- Headers: `Authorization: Bearer <Consultant_JWT>` (`Pharmacist` or `Doctor`)
+- Request Body:
+```json
+{
+  "clinicalDiagnosisSummary": "Lumbar muscle strain with mild sleep disturbance",
+  "items": [
+    {
+      "itemType": "Medication",
+      "herbId": null,
+      "name": "Ibuprofen 400mg",
+      "dosage": "1 tablet",
+      "frequency": "Twice daily after meals",
+      "duration": "7 days",
+      "instructions": "Take with food"
+    },
+    {
+      "itemType": "Herb",
+      "herbId": "51703e83-3e19-48c6-bf10-863a34a17721",
+      "name": "Matricaria chamomilla",
+      "dosage": "2g dried flower infusion",
+      "frequency": "Once daily at night",
+      "duration": "14 days",
+      "instructions": "Steep in 200ml boiling water for 10 minutes"
+    }
+  ],
+  "interactionWarnings": "Monitor GI tolerance with NSAID therapy.",
+  "dietaryAndLifestyleInstructions": "Maintain hydration and avoid heavy lifting.",
+  "durationDays": 14,
+  "pdfDocumentUrl": null
+}
+```
+
+- Response `200 OK`:
+```json
+{
+  "prescriptionId": "fa94de65-dbd1-4475-b605-89d6b2cbbab7",
+  "prescriptionNumber": "RX-20261205-9B2F10A4",
+  "consultationId": "8f81ef69-b5c5-497d-a193-4e4cf0424567",
+  "patientId": "44444444-4444-4444-4444-444444444444",
+  "pharmacistProfileId": "55555555-5555-5555-5555-555555555555",
+  "clinicalDiagnosisSummary": "Lumbar muscle strain with mild sleep disturbance",
+  "interactionWarnings": "Monitor GI tolerance with NSAID therapy.",
+  "dietaryAndLifestyleInstructions": "Maintain hydration and avoid heavy lifting.",
+  "durationDays": 14,
+  "pdfDocumentUrl": null,
+  "issuedAtUtc": "2026-12-05T10:40:00Z",
+  "consultationStatus": "Completed",
+  "chatRoomClosed": true,
+  "items": [
+    {
+      "id": "9f111111-1111-4111-8111-111111111111",
+      "itemType": "Medication",
+      "herbId": null,
+      "name": "Ibuprofen 400mg",
+      "dosage": "1 tablet",
+      "frequency": "Twice daily after meals",
+      "duration": "7 days",
+      "instructions": "Take with food"
+    },
+    {
+      "id": "9f222222-2222-4222-8222-222222222222",
+      "itemType": "Herb",
+      "herbId": "51703e83-3e19-48c6-bf10-863a34a17721",
+      "name": "Matricaria chamomilla",
+      "dosage": "2g dried flower infusion",
+      "frequency": "Once daily at night",
+      "duration": "14 days",
+      "instructions": "Steep in 200ml boiling water for 10 minutes"
+    }
+  ]
+}
+```
+
+---
+
+#### `POST /api/telepharmacy/consultations/{id}/attachments`
+Uploads a secure medical image (X-ray, rash photo) or lab PDF (`multipart/form-data`, field name `file`, max 5 MB, allowed MIME types: `image/jpeg`, `image/png`, `image/webp`, `application/pdf`). Restricted to the consultation's patient or assigned consultant.
+
+- Headers: `Authorization: Bearer <JWT>`, `Content-Type: multipart/form-data`
+- Response `200 OK`:
+```json
+{
+  "attachmentUrl": "/api/telepharmacy/consultations/8f81ef69-b5c5-497d-a193-4e4cf0424567/attachments/9c7b22c46b884d2eabaa889789b1f57e.jpg",
+  "fileName": "knee-xray.jpg",
+  "contentType": "image/jpeg",
+  "sizeBytes": 245120
+}
+```
+
+---
+
+#### `GET /api/telepharmacy/consultations/{id}/attachments/{storedFileName}`
+Downloads a protected consultation attachment. Enforces strict participant authentication (`403 FORBIDDEN` for unrelated users).
+
+- Headers: `Authorization: Bearer <JWT>`
+- Response `200 OK`: Binary stream with matching `Content-Type`.
 
 ---
 
@@ -694,7 +886,7 @@ sequenceDiagram
 |---|---|---|
 | `JoinRoom` | `Guid chatRoomId` | Subscribes the socket connection to the chat room group and emits `JoinedRoom` to caller. |
 | `LeaveRoom` | `Guid chatRoomId` | Unsubscribes from the chat room group. |
-| `SendMessage` | `Guid chatRoomId`, `string messageContent`, `string messageType`, `string? attachmentUrl` | Sends a chat message (`messageContent` or `attachmentUrl` required; room must not be read-only). `messageType` is `"Text"`, `"ImageAttachment"`, `"LabReportPdf"`, or `"SystemNotice"`. |
+| `SendMessage` | `Guid chatRoomId`, `string? messageContent`, `string messageType`, `string? attachmentUrl` | Sends a chat message (`messageContent` or `attachmentUrl` required; room must not be read-only). `messageType` is `"Text"`, `"Image"`, `"File"`, `"ImageAttachment"`, `"LabReportPdf"`, or `"SystemNotice"`. |
 | `MarkMessagesRead` | `Guid chatRoomId` | Marks unread messages from the other participant as read and broadcasts `MessagesRead` if any were updated. |
 
 ### 5.3 Server-to-Client Events
@@ -810,8 +1002,8 @@ class ConsultationHubClient {
     await _connection.invoke('JoinRoom', args: [chatRoomId]);
   }
 
-  Future<void> sendMessage({required String chatRoomId, required String content}) async {
-    await _connection.invoke('SendMessage', args: [chatRoomId, content, 'Text', null]);
+  Future<void> sendMessage({required String chatRoomId, required String? content, String messageType = 'Text', String? attachmentUrl}) async {
+    await _connection.invoke('SendMessage', args: [chatRoomId, content, messageType, attachmentUrl]);
   }
 
   Future<void> dispose(String chatRoomId) async {
@@ -971,6 +1163,8 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `BAD_REQUEST` | 400 | The submitted request is invalid. | Generic malformed request or invalid route parameters. |
 | `VALIDATION_ERROR` | 400 / 422 | One or more validation errors occurred. | Business or input validation failure (e.g. empty required fields, invalid prescription duration). |
 | `INVALID_DATA_FORMAT` | 400 | The submitted data format is invalid. | Malformed JSON in request payload or unparseable JSON fields. |
+| `INVALID_FILE_TYPE` | 400 | Only JPEG, PNG, WEBP images and PDF files are allowed. | Attachment MIME type or extension is outside the permitted whitelist. |
+| `FILE_TOO_LARGE` | 400 | Attachment size exceeds the 5 MB limit. | Uploaded attachment exceeds 5 MB. |
 | `INVALID_AMOUNT` | 400 | Payment amount must be greater than zero. | Checkout or payment requested with non-positive amount. |
 | `INVALID_PATIENT_IDENTITY` | 400 | Unable to determine patient identity. | Token lacks required patient identifier claim when initiating consultation. |
 | `PHARMACIST_UNAVAILABLE` | 400 | This pharmacist is currently unavailable for new consultations. | Consultation requested with pharmacist who is unapproved or set to unavailable. |
@@ -993,6 +1187,9 @@ Frontend (React) and Mobile (Flutter) applications should map the machine-readab
 | `LICENSE_ALREADY_EXISTS` | 409 | This syndicate license number is already registered. | Pharmacist registration attempt with a duplicate syndicate license number. |
 | `INVALID_STATUS_TRANSITION` | 409 | This action cannot be completed in the current status. | Lifecycle state machine guard failure (e.g. accepting non-pending, video before active chat, paying unaccepted). |
 | `CONSULTATION_EXPIRED` | 409 | This consultation request has expired. | Attempting to accept a consultation whose expiration window has passed. |
+| `SLOT_OVERLAP` | 409 | One or more requested slots overlap with existing calendar slots. | Consultant creates calendar slots overlapping existing non-deleted slots. |
+| `SLOT_UNAVAILABLE` | 409 | The selected calendar slot is no longer available. | Patient books a slot that is already held, booked, blocked, or in the past. |
+| `SLOT_NOT_FOUND` | 404 | Availability slot could not be found. | Target calendar slot does not exist. |
 | `METHOD_NOT_ALLOWED` | 405 | The requested HTTP method is not allowed for this endpoint. | HTTP method is not supported by the requested endpoint route. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | The submitted media format is unsupported. Please use application/json. | Content-Type header is not `application/json`. |
 | `TOO_MANY_REQUESTS` | 429 | Too many authentication requests. Please try again later. | Fixed-window rate limit (`10` req/min per IP) exceeded on `register`, `login`, or `refresh`. |

@@ -4,5 +4,6 @@ public enum ChatSenderRole
 {
     Patient,
     Pharmacist,
+    Doctor,
     System
 }

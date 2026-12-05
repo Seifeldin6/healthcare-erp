@@ -7,12 +7,15 @@ public class Consultation : BaseEntity
 {
     public Guid PatientId { get; private set; }
     public Guid PharmacistProfileId { get; private set; }
+    public Guid? AvailabilitySlotId { get; private set; }
     public Guid? TenantId { get; private set; }
     public decimal AgreedFeeAmount { get; private set; }
     public string ChiefComplaintAndSymptoms { get; private set; } = string.Empty;
     public bool ClinicalSummaryConsentGranted { get; private set; }
     public ConsultationStatus Status { get; private set; } = ConsultationStatus.Pending;
     public string? RejectionReason { get; private set; }
+    public DateTimeOffset? ScheduledStartUtc { get; private set; }
+    public DateTimeOffset? ScheduledEndUtc { get; private set; }
     public DateTime RequestedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime ExpiresAtUtc { get; private set; }
     public DateTime? AcceptedAtUtc { get; private set; }
@@ -27,16 +30,23 @@ public class Consultation : BaseEntity
         decimal agreedFeeAmount,
         string chiefComplaintAndSymptoms,
         bool clinicalSummaryConsentGranted,
-        DateTime expiresAtUtc)
+        DateTime expiresAtUtc,
+        Guid? availabilitySlotId = null,
+        DateTimeOffset? scheduledStartUtc = null,
+        DateTimeOffset? scheduledEndUtc = null)
     {
         return new Consultation
         {
             PatientId = patientId,
             PharmacistProfileId = pharmacistProfileId,
+            AvailabilitySlotId = availabilitySlotId,
             TenantId = tenantId,
             AgreedFeeAmount = agreedFeeAmount,
             ChiefComplaintAndSymptoms = chiefComplaintAndSymptoms,
             ClinicalSummaryConsentGranted = clinicalSummaryConsentGranted,
+            Status = availabilitySlotId.HasValue ? ConsultationStatus.PendingApproval : ConsultationStatus.Pending,
+            ScheduledStartUtc = scheduledStartUtc,
+            ScheduledEndUtc = scheduledEndUtc,
             ExpiresAtUtc = expiresAtUtc
         };
     }
@@ -57,6 +67,8 @@ public class Consultation : BaseEntity
     }
 
     public void Expire() => Status = ConsultationStatus.Expired;
+
+    public void Confirm() => Status = ConsultationStatus.Confirmed;
 
     public void ActivateChat() => Status = ConsultationStatus.ActiveChat;
 
