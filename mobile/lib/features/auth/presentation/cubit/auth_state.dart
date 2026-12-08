@@ -8,5 +8,8 @@ class AuthState with _$AuthState {
   const factory AuthState.initial() = AuthInitial;
   const factory AuthState.loading() = AuthLoading;
   const factory AuthState.success(LoginEntity entity) = AuthSuccess;
-  const factory AuthState.failure(String error) = AuthFailure;
+  const factory AuthState.failure(
+    String error, {
+    Map<String, List<String>>? fieldErrors,
+  }) = AuthFailure;
 }

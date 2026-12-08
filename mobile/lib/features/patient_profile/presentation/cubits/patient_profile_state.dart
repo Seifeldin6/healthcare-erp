@@ -11,6 +11,7 @@ class PatientProfileState with _$PatientProfileState {
     PatientClinicalProfileEntity profile, {
     @Default(false) bool isUpdating,
     String? updateError,
+    Map<String, List<String>>? updateFieldErrors,
   }) = PatientProfileSuccess;
   const factory PatientProfileState.failure(String error) =
       PatientProfileFailure;

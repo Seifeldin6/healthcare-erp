@@ -35,7 +35,13 @@ class PatientProfileCubit extends Cubit<PatientProfileState> {
     final currentState = state;
     if (currentState is! PatientProfileSuccess) return false;
 
-    emit(currentState.copyWith(isUpdating: true, updateError: null));
+    emit(
+      currentState.copyWith(
+        isUpdating: true,
+        updateError: null,
+        updateFieldErrors: null,
+      ),
+    );
 
     final baseSummary =
         currentState.profile.clinicalSummary ??
@@ -59,6 +65,7 @@ class PatientProfileCubit extends Cubit<PatientProfileState> {
             profile: currentState.profile.copyWith(clinicalSummary: data),
             isUpdating: false,
             updateError: null,
+            updateFieldErrors: null,
           ),
         );
         return true;
@@ -67,6 +74,7 @@ class PatientProfileCubit extends Cubit<PatientProfileState> {
           currentState.copyWith(
             isUpdating: false,
             updateError: errorHandler.message,
+            updateFieldErrors: errorHandler.fieldErrors,
           ),
         );
         return false;

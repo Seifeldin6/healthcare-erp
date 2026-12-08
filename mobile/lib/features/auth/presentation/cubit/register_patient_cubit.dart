@@ -21,7 +21,12 @@ class RegisterPatientCubit extends Cubit<AuthState> {
       case Success(:final data):
         emit(AuthState.success(data));
       case Failure(:final errorHandler):
-        emit(AuthState.failure(errorHandler.message));
+        emit(
+          AuthState.failure(
+            errorHandler.message,
+            fieldErrors: errorHandler.fieldErrors,
+          ),
+        );
     }
   }
 }

@@ -8,6 +8,7 @@ import 'package:healthcare_app/core/theme/app_text_styles.dart';
 import 'package:healthcare_app/core/widgets/app_circle_icon_button.dart';
 import 'package:healthcare_app/core/widgets/app_primary_button.dart';
 import 'package:healthcare_app/core/widgets/app_snack_bar.dart';
+import 'package:healthcare_app/features/auth/presentation/widgets/server_field_error_text.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_state.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/models/clinical_category_type.dart';
@@ -53,6 +54,7 @@ class _EditClinicalCategoryScreenState
     extends State<EditClinicalCategoryScreen> {
   late final TextEditingController _inputController;
   late final List<_EditableEntry> _entries;
+  String? _serverItemsError;
 
   @override
   void initState() {
@@ -87,6 +89,7 @@ class _EditClinicalCategoryScreenState
     }
 
     setState(() {
+      _serverItemsError = null;
       _entries.add(_EditableEntry(text: value, isNew: true));
       _inputController.clear();
     });
@@ -94,6 +97,7 @@ class _EditClinicalCategoryScreenState
 
   void _removeItem(int index) {
     setState(() {
+      _serverItemsError = null;
       _entries.removeAt(index);
     });
   }
@@ -108,6 +112,7 @@ class _EditClinicalCategoryScreenState
         updated.isNotEmpty &&
         updated != _entries[index].text) {
       setState(() {
+        _serverItemsError = null;
         _entries[index] = _EditableEntry(
           text: updated,
           isNew: _entries[index].isNew,
@@ -116,7 +121,30 @@ class _EditClinicalCategoryScreenState
     }
   }
 
+  void _showFieldErrors(Map<String, List<String>> fieldErrors) {
+    final categoryKey = '${widget.category.name}Json'.toLowerCase();
+    String? itemsError;
+    final otherErrors = <String>[];
+
+    for (final MapEntry(:key, value: messages) in fieldErrors.entries) {
+      if (messages.isEmpty) continue;
+      final message = messages.join('\n');
+      if (key.toLowerCase() == categoryKey) {
+        itemsError = message;
+      } else {
+        otherErrors.add(message);
+      }
+    }
+
+    setState(() => _serverItemsError = itemsError);
+
+    if (otherErrors.isNotEmpty) {
+      AppSnackBar.error(context, message: otherErrors.join('\n'));
+    }
+  }
+
   Future<void> _saveChanges() async {
+    setState(() => _serverItemsError = null);
     final updatedList = _entries.map((e) => e.text).toList();
     final success = await context
         .read<PatientProfileCubit>()
@@ -141,7 +169,13 @@ class _EditClinicalCategoryScreenState
           current is PatientProfileSuccess && current.updateError != null,
       listener: (context, state) {
         if (state is PatientProfileSuccess && state.updateError != null) {
-          AppSnackBar.error(context, message: state.updateError!);
+          final fieldErrors = state.updateFieldErrors;
+          if (fieldErrors != null &&
+              fieldErrors.values.any((messages) => messages.isNotEmpty)) {
+            _showFieldErrors(fieldErrors);
+          } else {
+            AppSnackBar.error(context, message: state.updateError!);
+          }
         }
       },
       builder: (context, state) {
@@ -249,6 +283,10 @@ class _EditClinicalCategoryScreenState
                             ),
                           ],
                         ),
+                        if (_serverItemsError != null)
+                          ServerFieldErrorText(
+                            errorMessage: _serverItemsError!,
+                          ),
                         SizedBox(height: 6.h),
 
                         // Input Helper Note

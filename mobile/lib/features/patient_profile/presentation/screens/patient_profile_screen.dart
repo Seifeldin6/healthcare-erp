@@ -55,12 +55,13 @@ class PatientProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
-            success: (profile, isUpdating, updateError) => _buildContent(
-              context: context,
-              s: s,
-              isRtl: isRtl,
-              patient: profile.patient,
-            ),
+            success: (profile, isUpdating, updateError, updateFieldErrors) =>
+                _buildContent(
+                  context: context,
+                  s: s,
+                  isRtl: isRtl,
+                  patient: profile.patient,
+                ),
           );
         },
       ),
