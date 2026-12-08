@@ -128,13 +128,13 @@ return failure(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  initial,TResult Function()?  loading,TResult Function( LoginEntity entity)?  success,TResult Function( String error)?  failure,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  initial,TResult Function()?  loading,TResult Function( LoginEntity entity)?  success,TResult Function( String error,  Map<String, List<String>>? fieldErrors)?  failure,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AuthInitial() when initial != null:
 return initial();case AuthLoading() when loading != null:
 return loading();case AuthSuccess() when success != null:
 return success(_that.entity);case AuthFailure() when failure != null:
-return failure(_that.error);case _:
+return failure(_that.error,_that.fieldErrors);case _:
   return orElse();
 
 }
@@ -152,13 +152,13 @@ return failure(_that.error);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  initial,required TResult Function()  loading,required TResult Function( LoginEntity entity)  success,required TResult Function( String error)  failure,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  initial,required TResult Function()  loading,required TResult Function( LoginEntity entity)  success,required TResult Function( String error,  Map<String, List<String>>? fieldErrors)  failure,}) {final _that = this;
 switch (_that) {
 case AuthInitial():
 return initial();case AuthLoading():
 return loading();case AuthSuccess():
 return success(_that.entity);case AuthFailure():
-return failure(_that.error);case _:
+return failure(_that.error,_that.fieldErrors);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -175,13 +175,13 @@ return failure(_that.error);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  initial,TResult? Function()?  loading,TResult? Function( LoginEntity entity)?  success,TResult? Function( String error)?  failure,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  initial,TResult? Function()?  loading,TResult? Function( LoginEntity entity)?  success,TResult? Function( String error,  Map<String, List<String>>? fieldErrors)?  failure,}) {final _that = this;
 switch (_that) {
 case AuthInitial() when initial != null:
 return initial();case AuthLoading() when loading != null:
 return loading();case AuthSuccess() when success != null:
 return success(_that.entity);case AuthFailure() when failure != null:
-return failure(_that.error);case _:
+return failure(_that.error,_that.fieldErrors);case _:
   return null;
 
 }
@@ -323,10 +323,19 @@ as LoginEntity,
 
 
 class AuthFailure implements AuthState {
-  const AuthFailure(this.error);
+  const AuthFailure(this.error, {final  Map<String, List<String>>? fieldErrors}): _fieldErrors = fieldErrors;
   
 
  final  String error;
+ final  Map<String, List<String>>? _fieldErrors;
+ Map<String, List<String>>? get fieldErrors {
+  final value = _fieldErrors;
+  if (value == null) return null;
+  if (_fieldErrors is EqualUnmodifiableMapView) return _fieldErrors;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableMapView(value);
+}
+
 
 /// Create a copy of AuthState
 /// with the given fields replaced by the non-null parameter values.
@@ -338,16 +347,16 @@ $AuthFailureCopyWith<AuthFailure> get copyWith => _$AuthFailureCopyWithImpl<Auth
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthFailure&&(identical(other.error, error) || other.error == error));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AuthFailure&&(identical(other.error, error) || other.error == error)&&const DeepCollectionEquality().equals(other._fieldErrors, _fieldErrors));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,error);
+int get hashCode => Object.hash(runtimeType,error,const DeepCollectionEquality().hash(_fieldErrors));
 
 @override
 String toString() {
-  return 'AuthState.failure(error: $error)';
+  return 'AuthState.failure(error: $error, fieldErrors: $fieldErrors)';
 }
 
 
@@ -358,7 +367,7 @@ abstract mixin class $AuthFailureCopyWith<$Res> implements $AuthStateCopyWith<$R
   factory $AuthFailureCopyWith(AuthFailure value, $Res Function(AuthFailure) _then) = _$AuthFailureCopyWithImpl;
 @useResult
 $Res call({
- String error
+ String error, Map<String, List<String>>? fieldErrors
 });
 
 
@@ -375,10 +384,11 @@ class _$AuthFailureCopyWithImpl<$Res>
 
 /// Create a copy of AuthState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? error = null,}) {
+@pragma('vm:prefer-inline') $Res call({Object? error = null,Object? fieldErrors = freezed,}) {
   return _then(AuthFailure(
 null == error ? _self.error : error // ignore: cast_nullable_to_non_nullable
-as String,
+as String,fieldErrors: freezed == fieldErrors ? _self._fieldErrors : fieldErrors // ignore: cast_nullable_to_non_nullable
+as Map<String, List<String>>?,
   ));
 }
 

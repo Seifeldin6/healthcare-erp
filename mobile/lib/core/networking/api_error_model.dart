@@ -4,9 +4,21 @@ part 'api_error_model.g.dart';
 
 @JsonSerializable()
 class ApiErrorModel {
+  final bool? success;
+  final int? statusCode;
+  final String? code;
   final String? message;
+  final Map<String, List<String>>? errors;
+  final String? traceId;
 
-  const ApiErrorModel({this.message});
+  const ApiErrorModel({
+    this.success,
+    this.statusCode,
+    this.code,
+    this.message,
+    this.errors,
+    this.traceId,
+  });
 
   factory ApiErrorModel.fromJson(Map<String, dynamic> json) =>
       _$ApiErrorModelFromJson(json);

@@ -135,6 +135,50 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
   }
 
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      );
+  }
+
+  void _showFieldErrors(Map<String, List<String>> fieldErrors) {
+    String? emailError;
+    String? phoneError;
+    String? nationalIdError;
+    final otherErrors = <String>[];
+
+    for (final MapEntry(:key, value: messages) in fieldErrors.entries) {
+      if (messages.isEmpty) continue;
+      final message = messages.join('\n');
+      switch (key.toLowerCase()) {
+        case 'email':
+          emailError = message;
+        case 'phonenumber':
+          phoneError = message;
+        case 'nationalid':
+          nationalIdError = message;
+        default:
+          otherErrors.add(message);
+      }
+    }
+
+    setState(() {
+      _serverEmailError = emailError;
+      _serverPhoneError = phoneError;
+      _serverNationalIdError = nationalIdError;
+    });
+
+    if (emailError != null || phoneError != null) {
+      _goToPage(0);
+    } else if (nationalIdError != null) {
+      _goToPage(1);
+    }
+
+    if (otherErrors.isNotEmpty) _showErrorSnackBar(otherErrors.join('\n'));
+  }
+
   void _handleCreateAccount() {
     if (_selectedDateOfBirth == null || _selectedGender == null) return;
 
@@ -193,7 +237,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
               predicate: (_) => false,
             );
           },
-          failure: (error) {
+          failure: (error, fieldErrors) {
+            if (fieldErrors != null &&
+                fieldErrors.values.any((messages) => messages.isNotEmpty)) {
+              _showFieldErrors(fieldErrors);
+              return;
+            }
+
             final lowerError = error.toLowerCase();
             final isEmailError = lowerError.contains('email');
             final isPhoneError =
@@ -215,14 +265,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               });
               _goToPage(1);
             } else {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text(error),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
+              _showErrorSnackBar(error);
             }
           },
         );

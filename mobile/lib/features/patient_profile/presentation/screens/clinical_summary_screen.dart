@@ -98,7 +98,7 @@ class ClinicalSummaryScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              success: (profile, isUpdating, updateError) {
+              success: (profile, isUpdating, updateError, updateFieldErrors) {
                 final summary = profile.clinicalSummary;
                 final isEmpty = ClinicalCategoryType.values.every(
                   (category) => _getItems(summary, category).isEmpty,

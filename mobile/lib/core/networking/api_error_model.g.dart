@@ -7,7 +7,24 @@ part of 'api_error_model.dart';
 // **************************************************************************
 
 ApiErrorModel _$ApiErrorModelFromJson(Map<String, dynamic> json) =>
-    ApiErrorModel(message: json['message'] as String?);
+    ApiErrorModel(
+      success: json['success'] as bool?,
+      statusCode: (json['statusCode'] as num?)?.toInt(),
+      code: json['code'] as String?,
+      message: json['message'] as String?,
+      errors: (json['errors'] as Map<String, dynamic>?)?.map(
+        (k, e) =>
+            MapEntry(k, (e as List<dynamic>).map((e) => e as String).toList()),
+      ),
+      traceId: json['traceId'] as String?,
+    );
 
 Map<String, dynamic> _$ApiErrorModelToJson(ApiErrorModel instance) =>
-    <String, dynamic>{'message': instance.message};
+    <String, dynamic>{
+      'success': instance.success,
+      'statusCode': instance.statusCode,
+      'code': instance.code,
+      'message': instance.message,
+      'errors': instance.errors,
+      'traceId': instance.traceId,
+    };

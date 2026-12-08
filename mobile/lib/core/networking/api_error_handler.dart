@@ -5,8 +5,9 @@ import 'package:healthcare_app/core/networking/api_error_model.dart';
 class ApiErrorHandler {
   final String message;
   final int? status;
+  final Map<String, List<String>>? fieldErrors;
 
-  const ApiErrorHandler._(this.message, this.status);
+  const ApiErrorHandler._(this.message, this.status, [this.fieldErrors]);
 
   static ApiErrorHandler handle(Object error) {
     if (error is DioException) {
@@ -56,6 +57,16 @@ class ApiErrorHandler {
 
     if (data is Map<String, dynamic>) {
       final apiErrorModel = ApiErrorModel.fromJson(data);
+      final fieldMessages = apiErrorModel.errors?.values
+          .expand((messages) => messages)
+          .join('\n');
+      if (!(fieldMessages.isNullOrEmpty())) {
+        return ApiErrorHandler._(
+          fieldMessages!,
+          statusCode,
+          apiErrorModel.errors,
+        );
+      }
       if (!(apiErrorModel.message.isNullOrEmpty())) {
         return ApiErrorHandler._(apiErrorModel.message!, statusCode);
       }
