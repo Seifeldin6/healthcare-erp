@@ -241,6 +241,101 @@ public class DependentConsultationTests : IClassFixture<LegalTestWebApplicationF
                 .RequestedByGuardian(guardian, Guid.NewGuid(), 0m, DateTimeOffset.UtcNow)).Code);
     }
 
+    [Fact]
+    public async Task ChildWeight_AcceptsAtMostTwoDecimals()
+    {
+        var s = new ScenarioHelper(_factory);
+        var family = await FamilyAsync(s);
+        var request = new CreateConsultationRequest(ConsultationsDbSeeder.DefaultConsultantProfileId, "Ear pain since this morning", true,
+            DependentPatientId: family.ChildId, DependentWeightKg: 12.345m);
+
+        await ScenarioHelper.AssertErrorAsync(await family.Mother.Client.PostAsJsonAsync(Consultations, request, Json), HttpStatusCode.BadRequest, "VALIDATION_ERROR");
+        var created = await family.Mother.Client.PostAsJsonAsync(Consultations, request with { DependentWeightKg = 12.35m }, Json);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(12.35m, (await created.Content.ReadFromJsonAsync<ConsultationResponse>(Json))!.DependentWeightKg);
+    }
+
+    [Fact]
+    public async Task ChildConsultation_RejectedCancelledAndExpired_ReachEveryGuardian_WithTheFreeTextReasonOnlyForTheActingOne()
+    {
+        var s = new ScenarioHelper(_factory);
+        var family = await FamilyAsync(s);
+        var consultant = await s.LoginAsync("consultant@erp.local");
+        await ScenarioHelper.AcceptAllPendingAsync(consultant);
+        var request = new CreateConsultationRequest(ConsultationsDbSeeder.DefaultConsultantProfileId, "Rash on both arms", true,
+            DependentPatientId: family.ChildId, DependentWeightKg: 18m);
+
+        async Task<Guid> RequestAsync()
+        {
+            var created = await family.Mother.Client.PostAsJsonAsync(Consultations, request, Json);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            return (await created.Content.ReadFromJsonAsync<ConsultationResponse>(Json))!.Id;
+        }
+
+        var rejected = await RequestAsync();
+        Assert.Equal(HttpStatusCode.OK, (await consultant.PostAsJsonAsync($"{Consultations}/{rejected}/reject", new RejectConsultationRequest("Outside my specialty"), Json)).StatusCode);
+
+        var cancelled = await RequestAsync();
+        var reason = $"Grandmother took her to a clinic {Guid.NewGuid().ToString("N")[..6]}";
+        Assert.Equal(HttpStatusCode.OK, (await family.Mother.Client.PostAsJsonAsync($"{Consultations}/{cancelled}/cancel", new CancelConsultationRequest(reason), Json)).StatusCode);
+
+        var expired = await RequestAsync();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
+            await db.Consultations.Where(c => c.Id == expired)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(c => c.ExpiresAtUtc, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            var cleanup = scope.ServiceProvider.GetServices<Microsoft.Extensions.Hosting.IHostedService>()
+                .OfType<Erp.Modules.Consultations.Services.ExpiredSlotCleanupService>().Single();
+            Assert.True(await cleanup.ExpireUnansweredRequestsAsync(CancellationToken.None) >= 1);
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var core = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
+            foreach (var (type, id) in new[] { ("CONSULTATION_REJECTED", rejected), ("CONSULTATION_CANCELLED", cancelled), ("CONSULTATION_EXPIRED", expired) })
+            {
+                var mother = Assert.Single(await NotificationsAsync(core, family.Mother.UserId, type, id));
+                var father = Assert.Single(await NotificationsAsync(core, family.Father.UserId, type, id));
+                Assert.Contains(family.FirstName, mother.Message);
+                Assert.Contains(family.FirstName, father.Message);
+                Assert.Contains(PatientNotificationFanOut.DependentMetadataKey, father.MetadataJson!);
+                Assert.DoesNotContain("Reason:", father.Message);
+            }
+
+            var motherCancel = Assert.Single(await NotificationsAsync(core, family.Mother.UserId, "CONSULTATION_CANCELLED", cancelled));
+            var fatherCancel = Assert.Single(await NotificationsAsync(core, family.Father.UserId, "CONSULTATION_CANCELLED", cancelled));
+            Assert.Contains(reason, motherCancel.Message);
+            Assert.Contains(reason, motherCancel.MetadataJson!);
+            Assert.DoesNotContain(reason, fatherCancel.Message);
+            Assert.DoesNotContain(reason, fatherCancel.MetadataJson!);
+            Assert.Contains("Reason:", Assert.Single(await NotificationsAsync(core, family.Mother.UserId, "CONSULTATION_EXPIRED", expired)).Message);
+        }
+    }
+
+    private sealed record Family(AppPatient Mother, AppPatient Father, Guid ChildId, string FirstName);
+
+    private async Task<Family> FamilyAsync(ScenarioHelper s)
+    {
+        var tenant = await s.ProvisionTenantAsync();
+        var consent = await PatientRegistryTests.HealthConsentAsync(s);
+        var mother = await RegisterAppPatientAsync(s, new DateOnly(1989, 3, 3));
+        var father = await RegisterAppPatientAsync(s, new DateOnly(1986, 7, 7));
+        foreach (var parent in new[] { mother, father })
+            Assert.Equal(HttpStatusCode.OK, (await tenant.Reception.Client.PostAsJsonAsync("/api/v1/tenant/patients",
+                PatientRegistryTests.NewPatient(consent, parent.DateOfBirth) with { NationalId = parent.NationalId }, Json)).StatusCode);
+
+        var firstName = "Lina" + Guid.NewGuid().ToString("N")[..4];
+        var linked = await tenant.Reception.Client.PostAsJsonAsync($"/api/v1/tenant/patients/{mother.PatientId}/dependents",
+            new LinkDependentRequest(GuardianRelationship.Parent, NewDependent: new NewDependentInput($"{firstName} Child",
+                DateOnly.FromDateTime(DateTime.UtcNow).AddYears(-6), Gender.Female, consent)), Json);
+        Assert.Equal(HttpStatusCode.Created, linked.StatusCode);
+        var childId = (await linked.Content.ReadFromJsonAsync<DependentLinkResponse>(Json))!.DependentPatientId;
+        Assert.Equal(HttpStatusCode.Created, (await tenant.Reception.Client.PostAsJsonAsync($"/api/v1/tenant/patients/{father.PatientId}/dependents",
+            new LinkDependentRequest(GuardianRelationship.Parent, DependentPatientId: childId), Json)).StatusCode);
+        return new Family(mother, father, childId, firstName);
+    }
+
     private static async Task<List<Erp.Modules.Core.Entities.Notification>> NotificationsAsync(CoreDbContext db, Guid userId, string type, Guid consultationId)
         => (await db.Notifications.AsNoTracking().Where(n => n.RecipientUserId == userId && n.Type == type).ToListAsync())
             .Where(n => n.MetadataJson is not null && n.MetadataJson.Contains(consultationId.ToString()))

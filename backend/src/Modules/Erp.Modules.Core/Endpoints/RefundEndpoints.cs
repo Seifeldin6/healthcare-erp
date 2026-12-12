@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Erp.Modules.Core.Endpoints;
 
@@ -41,7 +42,7 @@ public static class RefundEndpoints
             .AllowWhenModuleReadOnly()
             .RequirePaymentGateway()
             .WithName("TenantApproveRefund")
-            .WithErrorCodes("PAYMENT_NOT_FOUND", "REFUND_APPROVAL_NOT_PERMITTED", "APPROVAL_CODE_REQUIRED", "APPROVAL_CODE_LOCKED", "INVALID_APPROVAL_CODE", "PAYMENT_ALREADY_REFUNDED", "INVALID_PAYMENT_STATE", "PAYMENT_TRANSACTION_ID_MISSING", "REFUND_GATEWAY_FAILED")
+            .WithErrorCodes("PAYMENT_NOT_FOUND", "REFUND_APPROVAL_NOT_PERMITTED", "APPROVAL_CODE_REQUIRED", "APPROVAL_CODE_LOCKED", "INVALID_APPROVAL_CODE", "PAYMENT_ALREADY_REFUNDED", "INVALID_PAYMENT_STATE", "PAYMENT_TRANSACTION_ID_MISSING", "REFUND_GATEWAY_FAILED", "PAYMENT_REQUIRES_MANUAL_REVIEW")
             .Produces<AdminPaymentEndpoints.AdminPaymentResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
@@ -86,7 +87,7 @@ public static class RefundEndpoints
             .AllowWhenModuleReadOnly()
             .RequirePaymentGateway()
             .WithName("ConsultantApproveRefund")
-            .WithErrorCodes("PAYMENT_NOT_FOUND", "PAYMENT_ALREADY_REFUNDED", "INVALID_PAYMENT_STATE", "PAYMENT_TRANSACTION_ID_MISSING", "REFUND_GATEWAY_FAILED")
+            .WithErrorCodes("PAYMENT_NOT_FOUND", "PAYMENT_ALREADY_REFUNDED", "INVALID_PAYMENT_STATE", "PAYMENT_TRANSACTION_ID_MISSING", "REFUND_GATEWAY_FAILED", "PAYMENT_REQUIRES_MANUAL_REVIEW")
             .Produces<AdminPaymentEndpoints.AdminPaymentResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
@@ -183,31 +184,16 @@ public static class RefundEndpoints
                 return Results.Json(ErrorResponse.Forbidden("Refunds for this tenant can only be approved by the tenant admin.", code: "REFUND_APPROVAL_NOT_PERMITTED", traceId: traceId), statusCode: StatusCodes.Status403Forbidden);
         }
 
-        Func<Payment, Task<IResult?>>? beforeClaim = null;
-        Guid? usedCodeId = null;
-        if (isReception && mode == RefundApprovalMode.ReceptionWithApprovalCode)
-        {
-            beforeClaim = async payment =>
-            {
-                var (result, codeId) = await approvalCodes.ConsumeAsync(payment, tenantId, request?.ApprovalCode, currentUser.UserId.Value, ct);
-                usedCodeId = codeId;
-                return result switch
-                {
-                    ApprovalCodeCheck.Accepted => null,
-                    ApprovalCodeCheck.Missing => Results.BadRequest(ErrorResponse.BadRequest("An approval code is required to approve this refund.", code: "APPROVAL_CODE_REQUIRED", traceId: traceId)),
-                    ApprovalCodeCheck.Locked => Results.Json(ErrorResponse.Forbidden("This approval code is locked after too many failed attempts. Ask for a new code.", code: "APPROVAL_CODE_LOCKED", traceId: traceId), statusCode: StatusCodes.Status403Forbidden),
-                    _ => Results.Json(ErrorResponse.Forbidden("The approval code is invalid, expired, already used, or not issued for this payment.", code: "INVALID_APPROVAL_CODE", traceId: traceId), statusCode: StatusCodes.Status403Forbidden)
-                };
-            };
-        }
+        var codeRequirement = isReception && mode == RefundApprovalMode.ReceptionWithApprovalCode
+            ? new ApprovalCodeRequirement(tenantId, request?.ApprovalCode, approvalCodes)
+            : null;
 
         // Tenant routes refund hospital booking payments only; consultation refunds belong to the consultant.
         return await ExecuteAtomicRefundAsync(
             paymentId,
             request,
             payment => payment.TenantId == tenantId && payment.ReferenceModule == ModuleNames.HospitalBookings,
-            beforeClaim,
-            () => usedCodeId,
+            codeRequirement,
             currentUser,
             db,
             consultationReader,
@@ -235,7 +221,6 @@ public static class RefundEndpoints
             request,
             payment => payment.ReferenceModule == ModuleNames.Consultations && payment.ProviderUserId == userId,
             null,
-            () => null,
             currentUser,
             db,
             consultationReader,
@@ -248,8 +233,7 @@ public static class RefundEndpoints
         Guid paymentId,
         ApproveRefundRequest? request,
         Func<Payment, bool> ownershipGuard,
-        Func<Payment, Task<IResult?>>? beforeClaim,
-        Func<Guid?> usedApprovalCodeId,
+        ApprovalCodeRequirement? codeRequirement,
         ICurrentUserService currentUser,
         CoreDbContext db,
         IConsultantMetricsReader consultationReader,
@@ -293,39 +277,72 @@ public static class RefundEndpoints
         if (string.IsNullOrWhiteSpace(payment.GatewayTransactionId))
             return Results.Conflict(ErrorResponse.Conflict("This payment has no gateway transaction id yet. Record the reconciled transaction id before refunding.", code: "PAYMENT_TRANSACTION_ID_MISSING", traceId: httpContext.TraceIdentifier));
 
-        if (beforeClaim is not null)
-        {
-            var rejection = await beforeClaim(payment);
-            if (rejection is not null)
-                return rejection;
-        }
-
         var priorStatus = payment.Status;
-        var claimNow = DateTimeOffset.UtcNow;
+        var approverId = currentUser.UserId.Value;
+        var traceId = httpContext.TraceIdentifier;
+        Guid? usedCodeId = null;
+        DateTimeOffset claimStamp;
 
-        // Atomically claim the payment before invoking the external payment gateway to prevent double refunds.
-        var claimed = await db.Payments
-            .Where(p => p.Id == paymentId &&
-                        !p.IsDeleted &&
-                        (p.Status == PaymentStatus.RefundPending ||
-                         p.Status == PaymentStatus.RequiresManualReview ||
-                         (allowPaid && p.Status == PaymentStatus.Paid)))
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(p => p.Status, PaymentStatus.Refunding)
-                .SetProperty(p => p.UpdatedAt, claimNow), ct);
-
-        if (claimed == 0)
+        // From the claim on, a client disconnect no longer interrupts the refund: the claim, the gateway call and every
+        // write that records its outcome use CancellationToken.None, so the payment never stays Refunding because the
+        // request was aborted. The approval code is used in the claim's transaction: a claim that loses a race rolls the
+        // code back with it, and a code can approve only the one refund it was claimed with.
+        await using (var claimTransaction = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
-            var latestStatus = await db.Payments
+            if (codeRequirement is not null)
+            {
+                var use = await codeRequirement.Codes.UseInTransactionAsync(
+                    codeRequirement.TenantId,
+                    new RefundApprovalTarget(RefundApprovalTargets.GatewayPayment, payment.Id),
+                    codeRequirement.SubmittedCode,
+                    approverId,
+                    CancellationToken.None);
+                if (use.Result != RefundApprovalCodeCheck.Accepted)
+                {
+                    // Failed attempts, the lockout counter and their audit rows persist.
+                    await claimTransaction.CommitAsync(CancellationToken.None);
+                    return ApprovalCodeRejection(use.Result, traceId);
+                }
+
+                usedCodeId = use.CodeId;
+            }
+
+            var claimed = await db.Payments
+                .Where(p => p.Id == paymentId &&
+                            !p.IsDeleted &&
+                            (p.Status == PaymentStatus.RefundPending ||
+                             p.Status == PaymentStatus.RequiresManualReview ||
+                             (allowPaid && p.Status == PaymentStatus.Paid)))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(p => p.Status, PaymentStatus.Refunding)
+                    .SetProperty(p => p.UpdatedAt, DateTimeOffset.UtcNow), CancellationToken.None);
+
+            if (claimed == 0)
+            {
+                await claimTransaction.RollbackAsync(CancellationToken.None);
+                db.ChangeTracker.Clear();
+
+                var latestStatus = await db.Payments
+                    .AsNoTracking()
+                    .Where(p => p.Id == paymentId && !p.IsDeleted)
+                    .Select(p => (PaymentStatus?)p.Status)
+                    .FirstOrDefaultAsync(CancellationToken.None);
+
+                if (latestStatus is PaymentStatus.Refunded or PaymentStatus.Refunding)
+                    return Results.Conflict(ErrorResponse.Conflict("This payment has already been refunded or is currently being refunded.", code: "PAYMENT_ALREADY_REFUNDED", traceId: traceId));
+
+                return Results.Conflict(ErrorResponse.Conflict($"Payment cannot be refunded from status '{latestStatus}'.", code: "INVALID_PAYMENT_STATE", traceId: traceId));
+            }
+
+            // The stored stamp identifies this request's claim: a revert or a move to manual review touches only this
+            // claim, never one a later approver made after the sweeper released it.
+            claimStamp = await db.Payments
                 .AsNoTracking()
-                .Where(p => p.Id == paymentId && !p.IsDeleted)
-                .Select(p => (PaymentStatus?)p.Status)
-                .FirstOrDefaultAsync(ct);
+                .Where(p => p.Id == paymentId)
+                .Select(p => p.UpdatedAt)
+                .FirstAsync(CancellationToken.None);
 
-            if (latestStatus is PaymentStatus.Refunded or PaymentStatus.Refunding)
-                return Results.Conflict(ErrorResponse.Conflict("This payment has already been refunded or is currently being refunded.", code: "PAYMENT_ALREADY_REFUNDED", traceId: httpContext.TraceIdentifier));
-
-            return Results.Conflict(ErrorResponse.Conflict($"Payment cannot be refunded from status '{latestStatus}'.", code: "INVALID_PAYMENT_STATE", traceId: httpContext.TraceIdentifier));
+            await claimTransaction.CommitAsync(CancellationToken.None);
         }
 
         var reason = !string.IsNullOrWhiteSpace(request?.Reason)
@@ -341,27 +358,31 @@ public static class RefundEndpoints
                 payment.Amount,
                 reason,
                 payment.Id.ToString(),
-                ct);
+                CancellationToken.None);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception)
         {
-            await RevertClaimedStatusAsync(db, paymentId, priorStatus, CancellationToken.None);
-            return Results.Conflict(ErrorResponse.Conflict(RefundGatewayFailedMessage, code: "REFUND_GATEWAY_FAILED", traceId: httpContext.TraceIdentifier));
+            // A timeout or lost response is an unknown outcome: the refund may have gone through, so it is never reported
+            // as "no refund". The claim goes to manual review instead of back to its prior status.
+            return await UnknownRefundOutcomeAsync(db, httpContext, payment, claimStamp, approverId, traceId);
         }
 
-        if (!gatewayResult.Success || string.IsNullOrWhiteSpace(gatewayResult.RefundReferenceId))
+        if (!gatewayResult.Success)
         {
-            await RevertClaimedStatusAsync(db, paymentId, priorStatus, ct);
-            return Results.Conflict(ErrorResponse.Conflict(RefundGatewayFailedMessage, code: "REFUND_GATEWAY_FAILED", traceId: httpContext.TraceIdentifier));
+            await RevertClaimedStatusAsync(db, paymentId, claimStamp, priorStatus, CancellationToken.None);
+            return Results.Conflict(ErrorResponse.Conflict(RefundGatewayFailedMessage, code: "REFUND_GATEWAY_FAILED", traceId: traceId));
         }
+
+        // The gateway reported success without a refund reference, so the refund cannot be recorded or reconciled.
+        if (string.IsNullOrWhiteSpace(gatewayResult.RefundReferenceId))
+            return await UnknownRefundOutcomeAsync(db, httpContext, payment, claimStamp, approverId, traceId);
 
         var completedAt = DateTimeOffset.UtcNow;
-        var approverId = currentUser.UserId.Value;
 
         // The Refunded status, its audit row and the event that updates the booking or consultation commit together.
         await using (var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None))
         {
-            await db.Payments
+            var completed = await db.Payments
                 .Where(p => p.Id == paymentId && !p.IsDeleted && p.Status == PaymentStatus.Refunding)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(p => p.Status, PaymentStatus.Refunded)
@@ -370,6 +391,23 @@ public static class RefundEndpoints
                     .SetProperty(p => p.RefundedAtUtc, completedAt)
                     .SetProperty(p => p.RefundApprovedByUserId, approverId)
                     .SetProperty(p => p.UpdatedAt, completedAt), CancellationToken.None);
+
+            if (completed == 0)
+            {
+                // The payment left Refunding while the gateway call ran: the sweeper moved it to manual review, or another
+                // approver re-claimed it, completed it or had its own claim reverted. If it is not Refunded yet, the refund
+                // confirmed here is kept on the payment in manual review, but nothing downstream is completed: approving
+                // the refund again replays the same gateway refund (same idempotency key) and completes it once.
+                var noted = await RecordRefundOutsideClaimAsync(db, payment, gatewayResult.RefundReferenceId, approverId, completedAt);
+                await transaction.CommitAsync(CancellationToken.None);
+                if (!noted)
+                    return Results.Conflict(ErrorResponse.Conflict("This payment has already been refunded or is currently being refunded.", code: "PAYMENT_ALREADY_REFUNDED", traceId: traceId));
+
+                return Results.Conflict(ErrorResponse.Conflict(
+                    "The refund went through at the gateway, but the payment was moved to manual review meanwhile. Review it and approve the refund again to complete it.",
+                    code: "PAYMENT_REQUIRES_MANUAL_REVIEW",
+                    traceId: traceId));
+            }
 
             db.AuditLogs.Add(AuditLog.Create(
                 approverId,
@@ -385,7 +423,7 @@ public static class RefundEndpoints
                     RefundReferenceId = gatewayResult.RefundReferenceId,
                     RefundedAtUtc = completedAt,
                     ApprovedByRole = currentUser.Role,
-                    ApprovalCodeId = usedApprovalCodeId()
+                    ApprovalCodeId = usedCodeId
                 }),
                 reason));
 
@@ -405,20 +443,155 @@ public static class RefundEndpoints
             await transaction.CommitAsync(CancellationToken.None);
         }
 
-        await events.FlushPendingAsync(ct);
+        await events.FlushPendingAsync(CancellationToken.None);
 
-        var refreshed = await AdminPaymentEndpoints.ProjectAndEnrichSinglePaymentAsync(paymentId, db, ct);
+        var refreshed = await AdminPaymentEndpoints.ProjectAndEnrichSinglePaymentAsync(paymentId, db, CancellationToken.None);
         return Results.Ok(refreshed);
     }
 
+    // A refund the gateway confirmed is never left on a payment that is neither Refunded nor flagged for review: unless the
+    // payment is already Refunded, it is moved (or kept) in manual review with the gateway refund reference. Returns false
+    // when the payment is already Refunded, so nothing is recorded.
+    private static async Task<bool> RecordRefundOutsideClaimAsync(
+        CoreDbContext db,
+        Payment payment,
+        string refundReferenceId,
+        Guid approverId,
+        DateTimeOffset completedAt)
+    {
+        var currentStatus = await db.Payments
+            .AsNoTracking()
+            .Where(p => p.Id == payment.Id && !p.IsDeleted)
+            .Select(p => (PaymentStatus?)p.Status)
+            .FirstOrDefaultAsync(CancellationToken.None);
+        if (currentStatus is null or PaymentStatus.Refunded)
+            return false;
+
+        var note = $"The gateway completed refund {refundReferenceId} after this payment left the refund claim. Approve the refund again to complete it; the gateway replays the same refund.";
+        var noted = await db.Payments
+            .Where(p => p.Id == payment.Id && !p.IsDeleted && p.Status != PaymentStatus.Refunded)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(p => p.Status, PaymentStatus.RequiresManualReview)
+                .SetProperty(p => p.RefundReferenceId, refundReferenceId)
+                .SetProperty(p => p.ManualReviewReason, note)
+                .SetProperty(p => p.UpdatedAt, completedAt), CancellationToken.None);
+        if (noted == 0)
+            return false;
+
+        db.AuditLogs.Add(AuditLog.Create(
+            approverId,
+            payment.TenantId,
+            ModuleNames.Core,
+            "Payment",
+            payment.Id.ToString(),
+            AuditActionType.RefundCompletedDuringManualReview,
+            JsonSerializer.Serialize(new { Status = currentStatus.Value.ToString() }),
+            JsonSerializer.Serialize(new { Status = PaymentStatus.RequiresManualReview.ToString(), RefundReferenceId = refundReferenceId }),
+            note));
+        await db.SaveChangesAsync(CancellationToken.None);
+        return true;
+    }
+
+    private const string UnknownRefundOutcomeReason = "The payment gateway did not confirm the refund (timeout, lost response or missing refund reference); verify the refund status with the gateway before approving it again.";
+
+    // Moves this request's own claim to manual review and notifies the refund owners, as the stuck-refund sweeper does.
+    // Approving the refund again replays the same gateway refund (same idempotency key), so it can never refund twice.
+    private static async Task<IResult> UnknownRefundOutcomeAsync(
+        CoreDbContext db,
+        HttpContext httpContext,
+        Payment payment,
+        DateTimeOffset claimStamp,
+        Guid approverId,
+        string traceId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        int moved;
+        await using (var transaction = await db.Database.BeginTransactionAsync(CancellationToken.None))
+        {
+            moved = await db.Payments
+                .Where(p => p.Id == payment.Id && !p.IsDeleted && p.Status == PaymentStatus.Refunding && p.UpdatedAt == claimStamp)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(p => p.Status, PaymentStatus.RequiresManualReview)
+                    .SetProperty(p => p.ManualReviewReason, UnknownRefundOutcomeReason)
+                    .SetProperty(p => p.UpdatedAt, now), CancellationToken.None);
+
+            if (moved > 0)
+            {
+                db.AuditLogs.Add(AuditLog.Create(
+                    approverId,
+                    payment.TenantId,
+                    ModuleNames.Core,
+                    "Payment",
+                    payment.Id.ToString(),
+                    AuditActionType.PaymentRequiresManualReview,
+                    JsonSerializer.Serialize(new { Status = PaymentStatus.Refunding.ToString() }),
+                    JsonSerializer.Serialize(new { Status = PaymentStatus.RequiresManualReview.ToString() }),
+                    UnknownRefundOutcomeReason));
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+
+        if (moved == 0)
+        {
+            // The claim is no longer this request's: another approver holds or completed it, or the sweeper moved it.
+            var latestStatus = await db.Payments
+                .AsNoTracking()
+                .Where(p => p.Id == payment.Id && !p.IsDeleted)
+                .Select(p => (PaymentStatus?)p.Status)
+                .FirstOrDefaultAsync(CancellationToken.None);
+            if (latestStatus is PaymentStatus.Refunded or PaymentStatus.Refunding)
+                return Results.Conflict(ErrorResponse.Conflict("This payment has already been refunded or is currently being refunded.", code: "PAYMENT_ALREADY_REFUNDED", traceId: traceId));
+        }
+        else
+        {
+            // The state change is committed; a failed notification must not turn it into an error response.
+            try
+            {
+                var recipients = await StuckRefundSweeper.ResolveRefundOwnersAsync(db, payment.ReferenceModule, payment.TenantId, payment.ProviderUserId, CancellationToken.None);
+                await httpContext.RequestServices.GetRequiredService<NotificationDispatcher>().DispatchManyAsync(
+                    recipients,
+                    "REFUND_STUCK",
+                    "Refund needs review",
+                    "A refund did not complete at the payment gateway and was moved to manual review.",
+                    JsonSerializer.Serialize(new { PaymentId = payment.Id, payment.ReferenceModule, payment.ReferenceEntityId }),
+                    CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                httpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger(typeof(RefundEndpoints))
+                    .LogWarning(ex, "Failed to notify the refund owners of payment {PaymentId} moved to manual review.", payment.Id);
+            }
+        }
+
+        return Results.Conflict(ErrorResponse.Conflict(
+            "The payment gateway did not confirm the refund, so the payment was moved to manual review. Verify the refund with the gateway, then approve it again.",
+            code: "PAYMENT_REQUIRES_MANUAL_REVIEW",
+            traceId: traceId));
+    }
+
+    private static IResult ApprovalCodeRejection(RefundApprovalCodeCheck result, string traceId)
+        => result switch
+        {
+            RefundApprovalCodeCheck.Missing => Results.BadRequest(ErrorResponse.BadRequest("An approval code is required to approve this refund.", code: "APPROVAL_CODE_REQUIRED", traceId: traceId)),
+            RefundApprovalCodeCheck.Locked => Results.Json(ErrorResponse.Forbidden("This approval code is locked after too many failed attempts. Ask for a new code.", code: "APPROVAL_CODE_LOCKED", traceId: traceId), statusCode: StatusCodes.Status403Forbidden),
+            _ => Results.Json(ErrorResponse.Forbidden("The approval code is invalid, expired, already used, or not issued for this payment.", code: "INVALID_APPROVAL_CODE", traceId: traceId), statusCode: StatusCodes.Status403Forbidden)
+        };
+
+    private sealed record ApprovalCodeRequirement(Guid TenantId, string? SubmittedCode, RefundApprovalCodeService Codes);
+
+    // Reverts only this request's own claim (matched by its stamp), never a claim another approver made meanwhile.
     private static Task RevertClaimedStatusAsync(
         CoreDbContext db,
         Guid paymentId,
+        DateTimeOffset claimStamp,
         PaymentStatus priorStatus,
         CancellationToken ct)
     {
         return db.Payments
-            .Where(p => p.Id == paymentId && !p.IsDeleted && p.Status == PaymentStatus.Refunding)
+            .Where(p => p.Id == paymentId && !p.IsDeleted && p.Status == PaymentStatus.Refunding && p.UpdatedAt == claimStamp)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(p => p.Status, priorStatus)
                 .SetProperty(p => p.UpdatedAt, DateTimeOffset.UtcNow), ct);

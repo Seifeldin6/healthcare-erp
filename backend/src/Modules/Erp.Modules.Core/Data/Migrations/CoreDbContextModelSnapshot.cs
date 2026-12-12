@@ -836,6 +836,9 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<Guid>("LegalDocumentId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("NotificationsCompletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PublicationReason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -1218,11 +1221,6 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("LegacyNationalId")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("NationalId");
-
                     b.Property<Guid?>("MergedIntoPatientId")
                         .HasColumnType("uuid");
 
@@ -1283,10 +1281,6 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DateOfBirth");
-
-                    b.HasIndex("LegacyNationalId")
-                        .HasDatabaseName("IX_patients_legacy_national_id_pending")
-                        .HasFilter("\"NationalId\" IS NOT NULL");
 
                     b.HasIndex("MergedIntoPatientId")
                         .HasFilter("\"MergedIntoPatientId\" IS NOT NULL");
@@ -1979,6 +1973,10 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<string>("CodeHash")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -2005,11 +2003,16 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<Guid>("IssuedByUserId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("PaymentId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTimeOffset?>("RevokedAtUtc")
                         .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -2030,7 +2033,7 @@ namespace Erp.Modules.Core.Data.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("PaymentId", "ExpiresAtUtc");
+                    b.HasIndex("TargetType", "TargetId", "ExpiresAtUtc");
 
                     b.ToTable("refund_approval_codes", "core");
                 });

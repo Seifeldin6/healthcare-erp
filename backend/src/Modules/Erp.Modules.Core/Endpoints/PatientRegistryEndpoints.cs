@@ -703,6 +703,7 @@ public static class PatientRegistryEndpoints
         MergePatientsRequest request,
         ICurrentUserService currentUser,
         CoreDbContext db,
+        IOpenAdmissionReader openAdmissions,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -737,6 +738,18 @@ public static class PatientRegistryEndpoints
                 traceId: httpContext.TraceIdentifier));
         }
 
+        // Inpatient keeps one open admission per patient, so when both records are in hospital the duplicate's open
+        // admission stays on the duplicate. The set is fixed here and carried in the event, so Inpatient and Accounting
+        // keep the same admissions (and their charges) on the duplicate; the desk is told in the response.
+        var warnings = new List<string>();
+        IReadOnlyList<Guid> keptAdmissionIds = [];
+        var sourceOpenAdmissions = await openAdmissions.GetOpenAdmissionIdsAsync(tenantId, sourceId, ct);
+        if (sourceOpenAdmissions.Count > 0 && (await openAdmissions.GetOpenAdmissionIdsAsync(tenantId, targetId, ct)).Count > 0)
+        {
+            keptAdmissionIds = sourceOpenAdmissions;
+            warnings.Add(SourceOpenAdmissionKeptWarning);
+        }
+
         var now = DateTimeOffset.UtcNow;
         var merge = PatientMerge.Create(tenantId, sourceId, targetId, request.Reason.Trim(), staffUserId, now);
         source.MarkMergedInto(targetId, now);
@@ -746,7 +759,7 @@ public static class PatientRegistryEndpoints
             JsonSerializer.Serialize(new { SourcePatientId = sourceId, MergedIntoPatientId = (Guid?)null }),
             JsonSerializer.Serialize(new { SourcePatientId = sourceId, TargetPatientId = targetId }),
             merge.Reason));
-        db.AddIntegrationEvent(new PatientsMergedIntegrationEvent(merge.Id, tenantId, sourceId, targetId, staffUserId, now));
+        db.AddIntegrationEvent(new PatientsMergedIntegrationEvent(merge.Id, tenantId, sourceId, targetId, staffUserId, now, keptAdmissionIds));
 
         try
         {
@@ -758,7 +771,7 @@ public static class PatientRegistryEndpoints
         }
 
         await events.FlushPendingAsync(ct);
-        return Results.Ok(ToResponse(merge));
+        return Results.Ok(ToResponse(merge) with { Warnings = warnings });
     }
 
     private static async Task<IResult> ListMerges(
@@ -1226,5 +1239,10 @@ public static class PatientRegistryEndpoints
         Guid? UndoneByUserId,
         DateTimeOffset? UndoneAtUtc,
         string? UndoReason,
-        bool IsActive);
+        bool IsActive,
+        IReadOnlyList<string>? Warnings = null);
+
+    // Set on the merge response when both patients are in hospital at the tenant: the duplicate's open admission (and its
+    // chart, deposits and charges) stays on the duplicate until the desk discharges or cancels one of the two admissions.
+    public const string SourceOpenAdmissionKeptWarning = "SOURCE_OPEN_ADMISSION_KEPT";
 }

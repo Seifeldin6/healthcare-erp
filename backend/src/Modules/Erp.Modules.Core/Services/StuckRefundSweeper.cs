@@ -20,12 +20,14 @@ public sealed class StuckRefundSweeper
     private readonly CoreDbContext _db;
     private readonly NotificationDispatcher _notifications;
     private readonly PaymentOptions _options;
+    private readonly ILogger<StuckRefundSweeper> _logger;
 
-    public StuckRefundSweeper(CoreDbContext db, NotificationDispatcher notifications, PaymentOptions options)
+    public StuckRefundSweeper(CoreDbContext db, NotificationDispatcher notifications, PaymentOptions options, ILogger<StuckRefundSweeper> logger)
     {
         _db = db;
         _notifications = notifications;
         _options = options;
+        _logger = logger;
     }
 
     public async Task<int> SweepAsync(CancellationToken ct)
@@ -71,46 +73,70 @@ public sealed class StuckRefundSweeper
             .Select(p => new { p.Id, p.TenantId, p.ProviderUserId, p.ReferenceModule, p.ReferenceEntityId })
             .ToListAsync(ct);
 
+        // Each payment moves with its audit row in its own transaction. One that fails is logged and retried at the next
+        // pass; a failed notification is logged and never undoes the committed move. Neither stops the other payments.
         var swept = 0;
         foreach (var payment in stuck)
         {
-            var moved = await _db.Payments
-                .Where(p => p.Id == payment.Id && p.Status == fromStatus && p.UpdatedAt < cutoff)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(p => p.Status, PaymentStatus.RequiresManualReview)
-                    .SetProperty(p => p.ManualReviewReason, reason)
-                    .SetProperty(p => p.UpdatedAt, now), ct);
+            try
+            {
+                await using (var tx = await _db.Database.BeginTransactionAsync(ct))
+                {
+                    var moved = await _db.Payments
+                        .Where(p => p.Id == payment.Id && p.Status == fromStatus && p.UpdatedAt < cutoff)
+                        .ExecuteUpdateAsync(setters => setters
+                            .SetProperty(p => p.Status, PaymentStatus.RequiresManualReview)
+                            .SetProperty(p => p.ManualReviewReason, reason)
+                            .SetProperty(p => p.UpdatedAt, now), ct);
 
-            if (moved == 0)
+                    if (moved == 0)
+                        continue;
+
+                    _db.AuditLogs.Add(AuditLog.Create(
+                        null,
+                        payment.TenantId,
+                        ModuleNames.Core,
+                        "Payment",
+                        payment.Id.ToString(),
+                        AuditActionType.PaymentRequiresManualReview,
+                        JsonSerializer.Serialize(new { Status = fromStatus.ToString() }),
+                        JsonSerializer.Serialize(new { Status = PaymentStatus.RequiresManualReview.ToString() }),
+                        reason));
+                    await _db.SaveChangesAsync(ct);
+                    await tx.CommitAsync(ct);
+                }
+
+                swept++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Payment {PaymentId} could not be moved to manual review; it is retried at the next pass.", payment.Id);
+                _db.ChangeTracker.Clear();
                 continue;
+            }
 
-            swept++;
-            _db.AuditLogs.Add(AuditLog.Create(
-                null,
-                payment.TenantId,
-                ModuleNames.Core,
-                "Payment",
-                payment.Id.ToString(),
-                AuditActionType.PaymentRequiresManualReview,
-                JsonSerializer.Serialize(new { Status = fromStatus.ToString() }),
-                JsonSerializer.Serialize(new { Status = PaymentStatus.RequiresManualReview.ToString() }),
-                reason));
-            await _db.SaveChangesAsync(ct);
-
-            var recipients = await ResolveRefundOwnersAsync(payment.ReferenceModule, payment.TenantId, payment.ProviderUserId, ct);
-            await _notifications.DispatchManyAsync(
-                recipients,
-                notificationType,
-                notificationTitle,
-                notificationMessage,
-                JsonSerializer.Serialize(new { PaymentId = payment.Id, payment.ReferenceModule, payment.ReferenceEntityId }),
-                ct);
+            try
+            {
+                var recipients = await ResolveRefundOwnersAsync(_db, payment.ReferenceModule, payment.TenantId, payment.ProviderUserId, ct);
+                await _notifications.DispatchManyAsync(
+                    recipients,
+                    notificationType,
+                    notificationTitle,
+                    notificationMessage,
+                    JsonSerializer.Serialize(new { PaymentId = payment.Id, payment.ReferenceModule, payment.ReferenceEntityId }),
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "The manual review notification for payment {PaymentId} could not be sent.", payment.Id);
+                _db.ChangeTracker.Clear();
+            }
         }
 
         return swept;
     }
 
-    private async Task<IReadOnlyList<Guid>> ResolveRefundOwnersAsync(string referenceModule, Guid? tenantId, Guid? providerUserId, CancellationToken ct)
+    internal static async Task<IReadOnlyList<Guid>> ResolveRefundOwnersAsync(CoreDbContext db, string referenceModule, Guid? tenantId, Guid? providerUserId, CancellationToken ct)
     {
         if (referenceModule == ModuleNames.Consultations)
             return providerUserId.HasValue ? [providerUserId.Value] : [];
@@ -118,7 +144,7 @@ public sealed class StuckRefundSweeper
         if (!tenantId.HasValue)
             return [];
 
-        return await _db.Users
+        return await db.Users
             .AsNoTracking()
             .Where(u => u.TenantId == tenantId && u.Role == UserRole.TenantAdmin && u.IsActive && !u.IsDeleted)
             .Select(u => u.Id)

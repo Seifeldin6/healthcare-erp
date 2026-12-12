@@ -112,6 +112,12 @@ public sealed record CancelBookingRequest(
     string? CancellationReason = null,
     string? Reason = null);
 
+// The approval code is needed only from Reception when the tenant's refund mode is ReceptionWithApprovalCode.
+public sealed record DeskRefundRequest(string? ApprovalCode = null);
+
+// The plain code is returned once, to the issuer only; it is never stored or logged.
+public sealed record DeskRefundApprovalCodeResponse(Guid CodeId, Guid BookingId, string Code, DateTimeOffset ExpiresAtUtc);
+
 public sealed record BookingHistoryDto(
     Guid Id,
     string ActionType,
@@ -165,7 +171,8 @@ public sealed record BookingResponse(
     DateTimeOffset? AttendanceConfirmedAtUtc = null,
     bool IsFreeFollowUp = false,
     Guid? FollowUpOfBookingId = null,
-    Guid? CashDrawerShiftId = null);
+    Guid? CashDrawerShiftId = null,
+    DateTimeOffset? RefundedAtUtc = null);
 
 // An open (not removed) nurse assignment on a booking's care team.
 public sealed record CareTeamMemberDto(Guid AssignmentId, Guid NurseUserId, string? NurseName, DateTimeOffset AssignedAtUtc);

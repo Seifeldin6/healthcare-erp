@@ -589,7 +589,18 @@ using (var scope = app.Services.CreateScope())
                                        (app.Configuration.GetValue<bool?>("Legal:PublishPlaceholdersInDevelopment") ?? true);
         await LegalDocumentSeeder.SeedAsync(coreDb, publishLegalPlaceholders);
         await NotificationTemplateSeeder.SeedAsync(coreDb);
-        await scope.ServiceProvider.GetRequiredService<PatientIdentityBackfill>().RunAsync(CancellationToken.None);
+        if (!app.Environment.IsDevelopment() && await LegalDocumentSeeder.PublishedPlaceholderCountAsync(coreDb) is > 0 and var publishedPlaceholders)
+        {
+            if (!app.Configuration.GetValue<bool>("Legal:RetirePublishedPlaceholders"))
+            {
+                throw new InvalidOperationException(
+                    $"{publishedPlaceholders} placeholder legal document version(s) are published. Outside Development only lawyer-drafted texts may be in force: start once with Legal:RetirePublishedPlaceholders=true to retire them, then publish the lawyer-drafted versions.");
+            }
+
+            var retired = await LegalDocumentSeeder.RetirePublishedPlaceholdersAsync(coreDb);
+            app.Logger.LogWarning("Retired {Count} published placeholder legal document version(s) (Legal:RetirePublishedPlaceholders).", retired);
+        }
+
         if (!app.Environment.IsDevelopment() &&
             await LegalDocumentSeeder.AudiencesWithoutPublishedDocumentsAsync(coreDb) is { Count: > 0 } unpublishedAudiences)
         {

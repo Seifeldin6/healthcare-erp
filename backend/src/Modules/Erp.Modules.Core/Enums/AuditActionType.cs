@@ -151,5 +151,8 @@ public enum AuditActionType
     RevokeTenantHistoryAccess,
     RecordDependentWeight,
     RequestConsultationForDependent,
-    SaveDependentConsultationDocument
+    SaveDependentConsultationDocument,
+    RestoreRefundApprovalCode,
+    RefundCompletedDuringManualReview,
+    RetireLegalPlaceholder
 }

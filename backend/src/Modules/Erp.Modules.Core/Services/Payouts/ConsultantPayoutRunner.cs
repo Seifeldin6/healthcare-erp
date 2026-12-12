@@ -82,6 +82,7 @@ public sealed class ConsultantPayoutRunner
         var statements = await CreateStatementsAsync(period, now, ct);
 
         int created = 0, paid = 0, failed = 0, review = 0;
+        var claimErrors = 0;
         if (!enabled)
         {
             _logger.LogWarning(
@@ -90,10 +91,22 @@ public sealed class ConsultantPayoutRunner
         }
         else
         {
+            // One consultant whose claim or send fails is logged and never stops the others. A failed claim leaves the run
+            // open, so the next pass claims again for that consultant (claims are unique per consultant and week); a payout
+            // that failed while Processing is moved to manual review by the processing timeout.
             foreach (var consultantUserId in await EligibleConsultantsAsync(period, now, ct))
             {
-                if (await ClaimAsync(consultantUserId, period, now, ct))
-                    created++;
+                try
+                {
+                    if (await ClaimAsync(consultantUserId, period, now, ct))
+                        created++;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    claimErrors++;
+                    _db.ChangeTracker.Clear();
+                    _logger.LogError(ex, "The payout claim of consultant {ConsultantUserId} failed; it is retried at the next pass.", consultantUserId);
+                }
             }
 
             // This run's claims and any claim an interrupted run left unsent.
@@ -104,14 +117,25 @@ public sealed class ConsultantPayoutRunner
                 .ToListAsync(ct);
             foreach (var payoutId in unsent)
             {
-                switch (await SendAsync(payoutId, gateway!, now, ct))
+                try
                 {
-                    case PayoutStatus.Paid: paid++; break;
-                    case PayoutStatus.Failed: failed++; break;
-                    case PayoutStatus.RequiresManualReview: review++; break;
+                    switch (await SendAsync(payoutId, gateway!, now, ct))
+                    {
+                        case PayoutStatus.Paid: paid++; break;
+                        case PayoutStatus.Failed: failed++; break;
+                        case PayoutStatus.RequiresManualReview: review++; break;
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+                {
+                    _db.ChangeTracker.Clear();
+                    _logger.LogError(ex, "Payout {PayoutId} could not be sent; it is retried or moved to manual review by a later pass.", payoutId);
                 }
             }
         }
+
+        if (claimErrors > 0)
+            return new PayoutRunResult(period, false, enabled, released, statements, created, paid, failed, review);
 
         _db.ConsultantPayoutRuns.Add(ConsultantPayoutRun.Complete(period.WeekStartUtc, period.WeekEndUtc, enabled, statements, created, now));
         try

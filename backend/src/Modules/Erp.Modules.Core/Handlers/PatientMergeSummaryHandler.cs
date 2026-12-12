@@ -37,6 +37,11 @@ public sealed class PatientMergeSummaryHandler :
             foreach (var patientId in new[] { source, target }.Order())
                 await ClinicalSummaryLock.AcquireAsync(_db, patientId, token);
 
+            // A merge retried after the TenantAdmin undid it adds nothing; the undo handler takes the target's lock too, so
+            // it either sees the entries recorded here or the merge row is already undone when this runs.
+            if (await _db.PatientMerges.AsNoTracking().AnyAsync(m => m.Id == notification.MergeId && m.UndoneAtUtc != null, token))
+                return;
+
             var sourceSummary = await _db.PatientClinicalSummaries.AsNoTracking().FirstOrDefaultAsync(s => s.PatientId == source && !s.IsDeleted, token);
             if (sourceSummary is null)
                 return;

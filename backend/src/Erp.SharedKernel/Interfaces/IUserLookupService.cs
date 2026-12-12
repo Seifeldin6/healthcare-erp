@@ -20,6 +20,11 @@ public interface IUserLookupService
         IEnumerable<Guid> patientIds,
         Guid? tenantId,
         CancellationToken ct = default);
+
+    // True while the patient record is merged into another one (an undone merge clears it).
+    Task<bool> IsPatientMergedAsync(
+        Guid patientId,
+        CancellationToken ct = default);
 }
 
 public sealed record PatientBasicInfo(

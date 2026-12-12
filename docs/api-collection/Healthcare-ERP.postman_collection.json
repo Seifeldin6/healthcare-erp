@@ -593,6 +593,51 @@
             "body": { "mode": "raw", "raw": "{\"reason\":\"Patient request\",\"approvalCode\":\"{{approval_code}}\"}" }
           },
           "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: a cash walk-in on the released day 6 slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/walk-in",
+            "body": { "mode": "raw", "raw": "{\"patientId\":\"{{patient_id}}\",\"paymentMethod\":\"Cash\",\"scheduleSlotId\":\"{{slot_d6_a}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"walkin_m3\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: cancel the walk-in (the desk refund waits for approval)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_m3}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"cancellationReason\":\"Patient left the queue\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('cancelled', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: a desk refund without a code is refused",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_m3}}/desk-refund",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('APPROVAL_CODE_REQUIRED', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[doctor] Mode 3: the authorized doctor issues a code bound to this desk refund",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_m3}}/desk-refund/approval-codes" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('issued', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"desk_approval_code\", pm.response.json().code);"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: record the desk refund with the code",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_m3}}/desk-refund",
+            "body": { "mode": "raw", "raw": "{\"approvalCode\":\"{{desk_approval_code}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded at the desk', () => pm.response.to.have.status(200));"] } }]
         }
       ]
     },

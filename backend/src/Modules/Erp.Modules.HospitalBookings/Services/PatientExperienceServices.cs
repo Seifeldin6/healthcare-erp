@@ -148,19 +148,27 @@ public sealed class WaitlistOffers
 
 // Sends one reminder per confirmed booking, ReminderHoursBefore ahead of its start. Each booking is claimed by a
 // conditional update in the same transaction that writes the reminder event, so several API instances never send twice.
+// A booking that fails is logged and retried at the next pass; it never stops the reminders of the others.
 public sealed class BookingReminderRunner
 {
     private readonly HospitalBookingsDbContext _db;
     private readonly BookingActionTokens _tokens;
     private readonly HospitalBookingsOptions _options;
     private readonly IIntegrationEventDispatcher _events;
+    private readonly ILogger<BookingReminderRunner> _logger;
 
-    public BookingReminderRunner(HospitalBookingsDbContext db, BookingActionTokens tokens, IOptions<HospitalBookingsOptions> options, IIntegrationEventDispatcher events)
+    public BookingReminderRunner(
+        HospitalBookingsDbContext db,
+        BookingActionTokens tokens,
+        IOptions<HospitalBookingsOptions> options,
+        IIntegrationEventDispatcher events,
+        ILogger<BookingReminderRunner> logger)
     {
         _db = db;
         _tokens = tokens;
         _options = options.Value;
         _events = events;
+        _logger = logger;
     }
 
     public async Task<int> RunOnceAsync(DateTimeOffset now, CancellationToken ct)
@@ -178,29 +186,37 @@ public sealed class BookingReminderRunner
         var sent = 0;
         foreach (var booking in due)
         {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            var claimed = await _db.Bookings
-                .Where(b => b.Id == booking.Id && b.ReminderSentAtUtc == null && b.Status == BookingStatus.Confirmed)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.ReminderSentAtUtc, now), ct);
-            if (claimed == 0)
+            try
             {
-                await tx.RollbackAsync(ct);
-                continue;
-            }
+                await using var tx = await _db.Database.BeginTransactionAsync(ct);
+                var claimed = await _db.Bookings
+                    .Where(b => b.Id == booking.Id && b.ReminderSentAtUtc == null && b.Status == BookingStatus.Confirmed)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(b => b.ReminderSentAtUtc, now), ct);
+                if (claimed == 0)
+                {
+                    await tx.RollbackAsync(ct);
+                    continue;
+                }
 
-            var expires = booking.ScheduledStartUtc;
-            _db.AddIntegrationEvent(new BookingReminderDueIntegrationEvent(
-                booking.Id,
-                booking.PatientId,
-                booking.TenantId,
-                booking.HospitalCenterId,
-                booking.ScheduledStartUtc,
-                _tokens.Issue(BookingActionPurposes.ConfirmAttendance, booking.Id, expires),
-                _tokens.Issue(BookingActionPurposes.Cancel, booking.Id, expires),
-                expires));
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            sent++;
+                var expires = booking.ScheduledStartUtc;
+                _db.AddIntegrationEvent(new BookingReminderDueIntegrationEvent(
+                    booking.Id,
+                    booking.PatientId,
+                    booking.TenantId,
+                    booking.HospitalCenterId,
+                    booking.ScheduledStartUtc,
+                    _tokens.Issue(BookingActionPurposes.ConfirmAttendance, booking.Id, expires),
+                    _tokens.Issue(BookingActionPurposes.Cancel, booking.Id, expires),
+                    expires));
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                sent++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "The reminder of booking {BookingId} could not be recorded; it is retried at the next pass.", booking.Id);
+                _db.ChangeTracker.Clear();
+            }
         }
 
         if (sent > 0)

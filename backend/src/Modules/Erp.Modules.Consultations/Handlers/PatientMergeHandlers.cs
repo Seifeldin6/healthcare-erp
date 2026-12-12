@@ -30,6 +30,9 @@ public sealed class PatientMergeHandlers :
         {
             var now = DateTimeOffset.UtcNow;
             var (source, target) = (notification.SourcePatientId, notification.TargetPatientId);
+            if (!await PatientRecordMoves.MayApplyMergeAsync(_db, notification.MergeId, token))
+                return;
+
             var consultationIds = await _db.Consultations.IgnoreQueryFilters()
                 .Where(c => c.PatientId == source && (c.TenantId == null || c.TenantId == notification.TenantId))
                 .Select(c => c.Id).ToArrayAsync(token);
@@ -40,5 +43,5 @@ public sealed class PatientMergeHandlers :
 
     public Task Handle(PatientMergeUndoneIntegrationEvent notification, CancellationToken ct)
         => _db.HandleOnceAsync(notification, nameof(PatientMergeHandlers),
-            token => PatientRecordMoves.RevertAsync(_db, notification.MergeId, MovedTypes, DateTimeOffset.UtcNow, token), ct);
+            token => PatientRecordMoves.RevertAsync(_db, notification.MergeId, notification.SourcePatientId, notification.TargetPatientId, MovedTypes, DateTimeOffset.UtcNow, token), ct);
 }

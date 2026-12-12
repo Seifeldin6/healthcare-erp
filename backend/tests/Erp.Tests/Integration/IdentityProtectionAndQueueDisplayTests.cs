@@ -20,8 +20,8 @@ using Xunit;
 
 namespace Erp.Tests.Integration;
 
-// Task 15b: national ids and passport numbers encrypted at rest with a keyed lookup hash (and the startup backfill of
-// plaintext rows), and the queue display device credential.
+// Task 15b: national ids and passport numbers encrypted at rest with a keyed lookup hash (the plaintext column is dropped),
+// and the queue display device credential.
 [Collection("IntegrationTests")]
 public class IdentityProtectionAndQueueDisplayTests
 {
@@ -49,12 +49,10 @@ public class IdentityProtectionAndQueueDisplayTests
             var db = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
             var identity = scope.ServiceProvider.GetRequiredService<PatientIdentityProtector>();
             var row = await db.Patients.AsNoTracking().SingleAsync(p => p.Id == patientId);
-            Assert.Null(row.LegacyNationalId);
             Assert.NotNull(row.NationalIdCiphertext);
             Assert.DoesNotContain(nationalId, Encoding.UTF8.GetString(row.NationalIdCiphertext!));
             Assert.Equal(identity.NationalIdHash(nationalId), row.NationalIdHash);
             Assert.Equal(nationalId[^4..], row.NationalIdLast4);
-            Assert.Equal(0, await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM core.patients WHERE "NationalId" = {nationalId}""").SingleAsync());
         }
 
         // The same number again is refused, however it is typed
@@ -117,58 +115,29 @@ public class IdentityProtectionAndQueueDisplayTests
     }
 
     [Fact]
-    public async Task Backfill_EncryptsPlaintextNationalIds_IsSafeToRerun_AndKeepsANormalizedDuplicateWithoutHash()
+    public async Task PlaintextNationalIdColumn_IsDropped_AndTheDropRefusesADatabaseStillHoldingPlaintext()
     {
-        var s = new ScenarioHelper(_factory);
-        var dob = new DateOnly(1990, 1, 2);
-        var first = await s.RegisterPatientAsync();
-        var second = await s.RegisterPatientAsync();
-        var third = await s.RegisterPatientAsync();
-        var shared = ValidNationalId(dob);
-        var unique = ValidNationalId(dob);
-
-        // Rows as they were before task 15b: plaintext only. Two spellings of one number become the same after normalization.
         using (var scope = _factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
-            foreach (var (id, plain) in new[] { (first.PatientId, shared), (second.PatientId, $"{shared[..7]} {shared[7..]}"), (third.PatientId, unique) })
-            {
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    UPDATE core.patients SET "NationalId" = {plain}, "NationalIdCiphertext" = NULL, "NationalIdKeyId" = NULL,
-                        "NationalIdHash" = NULL, "NationalIdLast4" = NULL WHERE "Id" = {id}
-                    """);
-            }
+            Assert.Equal(0, await db.Database.SqlQuery<int>($"""
+                SELECT count(*)::int AS "Value" FROM information_schema.columns
+                WHERE table_schema = 'core' AND table_name = 'patients' AND column_name = 'NationalId'
+                """).SingleAsync());
         }
 
-        using (var scope = _factory.Services.CreateScope())
-        {
-            Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<PatientIdentityBackfill>().RunAsync(CancellationToken.None));
-        }
-
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
-            var identity = scope.ServiceProvider.GetRequiredService<PatientIdentityProtector>();
-            var ids = new[] { first.PatientId, second.PatientId, third.PatientId };
-            var rows = await db.Patients.AsNoTracking().Where(p => ids.Contains(p.Id)).ToListAsync();
-            Assert.All(rows, r => Assert.Null(r.LegacyNationalId));
-            Assert.All(rows, r => Assert.NotNull(r.NationalIdCiphertext));
-            Assert.Equal(shared, await ScenarioHelper.NationalIdOfAsync(_factory.Services, first.PatientId));
-            Assert.Equal(shared, await ScenarioHelper.NationalIdOfAsync(_factory.Services, second.PatientId));
-            Assert.Equal(unique, await ScenarioHelper.NationalIdOfAsync(_factory.Services, third.PatientId));
-
-            // One of the two spellings keeps the lookup hash; the other is kept for a duplicate review
-            var sharedRows = rows.Where(r => r.Id != third.PatientId).ToList();
-            Assert.Single(sharedRows, r => r.NationalIdHash is not null);
-            Assert.Equal(identity.NationalIdHash(shared), sharedRows.Single(r => r.NationalIdHash is not null).NationalIdHash);
-            Assert.Equal(identity.NationalIdHash(unique), rows.Single(r => r.Id == third.PatientId).NationalIdHash);
-        }
-
-        // Nothing is left: a second run (every startup) changes nothing
-        using (var scope = _factory.Services.CreateScope())
-        {
-            Assert.Equal(0, await scope.ServiceProvider.GetRequiredService<PatientIdentityBackfill>().RunAsync(CancellationToken.None));
-        }
+        // The migration's guard on its own: on a copy of the table that still holds a plaintext number it raises, so a
+        // number the old startup backfill never encrypted is never lost.
+        await using var connection = new Npgsql.NpgsqlConnection(_factory.ConnectionString);
+        await connection.OpenAsync();
+        await using var tx = await connection.BeginTransactionAsync();
+        await using (var create = new Npgsql.NpgsqlCommand("""CREATE TEMP TABLE patients_guard_check ("NationalId" varchar(64)); INSERT INTO patients_guard_check VALUES ('29001011234567');""", connection, tx))
+            await create.ExecuteNonQueryAsync();
+        await using var guard = new Npgsql.NpgsqlCommand(
+            Erp.Modules.Core.Data.Migrations.PlaintextNationalIdDropAndLegalNotices.GuardSql("pg_temp", "patients_guard_check"), connection, tx);
+        var error = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => guard.ExecuteNonQueryAsync());
+        Assert.Contains("plaintext national", error.MessageText);
+        await tx.RollbackAsync();
     }
 
     [Fact]

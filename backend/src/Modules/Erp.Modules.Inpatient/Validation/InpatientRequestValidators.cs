@@ -228,5 +228,14 @@ public sealed class RefundDepositRequestValidator : AbstractValidator<RefundDepo
         RuleFor(r => r.Method).IsInEnum().WithMessage("Refund method is not valid.");
         RuleFor(r => r.Reason).RequiredReason("A refund reason is required.");
         RuleFor(r => r.Id).Must(id => id is null || id != Guid.Empty).WithMessage("id must not be empty when provided.");
+        RuleFor(r => r.ApprovalCode).OptionalText("Approval code", 16);
+    }
+}
+
+public sealed class IssueDepositRefundApprovalCodeRequestValidator : AbstractValidator<IssueDepositRefundApprovalCodeRequest>
+{
+    public IssueDepositRefundApprovalCodeRequestValidator()
+    {
+        RuleFor(r => r.Amount).InclusiveBetween(0.01m, InpatientRules.MaxAmount).WithErrorCode("INVALID_AMOUNT").WithMessage("The refund amount must be positive.");
     }
 }

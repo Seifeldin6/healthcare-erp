@@ -14,7 +14,9 @@ public class RefundApprovalCodeConfiguration : IEntityTypeConfiguration<RefundAp
         builder.Property(c => c.Id).ValueGeneratedNever();
 
         builder.Property(c => c.TenantId).IsRequired();
-        builder.Property(c => c.PaymentId).IsRequired();
+        builder.Property(c => c.TargetType).IsRequired().HasMaxLength(40);
+        builder.Property(c => c.TargetId).IsRequired();
+        builder.Property(c => c.Amount).HasPrecision(18, 2);
         builder.Property(c => c.CodeHash).IsRequired().HasMaxLength(256);
         builder.Property(c => c.IssuedByUserId).IsRequired();
         builder.Property(c => c.ExpiresAtUtc).IsRequired().HasColumnType("timestamptz");
@@ -23,7 +25,7 @@ public class RefundApprovalCodeConfiguration : IEntityTypeConfiguration<RefundAp
         builder.Property(c => c.FailedAttempts).IsRequired();
         builder.Property(c => c.IsDeleted).IsRequired();
 
-        builder.HasIndex(c => new { c.PaymentId, c.ExpiresAtUtc });
+        builder.HasIndex(c => new { c.TargetType, c.TargetId, c.ExpiresAtUtc });
         builder.HasIndex(c => c.TenantId);
     }
 }

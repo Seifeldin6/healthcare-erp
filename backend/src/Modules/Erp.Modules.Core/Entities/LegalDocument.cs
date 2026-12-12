@@ -41,6 +41,10 @@ public class LegalDocumentVersion : BaseEntity
     public Guid? PublishedByUserId { get; private set; }
     public string? PublicationReason { get; private set; }
     public DateTimeOffset? RetiredAtUtc { get; private set; }
+
+    // Null while the users who must accept this published version are still being notified (LEGAL_DOCUMENT_UPDATED);
+    // set at publication when nobody needs a notice.
+    public DateTimeOffset? NotificationsCompletedAtUtc { get; private set; }
     public uint RowVersion { get; private set; }
 
     private LegalDocumentVersion() { }
@@ -79,7 +83,7 @@ public class LegalDocumentVersion : BaseEntity
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    public void Publish(Guid publishedByUserId, string reason, DateTimeOffset? effectiveAtUtc, bool requiresReacceptance, DateTimeOffset now)
+    public void Publish(Guid publishedByUserId, string reason, DateTimeOffset? effectiveAtUtc, bool requiresReacceptance, DateTimeOffset now, bool notifyUsers = false)
     {
         EnsureDraft();
         Status = LegalVersionStatus.Published;
@@ -88,6 +92,13 @@ public class LegalDocumentVersion : BaseEntity
         PublicationReason = reason;
         EffectiveAtUtc = effectiveAtUtc is { } at && at > now ? at.ToUniversalTime() : now;
         RequiresReacceptance = requiresReacceptance;
+        NotificationsCompletedAtUtc = notifyUsers ? null : now;
+        UpdatedAt = now;
+    }
+
+    public void CompleteNotifications(DateTimeOffset now)
+    {
+        NotificationsCompletedAtUtc = now;
         UpdatedAt = now;
     }
 

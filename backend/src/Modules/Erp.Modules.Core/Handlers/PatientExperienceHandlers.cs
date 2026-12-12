@@ -37,6 +37,69 @@ public sealed class PatientFileOpeningHandler : INotificationHandler<ChargeableS
         }, ct);
 }
 
+// A walk-in at a tenant the patient has not approved for cross-tenant history gives that tenant's doctors only their own
+// records of the patient. The patient (and every guardian with an open link, who approves for a dependent) is told once
+// per tenant how to approve it in the app; a patient who approved, booked online there or revoked is never nagged.
+public sealed class WalkInHistoryAccessNoticeHandler : INotificationHandler<WalkInBookingRecordedIntegrationEvent>
+{
+    private const int NoticeLockNamespace = 0x48_4E_4F_54;
+
+    private readonly CoreDbContext _db;
+    private readonly PatientNotificationFanOut _patients;
+
+    public WalkInHistoryAccessNoticeHandler(CoreDbContext db, PatientNotificationFanOut patients)
+    {
+        _db = db;
+        _patients = patients;
+    }
+
+    public Task Handle(WalkInBookingRecordedIntegrationEvent notification, CancellationToken ct)
+        => _db.HandleOnceAsync(notification, nameof(WalkInHistoryAccessNoticeHandler), async token =>
+        {
+            // Two walk-ins of one patient at one tenant are separate events, so the inbox does not serialize them; this
+            // lock does, and the second handler then sees the first one's committed notice.
+            await _db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({NoticeLockNamespace}, {Fold(notification.PatientId) ^ Fold(notification.TenantId)})", token);
+
+            if (await _db.PatientTenantHistoryApprovals.AsNoTracking()
+                    .AnyAsync(a => a.PatientId == notification.PatientId && a.TenantId == notification.TenantId, token))
+                return;
+
+            var tenantMarker = JsonSerializer.Serialize(new { tenantId = notification.TenantId });
+            // Filters are ignored so a notice the patient deleted still counts as sent.
+            var alreadyTold = await (from p in _db.Patients.IgnoreQueryFilters().AsNoTracking()
+                                     join n in _db.Notifications.AsNoTracking() on p.UserId equals n.RecipientUserId
+                                     where p.Id == notification.PatientId && !p.IsDeleted &&
+                                           n.Type == NotificationTypeCatalog.HistoryAccessApprovalAvailable &&
+                                           n.MetadataJson != null && EF.Functions.JsonContains(n.MetadataJson, tenantMarker)
+                                     select n.Id).AnyAsync(token);
+            if (alreadyTold)
+                return;
+
+            var tenantName = await _db.Tenants.AsNoTracking()
+                .Where(t => t.Id == notification.TenantId)
+                .Select(t => t.Name)
+                .FirstOrDefaultAsync(token);
+            if (tenantName is null)
+                return;
+
+            await _patients.DispatchAsync(
+                notification.PatientId,
+                NotificationTypeCatalog.HistoryAccessApprovalAvailable,
+                "Your Records at Other Hospitals",
+                $"{tenantName} recorded a visit for you. Its doctors see only their own records of you. To let them also see your records from other hospitals, approve {tenantName} in the app under History access.",
+                name => $"{tenantName} recorded a visit for {name}. Its doctors see only their own records of {name}. To let them also see {name}'s records from other hospitals, approve {tenantName} for {name} in the app under History access.",
+                JsonSerializer.Serialize(new { tenantId = notification.TenantId, bookingId = notification.BookingId }),
+                token);
+        }, ct);
+
+    private static int Fold(Guid id)
+    {
+        var bytes = id.ToByteArray();
+        return BitConverter.ToInt32(bytes, 0) ^ BitConverter.ToInt32(bytes, 4) ^ BitConverter.ToInt32(bytes, 8) ^ BitConverter.ToInt32(bytes, 12);
+    }
+}
+
 // Patient experience notifications. Titles and messages are in-app only; external channels use the generic templates
 // (BOOKING_REMINDER adds only the signed links), so no clinical detail ever leaves the app.
 public sealed class PatientExperienceNotificationHandlers :

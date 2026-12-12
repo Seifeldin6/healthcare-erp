@@ -311,7 +311,6 @@ erDiagram
     CORE_PATIENTS {
         uuid Id PK
         uuid UserId FK "Unique"
-        varchar NationalId "Legacy plaintext, emptied by backfill"
         bytea NationalIdCiphertext "AES-256-GCM"
         varchar NationalIdKeyId
         bytea NationalIdHash UK "HMAC-SHA256; unique where not null"
@@ -374,8 +373,10 @@ erDiagram
 
     CORE_REFUND_APPROVAL_CODES {
         uuid Id PK
-        uuid TenantId "Issuer and payment tenant"
-        uuid PaymentId FK "Valid for this payment only"
+        uuid TenantId "Issuer and target tenant"
+        varchar TargetType "Payment, DeskBookingRefund or DepositRefund"
+        uuid TargetId "Payment, booking or admission id; valid for this target only"
+        numeric Amount "DepositRefund: the one amount the code approves"
         varchar CodeHash "PBKDF2 of the 6-digit code; code not stored"
         uuid IssuedByUserId FK "TenantAdmin or authorized clinician"
         timestamptz ExpiresAtUtc "Issued + 5 minutes"
@@ -384,7 +385,7 @@ erDiagram
         timestamptz RevokedAtUtc "New code or revoked permission"
         integer FailedAttempts "Locked at 5"
         boolean IsDeleted
-        index IX_refund_approval_codes_PaymentId_ExpiresAtUtc "(PaymentId, ExpiresAtUtc)"
+        index IX_refund_approval_codes_TargetType_TargetId_ExpiresAtUtc "(TargetType, TargetId, ExpiresAtUtc)"
     }
 
     CORE_IDEMPOTENCY_RECORDS {
@@ -485,6 +486,7 @@ erDiagram
         uuid PublishedByUserId
         varchar PublicationReason
         timestamptz RetiredAtUtc
+        timestamptz NotificationsCompletedAtUtc "Null while LEGAL_DOCUMENT_UPDATED notices are pending"
         xid xmin "Row version"
     }
 
@@ -810,6 +812,7 @@ erDiagram
         uuid CashDrawerShiftId "Filtered index"
         uuid RefundCashDrawerShiftId "Filtered index"
         timestamptz DeskRefundedAtUtc
+        timestamptz RefundedAtUtc "Gateway or desk refund completed"
         boolean IsFreeFollowUp
         uuid FollowUpOfBookingId "One free follow-up per visit"
         uint xmin "Concurrency token"
@@ -903,7 +906,7 @@ Notes:
 - Offline sync tracking: `hospital_centers`, `departments`, `schedule_slots`, `bookings`, `clinical_visits`, `visit_prescriptions` (and `cash_drawer_shifts`) have `SyncTxId`, `SyncSeq` (index `(SyncTxId, SyncSeq)`) and a `BEFORE INSERT OR UPDATE` trigger `trg_<table>_sync_track` calling `hospital_bookings.erp_sync_track()`. It stamps the writing transaction id and the next `hospital_bookings.sync_sequence` value and sets `UpdatedAt = now()` when the statement did not. Change feeds page on these columns ([Architecture.md](Architecture.md) section 6.4). `booking_care_assignments` is not tracked itself: each change also updates its booking row, and the bookings feed embeds the open care team. The same pattern exists in `accounting` and `inpatient` (`<schema>.erp_sync_track()`).
 - `core.consultant_ledger_entries` has the `BEFORE UPDATE OR DELETE` trigger `erp_consultant_ledger_append_only`, which refuses deletes and every change except a `Pending` entry becoming `Available`. Balances are sums over the ledger; there is no balance table.
 - Indexes for the daily usage snapshot: `core.refresh_tokens (CreatedAtUtc)`, `core.users (TenantId, LastSignInAtUtc)`, `hospital_bookings.bookings (BookedAtUtc)`, `hospital_bookings.clinical_visits (CompletedAtUtc)`, `consultations.consultations (CompletedAtUtc, ConsultantProfileId)`.
-- `core.patients`: `NationalId` is the legacy plaintext column (filtered index while not null, emptied by a startup backfill that is safe to re-run). `NationalIdHash` and `PassportNumberHash` are unique where not null.
+- `core.patients`: no plaintext identity number is stored (the old `NationalId` column is dropped; its migration refuses a database that still holds plaintext). `NationalIdHash` and `PassportNumberHash` are unique where not null.
 - Desk-registered dependents without a phone get a reserved `dep-` + 28 hex characters value in `core.users.PhoneNumber` (unique, never dialed).
 - `consultations.consultant_profiles` holds the account status (`AccountStatus`, `StatusReason`, `StatusChangedAtUtc`, `StatusChangedByUserId`); consultants pay no subscription.
 
@@ -1253,7 +1256,7 @@ erDiagram
 ```
 
 Indexes and rules:
-- `PATIENT_MERGE_MOVES` is `hospital_bookings.patient_merge_moves`. `PATIENT_RECORD_MOVES` exists once per schema in `inpatient`, `accounting` and `consultations` (`patient_record_moves`, shared mapping `Erp.SharedKernel.Patients.PatientRecordMoves`). `core.patient_summary_merge_entries.ListName` is one of `Allergies`, `ChronicConditions`, `ActiveMedications`, `ActiveHerbalPrescriptions`, `MajorSurgeries`.
+- `PATIENT_MERGE_MOVES` is `hospital_bookings.patient_merge_moves`. `PATIENT_RECORD_MOVES` exists once per schema in `inpatient`, `accounting` and `consultations` (`patient_record_moves`, shared mapping `Erp.SharedKernel.Patients.PatientRecordMoves`). Each moves table also holds one `MergeUndone` marker row per undone merge, so a merge message that arrives after the undo moves nothing. `core.patient_summary_merge_entries.ListName` is one of `Allergies`, `ChronicConditions`, `ActiveMedications`, `ActiveHerbalPrescriptions`, `MajorSurgeries`.
 - `core.patients (MergedIntoPatientId)` is a filtered index; `core.patient_clinical_summaries` uses `xmin` as its row version.
 - Partial unique indexes: `cash_drawer_shifts (CashierUserId, HospitalCenterId) WHERE Status = 'Open'`; `waitlist_entries (PatientId, DoctorUserId, HospitalCenterId, PreferredDate) WHERE Status IN ('Waiting','Offered')`; `core.patient_merges (SourcePatientId) WHERE UndoneAtUtc IS NULL`; `core.patient_tenant_history_approvals (PatientId, TenantId) WHERE RevokedAtUtc IS NULL`.
 - Unique: `core.patient_file_numbers (TenantId, PatientId)` and `(TenantId, Number)`, `core.tenant_brandings (TenantId)`, `doctor_follow_up_policies (TenantId, DoctorUserId)`, `visit_feedback (BookingId)`.

@@ -221,6 +221,8 @@ public class PatientRegistryTests : IClassFixture<LegalTestWebApplicationFactory
         var foreignRequestId = Guid.NewGuid();
         var independentConsultation = Consultation.Create(duplicate.PatientId, ConsultationsDbSeeder.DefaultConsultantProfileId, null, 100m, "Rash", false, DateTimeOffset.UtcNow.AddHours(1));
         var foreignConsultation = Consultation.Create(duplicate.PatientId, ConsultationsDbSeeder.DefaultConsultantProfileId, other.TenantId, 100m, "Rash", false, DateTimeOffset.UtcNow.AddHours(1));
+        var prescription = Prescription.Create(independentConsultation.Id, duplicate.PatientId, ConsultationsDbSeeder.DefaultConsultantProfileId,
+            $"RX-MERGE-{Guid.NewGuid().ToString("N")[..10]}", "Contact dermatitis", null, null, 7, null);
         using (var seed = _factory.Services.CreateScope())
         {
             var inpatient = seed.ServiceProvider.GetRequiredService<InpatientDbContext>();
@@ -244,6 +246,7 @@ public class PatientRegistryTests : IClassFixture<LegalTestWebApplicationFactory
             var consultations = seed.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
             consultations.Consultations.Add(independentConsultation);
             consultations.Consultations.Add(foreignConsultation);
+            consultations.Prescriptions.Add(prescription);
             await consultations.SaveChangesAsync();
         }
 
@@ -267,6 +270,7 @@ public class PatientRegistryTests : IClassFixture<LegalTestWebApplicationFactory
         Assert.Equal(HttpStatusCode.OK, merged.StatusCode);
         var mergeResult = (await merged.Content.ReadFromJsonAsync<PatientMergeResponse>(Json))!;
         Assert.True(mergeResult.IsActive);
+        Assert.Empty(mergeResult.Warnings!);
         await ScenarioHelper.AssertErrorAsync(await tenant.Reception.Client.PostAsJsonAsync(mergePath, merge, Json), HttpStatusCode.Conflict, "PATIENT_ALREADY_MERGED");
 
         // The booking now belongs to the surviving patient; the duplicate's file number resolves to them
@@ -277,6 +281,12 @@ public class PatientRegistryTests : IClassFixture<LegalTestWebApplicationFactory
         Assert.Equal((keep.PatientId, keep.PatientId, duplicate.PatientId), await MergeOwnersAsync(booking.Id, ownRequestId, foreignRequestId));
         Assert.Contains("Merge-test allergy", await AllergiesAsync(keep.PatientId));
         Assert.Equal((keep.PatientId, duplicate.PatientId), await ConsultationOwnersAsync(independentConsultation.Id, foreignConsultation.Id));
+        Assert.Equal(keep.PatientId, await PrescriptionOwnerAsync(prescription.Id));
+
+        // A merged-away record takes no new bookings
+        var secondSlot = await ScenarioHelper.CreateSlotsAsync(tenant.TenantAdmin.Client, tenant, tenant.SecondDoctor.UserId, 1);
+        await ScenarioHelper.AssertErrorAsync(await tenant.Reception.Client.PostAsJsonAsync("/api/v1/hospital-bookings/bookings/walk-in",
+            new CreateWalkInBookingRequest(duplicate.PatientId, BookingPaymentMethod.Cash, ScheduleSlotId: secondSlot[0].Id), Json), HttpStatusCode.Conflict, "PATIENT_MERGED");
 
         // Only the TenantAdmin undoes it, and exactly the moved records go back
         var undoPath = $"/api/v1/tenant/patient-merges/{mergeResult.Id}/undo";
@@ -291,7 +301,21 @@ public class PatientRegistryTests : IClassFixture<LegalTestWebApplicationFactory
         Assert.DoesNotContain("Merge-test allergy", await AllergiesAsync(keep.PatientId));
         Assert.Contains("Merge-test allergy", await AllergiesAsync(duplicate.PatientId));
         Assert.Equal((duplicate.PatientId, duplicate.PatientId), await ConsultationOwnersAsync(independentConsultation.Id, foreignConsultation.Id));
+        Assert.Equal(duplicate.PatientId, await PrescriptionOwnerAsync(prescription.Id));
         await ScenarioHelper.AssertErrorAsync(await tenant.TenantAdmin.Client.PostAsJsonAsync(undoPath, new UndoPatientMergeRequest("Again"), Json), HttpStatusCode.NotFound, "PATIENT_MERGE_NOT_FOUND");
+
+        // L-15: a merge message delivered (or retried) after the undo moves nothing in any module
+        using (var replay = _factory.Services.CreateScope())
+        {
+            await replay.ServiceProvider.GetRequiredService<MediatR.IPublisher>().Publish(new Erp.SharedKernel.Events.PatientsMergedIntegrationEvent(
+                mergeResult.Id, tenant.TenantId, duplicate.PatientId, keep.PatientId, tenant.Reception.UserId, mergeResult.MergedAtUtc));
+        }
+
+        Assert.Equal(duplicate.PatientId, (await tenant.Reception.Client.GetFromJsonAsync<BookingDetailResponse>($"/api/v1/hospital-bookings/bookings/{booking.Id}", Json))!.Booking.PatientId);
+        Assert.Equal((duplicate.PatientId, duplicate.PatientId, duplicate.PatientId), await MergeOwnersAsync(booking.Id, ownRequestId, foreignRequestId));
+        Assert.Equal((duplicate.PatientId, duplicate.PatientId), await ConsultationOwnersAsync(independentConsultation.Id, foreignConsultation.Id));
+        Assert.Equal(duplicate.PatientId, await PrescriptionOwnerAsync(prescription.Id));
+        Assert.DoesNotContain("Merge-test allergy", await AllergiesAsync(keep.PatientId));
 
         var merges = await tenant.Reception.Client.GetFromJsonAsync<PagedResult<PatientMergeResponse>>("/api/v1/tenant/patient-merges", Json);
         Assert.Single(merges!.Items);
@@ -352,6 +376,13 @@ public class PatientRegistryTests : IClassFixture<LegalTestWebApplicationFactory
         var independent = await db.Consultations.AsNoTracking().Where(c => c.Id == independentId).Select(c => c.PatientId).SingleAsync();
         var foreign = await db.Consultations.AsNoTracking().Where(c => c.Id == foreignId).Select(c => c.PatientId).SingleAsync();
         return (independent, foreign);
+    }
+
+    private async Task<Guid> PrescriptionOwnerAsync(Guid prescriptionId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>().Prescriptions.AsNoTracking()
+            .Where(p => p.Id == prescriptionId).Select(p => p.PatientId).SingleAsync();
     }
 
     private async Task<string> AllergiesAsync(Guid patientId)

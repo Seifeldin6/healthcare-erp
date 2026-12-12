@@ -93,6 +93,8 @@ public sealed record MediaFileInfo(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? ReadyAtUtc);
 
+// The upload link signs the declared size: the body sent to UploadUrl must be exactly RequiredSizeBytes long (the storage
+// refuses any other length). MaxSizeBytes carries the same value for older clients.
 public sealed record MediaUploadTicket(
     Guid FileId,
     string UploadUrl,
@@ -100,7 +102,8 @@ public sealed record MediaUploadTicket(
     IReadOnlyDictionary<string, string> UploadHeaders,
     DateTimeOffset UploadExpiresAtUtc,
     long MaxSizeBytes,
-    MediaFileInfo File);
+    MediaFileInfo File,
+    long RequiredSizeBytes);
 
 // Signed links for a ready file; they expire quickly, so clients request them again instead of storing them.
 public sealed record MediaFileLinks(

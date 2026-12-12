@@ -169,7 +169,13 @@ public sealed record AdmissionHistoryResponse(
 
 public sealed record RecordDepositRequest(decimal Amount, DepositMethod Method, string? ProvisionalReceiptReference = null, Guid? Id = null);
 
-public sealed record RefundDepositRequest(decimal Amount, DepositMethod Method, string Reason, Guid? Id = null, bool OverrideUnpaidCharges = false);
+// ApprovalCode is needed only from Reception when the tenant's refund mode is ReceptionWithApprovalCode.
+public sealed record RefundDepositRequest(decimal Amount, DepositMethod Method, string Reason, Guid? Id = null, bool OverrideUnpaidCharges = false, string? ApprovalCode = null);
+
+public sealed record IssueDepositRefundApprovalCodeRequest(decimal Amount);
+
+// The plain code is returned once, to the issuer only; it is never stored or logged.
+public sealed record DepositRefundApprovalCodeResponse(Guid CodeId, Guid AdmissionId, decimal Amount, string Code, DateTimeOffset ExpiresAtUtc);
 
 public sealed record DepositResponse(
     Guid Id,

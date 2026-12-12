@@ -71,6 +71,7 @@ public static class CoreModule
         services.AddOutboxStore<CoreDbContext>(ModuleNames.Core);
         services.AddScoped<RefundApprovalCodeService>();
         services.AddScoped<IRefundApprovalPolicyReader, RefundApprovalPolicyReader>();
+        services.AddScoped<IRefundApprovalCodes, RefundApprovalCodes>();
         services.Configure<IdempotencyOptions>(configuration.GetSection(IdempotencyOptions.SectionName));
         services.AddScoped<IIdempotencyStore, IdempotencyStore>();
         services.AddHostedService<IdempotencyRecordCleanupService>();
@@ -114,7 +115,8 @@ public static class CoreModule
         services.AddScoped<ITenantBrandingReader, Services.PatientRegistry.TenantBrandingReader>();
         services.AddSingleton<LookupHasher>();
         services.AddSingleton<Services.PatientRegistry.PatientIdentityProtector>();
-        services.AddScoped<Services.PatientRegistry.PatientIdentityBackfill>();
+        services.AddScoped<Services.Legal.LegalVersionNotificationRunner>();
+        services.AddHostedService<Services.Legal.LegalVersionNotificationService>();
         services.AddScoped<IPatientGuardianshipReader, Services.PatientRegistry.PatientGuardianshipReader>();
         services.AddScoped<ICrossTenantHistoryGate, Services.PatientRegistry.CrossTenantHistoryGate>();
         services.AddScoped<IQueueDisplayDeviceAuthenticator, QueueDisplayDeviceAuthenticator>();

@@ -412,6 +412,55 @@ public class ConsultantCommissionAndPayoutTests
     }
 
     [Fact]
+    public async Task FailedClaim_NeverStopsTheOthers_AndLeavesTheWeekOpenUntilItIsClaimed()
+    {
+        var s = new ScenarioHelper(_factory);
+        var sa = await s.LoginAsync("superadmin@erp.local");
+        var options = PayoutOptionsOf(_factory.Services);
+        var (failing, failingClient) = await ProvisionAsync(s, sa, 10m);
+        await SetAccountAsync(failingClient, "Failing Claim", $"{Random.Shared.NextInt64(1000000000, 9999999999)}");
+        await AdjustAsync(sa, failing.Id, 250m);
+        var (healthy, healthyClient) = await ProvisionAsync(s, sa, 10m);
+        await SetAccountAsync(healthyClient, "Healthy Claim", $"{Random.Shared.NextInt64(1000000000, 9999999999)}");
+        await AdjustAsync(sa, healthy.Id, 260m);
+
+        var runAt = WeeksAhead(45, options);
+        var week = PayoutSchedule.Latest(runAt, options).WeekStartUtc;
+        var trigger = $"erp_test_fail_{Guid.NewGuid():N}";
+        await ExecuteAsync(_factory.ConnectionString, $"""
+            CREATE FUNCTION public.{trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$
+            BEGIN
+                IF NEW."ConsultantUserId" = '{failing.UserId}'::uuid THEN
+                    RAISE EXCEPTION 'forced test failure';
+                END IF;
+                RETURN NEW;
+            END
+            $f$;
+            CREATE TRIGGER {trigger} BEFORE INSERT ON core.consultant_payouts FOR EACH ROW EXECUTE FUNCTION public.{trigger}();
+            """);
+        try
+        {
+            var first = await RunAsync(_factory.Services, runAt);
+            Assert.False(first.AlreadyCompleted);
+            Assert.Empty(await PayoutsOfAsync(failing.UserId));
+            Assert.Equal(PayoutStatus.Paid, Assert.Single(await PayoutsOfAsync(healthy.UserId)).Status);
+            Assert.False(await WithCoreDbAsync(db => db.ConsultantPayoutRuns.AnyAsync(r => r.PeriodStartUtc == week)));
+        }
+        finally
+        {
+            await ExecuteAsync(_factory.ConnectionString, $"DROP TRIGGER IF EXISTS {trigger} ON core.consultant_payouts; DROP FUNCTION IF EXISTS public.{trigger}();");
+        }
+
+        // The next pass of the same week claims the consultant whose claim failed, pays nobody twice and completes the run
+        var second = await RunAsync(_factory.Services, runAt.AddMinutes(30));
+        Assert.False(second.AlreadyCompleted);
+        Assert.Equal(250m, Assert.Single(await PayoutsOfAsync(failing.UserId), p => p.Status == PayoutStatus.Paid).Amount);
+        Assert.Single(await PayoutsOfAsync(healthy.UserId));
+        Assert.True(await WithCoreDbAsync(db => db.ConsultantPayoutRuns.AnyAsync(r => r.PeriodStartUtc == week)));
+        Assert.True((await RunAsync(_factory.Services, runAt.AddHours(1))).AlreadyCompleted);
+    }
+
+    [Fact]
     public async Task Payouts_SkipSmallBalances_PayoutHolds_AndFreshAccounts_ButPaySuspendedConsultants()
     {
         var s = new ScenarioHelper(_factory);

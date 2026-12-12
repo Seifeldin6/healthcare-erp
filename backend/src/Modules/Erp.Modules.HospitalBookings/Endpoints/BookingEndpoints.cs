@@ -7,6 +7,7 @@ using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Exceptions;
+using Erp.SharedKernel.Idempotency;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Legal;
 using Erp.SharedKernel.Messaging;
@@ -34,7 +35,7 @@ public static class BookingEndpoints
             .RequireLegalAcceptance()
             .WithName("CreateOnlineHospitalBooking")
             .WithSummary("Books and pays a slot for the signed-in patient, or for a dependent linked to the patient's account (dependentPatientId).")
-            .WithErrorCodes("SLOT_NOT_FOUND", "HOSPITAL_NOT_FOUND", "SUBSCRIPTION_INACTIVE", "MODULE_NOT_ENABLED", "SLOT_UNAVAILABLE", "PAYMENT_GATEWAY_FAILED", "PAYMENT_REQUIRES_MANUAL_REVIEW", "FOLLOW_UP_NOT_ELIGIBLE", PatientBookingLimits.LimitReachedCode, PatientActor.NotLinkedCode, PaymentGatewayGate.UnavailableCode)
+            .WithErrorCodes("SLOT_NOT_FOUND", "HOSPITAL_NOT_FOUND", "SUBSCRIPTION_INACTIVE", "MODULE_NOT_ENABLED", "SLOT_UNAVAILABLE", "PAYMENT_GATEWAY_FAILED", "PAYMENT_REQUIRES_MANUAL_REVIEW", "FOLLOW_UP_NOT_ELIGIBLE", PatientBookingLimits.LimitReachedCode, PatientActor.NotLinkedCode, PaymentGatewayGate.UnavailableCode, PatientMergedCode)
             .Produces<BookingResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
@@ -45,7 +46,7 @@ public static class BookingEndpoints
         group.MapPost("/bookings/walk-in", CreateWalkInBooking)
             .RequireAuthorization(Policies.HospitalFrontDeskWrite)
             .WithName("CreateWalkInHospitalBooking")
-            .WithErrorCodes("PATIENT_NOT_FOUND", "SLOT_NOT_FOUND", "HOSPITAL_NOT_FOUND", "SUBSCRIPTION_INACTIVE", "DEPARTMENT_NOT_FOUND", "DOCTOR_NOT_FOUND", "ONLINE_PAID_SLOT_PROTECTED", "SLOT_UNAVAILABLE", "FOLLOW_UP_NOT_ELIGIBLE", "DUPLICATE_RESOURCE")
+            .WithErrorCodes("PATIENT_NOT_FOUND", "SLOT_NOT_FOUND", "HOSPITAL_NOT_FOUND", "SUBSCRIPTION_INACTIVE", "DEPARTMENT_NOT_FOUND", "DOCTOR_NOT_FOUND", "ONLINE_PAID_SLOT_PROTECTED", "SLOT_UNAVAILABLE", "FOLLOW_UP_NOT_ELIGIBLE", "DUPLICATE_RESOURCE", PatientMergedCode)
             .Produces<BookingResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
@@ -103,8 +104,23 @@ public static class BookingEndpoints
             .RequireAuthorization(Policies.HospitalFrontDeskWrite)
             .AllowWhenModuleReadOnly()
             .WithName("ApproveHospitalDeskRefund")
-            .WithErrorCodes("BOOKING_NOT_FOUND", "REFUND_APPROVAL_NOT_PERMITTED", "INVALID_STATUS_TRANSITION")
+            .WithSummary("Records the cash refund of a cancelled desk-paid booking that waits for approval. TenantAdmin; Reception in the ReceptionAllowed refund mode, or in the ReceptionWithApprovalCode mode with an approval code issued for this booking.")
+            .WithErrorCodes("BOOKING_NOT_FOUND", "REFUND_APPROVAL_NOT_PERMITTED", "INVALID_STATUS_TRANSITION", "APPROVAL_CODE_REQUIRED", "APPROVAL_CODE_LOCKED", "INVALID_APPROVAL_CODE", "CONCURRENCY_CONFLICT")
             .Produces<BookingResponse>(StatusCodes.Status200OK)
+            .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
+            .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+
+        group.MapPost("/bookings/{id:guid}/desk-refund/approval-codes", IssueDeskRefundApprovalCode)
+            .RequireAuthorization(Policies.RefundCodeIssuer)
+            .AllowWhenModuleReadOnly()
+            .WithName("IssueHospitalDeskRefundApprovalCode")
+            .WithSummary("Issues a 6-digit approval code (5 minutes, single use) that lets Reception record this booking's pending desk refund. TenantAdmin, or a doctor or nurse the TenantAdmin authorized.")
+            .WithErrorCodes("BOOKING_NOT_FOUND", "INVALID_STATUS_TRANSITION", "APPROVAL_CODE_NOT_ENABLED")
+            // The response holds the plain approval code, which is stored only as a hash.
+            .WithoutIdempotency()
+            .Produces<DeskRefundApprovalCodeResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
@@ -165,6 +181,8 @@ public static class BookingEndpoints
         // A guardian books for a dependent (a child) from the guardian's own account; the booking belongs to the child.
         if (await patientActor.ResolveAsync(request.DependentPatientId, ct) is not { } patientId)
             return PatientActor.NotLinked(httpContext);
+        if (await userLookup.IsPatientMergedAsync(patientId, ct))
+            return PatientMerged(httpContext);
 
         var patientNotes = string.IsNullOrWhiteSpace(request.PatientNotes) ? null : request.PatientNotes.Trim();
         var now = DateTimeOffset.UtcNow;
@@ -391,6 +409,15 @@ public static class BookingEndpoints
 
     internal static string GatewayIdempotencyKey(Guid bookingId) => $"hospital-booking-{bookingId}";
 
+    public const string PatientMergedCode = "PATIENT_MERGED";
+
+    // A merged-away duplicate keeps its id but has no new activity: bookings go to the surviving record.
+    internal static IResult PatientMerged(HttpContext httpContext)
+        => Results.Conflict(ErrorResponse.Conflict(
+            "This patient record was merged into another record. Book for the surviving patient record.",
+            code: PatientMergedCode,
+            traceId: httpContext.TraceIdentifier));
+
     internal static ChargeableServiceRenderedIntegrationEvent ChargeableServiceFor(HospitalBooking booking, Guid tenantId, DateTimeOffset renderedAtUtc, OutpatientPricing pricing)
         => OutpatientCharges.Rendered(booking, tenantId, renderedAtUtc, pricing);
 
@@ -534,6 +561,8 @@ public static class BookingEndpoints
         var patientNames = await userLookup.GetPatientNamesByIdsAsync([request.PatientId], ct);
         if (!patientNames.ContainsKey(request.PatientId))
             return Results.NotFound(ErrorResponse.NotFound("Patient profile could not be found.", code: "PATIENT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+        if (await userLookup.IsPatientMergedAsync(request.PatientId, ct))
+            return PatientMerged(httpContext);
 
         if (request.Id is { } clientId && await db.Bookings.IgnoreQueryFilters().AnyAsync(b => b.Id == clientId, ct))
             return Results.Conflict(ErrorResponse.Conflict("A booking with this id already exists.", code: "DUPLICATE_RESOURCE", traceId: httpContext.TraceIdentifier));
@@ -651,6 +680,7 @@ public static class BookingEndpoints
                     ? slotPricing.AsOverride(slot.ConsultationFee)
                     : slotPricing;
             db.AddIntegrationEvent(ChargeableServiceFor(booking, tenantId, now, walkInPricing));
+            db.AddIntegrationEvent(new WalkInBookingRecordedIntegrationEvent(booking.Id, booking.PatientId, tenantId, booking.HospitalCenterId, now));
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -783,6 +813,7 @@ public static class BookingEndpoints
                 newStartUtc: reqStart,
                 notes: $"Walk-in booking recorded at {now:O} with {booking.PaymentMethod} payment."));
             db.AddIntegrationEvent(ChargeableServiceFor(booking, tenantId, now, unscheduledPricing));
+            db.AddIntegrationEvent(new WalkInBookingRecordedIntegrationEvent(booking.Id, booking.PatientId, tenantId, booking.HospitalCenterId, now));
 
             await db.SaveChangesAsync(ct);
             await walkInTx.CommitAsync(ct);
@@ -1286,23 +1317,28 @@ public static class BookingEndpoints
         return new CancellationOutcome(isRefundEligible, isOnlinePayment, deskRefundPendingApproval, releasedSlotId);
     }
 
-    // Records the cash refund of a cancelled desk-paid booking that waits for approval. TenantAdmin always; Reception only
-    // when the tenant's refund approval mode is "Reception allowed".
+    // Records the cash refund of a cancelled desk-paid booking that waits for approval. TenantAdmin always; Reception when
+    // the tenant's refund approval mode is "Reception allowed", or "Reception with approval code" with a code issued for
+    // this booking.
     private static async Task<IResult> ApproveDeskRefund(
         Guid id,
+        DeskRefundRequest? request,
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
         IAuditLogService auditLogService,
         IRefundApprovalPolicyReader refundPolicy,
+        IRefundApprovalCodes approvalCodes,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
     {
+        var traceId = httpContext.TraceIdentifier;
         if (!currentUser.IsAuthenticated || currentUser.UserId is null)
-            return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status401Unauthorized);
+            return Results.Json(ErrorResponse.Unauthorized("Your session has expired. Please sign in again.", code: "SESSION_EXPIRED", traceId: traceId), statusCode: StatusCodes.Status401Unauthorized);
 
+        var userId = currentUser.UserId.Value;
         var booking = await db.Bookings.FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
         var hospital = booking is null
             ? null
@@ -1310,38 +1346,58 @@ public static class BookingEndpoints
         if (booking is null || hospital is null || !guard.OwnsCenter(hospital))
             return HospitalAccessGuard.NotFound(httpContext, "Booking could not be found.", "BOOKING_NOT_FOUND");
 
-        if (string.Equals(currentUser.Role, Roles.Reception, StringComparison.OrdinalIgnoreCase) &&
-            !await refundPolicy.CanReceptionRefundWithoutApprovalAsync(hospital.TenantId, ct))
+        var needsCode = false;
+        if (string.Equals(currentUser.Role, Roles.Reception, StringComparison.OrdinalIgnoreCase))
         {
-            return Results.Json(ErrorResponse.Forbidden("Refunds for this tenant can only be approved by the tenant admin.", code: "REFUND_APPROVAL_NOT_PERMITTED", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+            var rule = await refundPolicy.GetReceptionRefundRuleAsync(hospital.TenantId, ct);
+            if (rule == ReceptionRefundRule.TenantAdminOnly)
+                return Results.Json(ErrorResponse.Forbidden("Refunds for this tenant can only be approved by the tenant admin.", code: "REFUND_APPROVAL_NOT_PERMITTED", traceId: traceId), statusCode: StatusCodes.Status403Forbidden);
+            needsCode = rule == ReceptionRefundRule.ApprovalCodeRequired;
         }
 
-        if (booking.Status != BookingStatus.Cancelled ||
-            booking.PaymentMethod == BookingPaymentMethod.OnlineGateway ||
-            booking.PaymentStatus != BookingPaymentStatus.RefundPending)
-        {
-            return Results.Conflict(ErrorResponse.Conflict("Only a cancelled desk-paid booking with a pending refund can be refunded at the desk.", code: "INVALID_STATUS_TRANSITION", traceId: httpContext.TraceIdentifier));
-        }
+        if (!IsDeskRefundPending(booking))
+            return DeskRefundNotPending(traceId);
 
-        booking.MarkRefundedAtDesk(await FrontDeskSequences.OpenShiftIdAsync(db, currentUser.UserId.Value, booking.HospitalCenterId, ct));
+        if (needsCode && string.IsNullOrWhiteSpace(request?.ApprovalCode))
+            return Results.BadRequest(ErrorResponse.BadRequest("An approval code is required to approve this refund.", code: "APPROVAL_CODE_REQUIRED", traceId: traceId));
+
+        booking.MarkRefundedAtDesk(await FrontDeskSequences.OpenShiftIdAsync(db, userId, booking.HospitalCenterId, ct));
         db.BookingHistories.Add(BookingHistory.Create(
             booking.Id,
             BookingHistoryAction.DeskRefunded,
-            currentUser.UserId.Value,
+            userId,
             currentUser.Role ?? Roles.TenantAdmin,
             notes: "Desk refund approved and handed out."));
-        db.AddIntegrationEvent(OutpatientCharges.Refunded(booking.Id, hospital.TenantId, currentUser.UserId.Value, DateTimeOffset.UtcNow));
+        db.AddIntegrationEvent(OutpatientCharges.Refunded(booking.Id, hospital.TenantId, userId, DateTimeOffset.UtcNow));
+
+        // Every check above runs before the code is used, so a refused refund never spends it. The code is used last and
+        // given back when the refund it approved cannot be saved (another request changed the booking first).
+        Guid? usedCodeId = null;
+        if (needsCode)
+        {
+            var use = await approvalCodes.UseAsync(hospital.TenantId, new RefundApprovalTarget(RefundApprovalTargets.DeskBookingRefund, booking.Id), request!.ApprovalCode, userId, CancellationToken.None);
+            if (use.Result != RefundApprovalCodeCheck.Accepted)
+                return ApprovalCodeRejection(use.Result, traceId);
+            usedCodeId = use.CodeId;
+        }
 
         try
         {
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(usedCodeId is null ? ct : CancellationToken.None);
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Results.Conflict(ErrorResponse.Conflict("The booking was changed by another request. Reload it and try again.", code: "CONCURRENCY_CONFLICT", traceId: httpContext.TraceIdentifier));
+            if (usedCodeId is { } codeId)
+                await approvalCodes.RestoreAsync(codeId, userId, CancellationToken.None);
+            return Results.Conflict(ErrorResponse.Conflict("The booking was changed by another request. Reload it and try again.", code: "CONCURRENCY_CONFLICT", traceId: traceId));
+        }
+        catch (Exception) when (usedCodeId is not null)
+        {
+            await approvalCodes.RestoreAsync(usedCodeId.Value, userId, CancellationToken.None);
+            throw;
         }
 
-        await events.FlushPendingAsync(ct);
+        await events.FlushPendingAsync(CancellationToken.None);
 
         await auditLogService.LogAsync(
             currentUser.UserId,
@@ -1351,13 +1407,76 @@ public static class BookingEndpoints
             booking.Id.ToString(),
             "ApproveDeskRefund",
             JsonSerializer.Serialize(new { PaymentStatus = BookingPaymentStatus.RefundPending.ToString() }),
-            JsonSerializer.Serialize(new { PaymentStatus = booking.PaymentStatus.ToString(), booking.PaidAmount, booking.Currency }),
+            JsonSerializer.Serialize(new { PaymentStatus = booking.PaymentStatus.ToString(), booking.PaidAmount, booking.Currency, ApprovedByRole = currentUser.Role, ApprovalCodeId = usedCodeId }),
             null,
-            ct);
+            CancellationToken.None);
 
-        var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
+        var enriched = await EnrichBookingsAsync([booking], db, userLookup, CancellationToken.None);
         return Results.Ok(enriched[0]);
     }
+
+    private static async Task<IResult> IssueDeskRefundApprovalCode(
+        Guid id,
+        ICurrentUserService currentUser,
+        HospitalAccessGuard guard,
+        HospitalBookingsDbContext db,
+        IRefundApprovalCodes approvalCodes,
+        HttpContext httpContext,
+        CancellationToken ct)
+    {
+        var traceId = httpContext.TraceIdentifier;
+        if (currentUser.UserId is not { } userId || guard.StaffTenantId is not { } tenantId)
+            return HospitalAccessGuard.Forbidden(httpContext);
+
+        // The issuer and the mode are checked before the booking is read, so a caller who may not issue codes learns
+        // nothing about the booking's cancellation or payment state.
+        var issuerRejection = DeskCodeIssueRejection(await approvalCodes.CheckIssuerAsync(tenantId, userId, ct), traceId);
+        if (issuerRejection is not null)
+            return issuerRejection;
+
+        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
+        var hospital = booking is null
+            ? null
+            : await db.HospitalCenters.AsNoTracking().FirstOrDefaultAsync(h => h.Id == booking.HospitalCenterId && !h.IsDeleted, ct);
+        if (booking is null || hospital is null || !guard.OwnsCenter(hospital))
+            return HospitalAccessGuard.NotFound(httpContext, "Booking could not be found.", "BOOKING_NOT_FOUND");
+
+        if (!IsDeskRefundPending(booking))
+            return DeskRefundNotPending(traceId);
+
+        var issued = await approvalCodes.IssueAsync(tenantId, new RefundApprovalTarget(RefundApprovalTargets.DeskBookingRefund, booking.Id), userId, ct);
+        issuerRejection = DeskCodeIssueRejection(issued.Status, traceId);
+        if (issuerRejection is not null)
+            return issuerRejection;
+
+        return Results.Created(
+            $"/api/v1/hospital-bookings/bookings/{booking.Id}/desk-refund",
+            new DeskRefundApprovalCodeResponse(issued.CodeId!.Value, booking.Id, issued.Code!, issued.ExpiresAtUtc!.Value));
+    }
+
+    private static IResult? DeskCodeIssueRejection(RefundApprovalCodeIssueStatus status, string traceId)
+        => status switch
+        {
+            RefundApprovalCodeIssueStatus.IssuerNotAuthorized => Results.Json(ErrorResponse.Forbidden("You are not authorized to issue refund approval codes.", code: "FORBIDDEN", traceId: traceId), statusCode: StatusCodes.Status403Forbidden),
+            RefundApprovalCodeIssueStatus.NotEnabled => Results.Conflict(ErrorResponse.Conflict("Approval codes are used only when the tenant's refund mode is ReceptionWithApprovalCode.", code: "APPROVAL_CODE_NOT_ENABLED", traceId: traceId)),
+            _ => null
+        };
+
+    private static bool IsDeskRefundPending(HospitalBooking booking)
+        => booking.Status == BookingStatus.Cancelled &&
+           booking.PaymentMethod != BookingPaymentMethod.OnlineGateway &&
+           booking.PaymentStatus == BookingPaymentStatus.RefundPending;
+
+    private static IResult DeskRefundNotPending(string traceId)
+        => Results.Conflict(ErrorResponse.Conflict("Only a cancelled desk-paid booking with a pending refund can be refunded at the desk.", code: "INVALID_STATUS_TRANSITION", traceId: traceId));
+
+    private static IResult ApprovalCodeRejection(RefundApprovalCodeCheck result, string traceId)
+        => result switch
+        {
+            RefundApprovalCodeCheck.Missing => Results.BadRequest(ErrorResponse.BadRequest("An approval code is required to approve this refund.", code: "APPROVAL_CODE_REQUIRED", traceId: traceId)),
+            RefundApprovalCodeCheck.Locked => Results.Json(ErrorResponse.Forbidden("This approval code is locked after too many failed attempts. Ask for a new code.", code: "APPROVAL_CODE_LOCKED", traceId: traceId), statusCode: StatusCodes.Status403Forbidden),
+            _ => Results.Json(ErrorResponse.Forbidden("The approval code is invalid, expired, already used, or not issued for this refund.", code: "INVALID_APPROVAL_CODE", traceId: traceId), statusCode: StatusCodes.Status403Forbidden)
+        };
 
     private static async Task<IResult> RescheduleBooking(
         Guid id,
@@ -1710,6 +1829,7 @@ public static class BookingEndpoints
             b.AttendanceConfirmedAtUtc,
             b.IsFreeFollowUp,
             b.FollowUpOfBookingId,
-            b.CashDrawerShiftId)).ToList();
+            b.CashDrawerShiftId,
+            b.RefundedAtUtc)).ToList();
     }
 }

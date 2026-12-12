@@ -175,6 +175,14 @@ public sealed class CancelBookingRequestValidator : AbstractValidator<CancelBook
     }
 }
 
+public sealed class DeskRefundRequestValidator : AbstractValidator<DeskRefundRequest>
+{
+    public DeskRefundRequestValidator()
+    {
+        RuleFor(r => r.ApprovalCode).OptionalText("Approval code", 16);
+    }
+}
+
 public sealed class CompleteVisitRequestValidator : AbstractValidator<CompleteVisitRequest>
 {
     public CompleteVisitRequestValidator()

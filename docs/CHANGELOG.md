@@ -17,6 +17,25 @@ Payments and privacy
 - Research analytics resist differencing; upload links sign the declared size; discharge AMA and death are restricted to clinicians; the consultant brief window runs from the rejection; a booking without a visit grants history only until 24 hours after its slot.
 - One shared booking limit for hold, online booking and waitlist offer; upcoming confirmed bookings count.
 - New migrations: Core `TenantHistoryApprovals`, Consultations `ConsultationRejectedAt`.
+- A gateway refund completes only while the payment is still `Refunding`; if it left `Refunding` meanwhile and is not `Refunded`, it is kept in manual review with the gateway refund reference and the caller gets `409 PAYMENT_REQUIRES_MANUAL_REVIEW` (approving again completes it once).
+- From the claim on, a refund's gateway call and outcome writes ignore client disconnects. A gateway decline reverts only the request's own claim; a gateway error or timeout moves the payment to manual review (`409 PAYMENT_REQUIRES_MANUAL_REVIEW`, `REFUND_STUCK` to the refund owners).
+- The desk and deposit refund code issue routes check the caller and the refund mode before reading the booking or admission.
+- A gateway refund approval code is used in the transaction that claims the payment, so a claim that loses a race does not spend it.
+- Refund approval codes now also cover desk booking refunds and Inpatient deposit refunds (`ReceptionWithApprovalCode` mode): `POST /api/v1/hospital-bookings/bookings/{id}/desk-refund/approval-codes` and `POST /api/v1/inpatient/admissions/{id}/deposit-refunds/approval-codes`; `desk-refund` and `deposit-refunds` accept `approvalCode`. A deposit code is bound to the exact amount.
+- New migration: Core `RefundApprovalCodeTargets` (`PaymentId` becomes `TargetId`; adds `TargetType` and `Amount`).
+- Booking responses carry `refundedAtUtc` (gateway or desk refund completed). New migration: HospitalBookings `BookingRefundedAt`.
+- Upload tickets carry `requiredSizeBytes`, the exact length the signed upload link accepts.
+
+Reliability and records
+- Background passes (stay census, stale-charge sweep, consultation request expiry, reminders, stuck-refund sweep, payout claims and sends, report schedules, idle-session sweep) log a failing item and go on with the others; the item is retried at the next pass.
+- A patient merge message that arrives after the merge was undone moves nothing in any module. A merged-away record takes no new booking (`409 PATIENT_MERGED`). When both patients are in hospital, the merge response warns `SOURCE_OPEN_ADMISSION_KEPT`, and the duplicate's open admission keeps its charges and deposits on the duplicate.
+- The old plaintext national id column is dropped; its migration refuses a database that still holds plaintext. New migration: Core `PlaintextNationalIdDropAndLegalNotices` (also adds `legal_document_versions.NotificationsCompletedAtUtc`).
+
+Notifications and legal texts
+- `HISTORY_ACCESS_APPROVAL_AVAILABLE` after a walk-in at a tenant the patient has not approved (once per patient and tenant, also for concurrent walk-ins); `SESSION_SIGNED_OUT_REMOTELY` to a session's owner after a remote sign-out; `LEGAL_DOCUMENT_UPDATED` to the users who must accept a new legal version.
+- A dependent's consultation cancellation or expiry reason reaches only the acting guardian.
+- A child's weight accepts at most two decimals.
+- Outside Development a placeholder legal text cannot be published (`409 LEGAL_PLACEHOLDER_NOT_PUBLISHABLE`) and startup refuses one in force (`Legal:RetirePublishedPlaceholders=true` retires them once).
 
 Family accounts
 - Booking notifications of a dependent reach every guardian with an open family link, in the guardian's own inbox and channels.

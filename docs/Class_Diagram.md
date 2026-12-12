@@ -168,7 +168,7 @@ Every enum used by the data model, listed once. The ERD points here instead of r
 - Generic: `Create`, `Update`, `SoftDelete`, `AccessClinicalSummary`.
 - Platform and users: `CreateSuperAdmin`, `UpdateSuperAdminStatus`, `CreateTenant`, `UpdateTenantSubscription`, `UpdateTenantStatus`, `ReprovisionTenant`, `CreateUser`, `UpdateUserStatus`, `RefreshTokenReuseDetected`, `RequeueOutboxMessage`, `UpdateHospitalSettings`.
 - Consultations and consultants: `CreateConsultant`, `UpdateConsultantSubscription`, `UpdateConsultantStatus`, `VerifyConsultant`, `CancelConsultation`, `RejectConsultation`, `IssueConsultationPrescription`, `ConsultationFeeOverride`, `ApproveConsultationFee`, `CreateHerb`, `StartVideoCall`, `JoinVideoCall`, `EndVideoCall`, `RequestConsultationForDependent`.
-- Refunds and payments: `CancelHospitalBooking`, `ApproveRefund`, `ApproveDeskRefund`, `PaymentRequiresManualReview`, `PaymentTransactionReconciled`, `NoRefundCancellation`, `UpdateRefundApprovalMode`, `UpdateRefundCodePermission`, `IssueRefundApprovalCode`, `UseRefundApprovalCode`, `FailedRefundApprovalCode`.
+- Refunds and payments: `CancelHospitalBooking`, `ApproveRefund`, `ApproveDeskRefund`, `PaymentRequiresManualReview`, `PaymentTransactionReconciled`, `NoRefundCancellation`, `UpdateRefundApprovalMode`, `UpdateRefundCodePermission`, `IssueRefundApprovalCode`, `UseRefundApprovalCode`, `RestoreRefundApprovalCode`, `FailedRefundApprovalCode`, `RefundCompletedDuringManualReview`.
 - Outpatient: `CompleteClinicalVisit`, `AddPrescriptionItem`, `UpdatePrescriptionItem`, `RemovePrescriptionItem`, `ReadClinicalHistory`, `SyncClinicalHistory`, `PrintClinicalVisit`, `PrintVisitPrescription`, `ReadVisitReportDiagnoses`, `WalkInFeeOverride`, `MarkNoShow`, `CreateDepartment`, `CreateScheduleSlots`, `DeleteScheduleSlot`, `CheckInHospitalBooking`, `RescheduleHospitalBooking`, `SwapHospitalBookings`, `AssignCareTeamNurse`, `UnassignCareTeamNurse`, `SetDoctorWorkingHours`, `CreateScheduleBlock`, `DeleteScheduleBlock`, `SetFollowUpPolicy`, `FreeFollowUpFee`, `OpenCashDrawerShift`, `CloseCashDrawerShift`, `QrCheckIn`, `CancelByBookingLink`.
 - Legal and consent: `CreateLegalDocumentVersion`, `UpdateLegalDocumentVersion`, `PublishLegalDocument`, `GrantConsent`, `WithdrawConsent`, `HidePatientDocument`, `GrantTenantHistoryAccess`, `RevokeTenantHistoryAccess`.
 - Platform billing and console: `ChangeModulePrice`, `CreateTenantPlan`, `UpdateTenantPlan`, `ChangeTenantPlan`, `RecordSubscriptionPayment`, `VoidSubscriptionPayment`, `SuspendTenantSubscription`, `ResumeTenantSubscription`, `RemoveTenantModule`, `CreateTenantContact`, `UpdateTenantContact`, `DeleteTenantContact`, `AddSubscriberNote`, `ExportConsoleData`.
@@ -290,7 +290,9 @@ classDiagram
         +Reset(identifier) void
     }
     class RefundApprovalCode {
-        +Guid PaymentId
+        +string TargetType
+        +Guid TargetId
+        +decimal? Amount
         +string CodeHash
         +Guid IssuedByUserId
         +DateTimeOffset ExpiresAtUtc
@@ -447,7 +449,7 @@ classDiagram
     User "1" --> "0..1" Patient
     Patient "1" --> "1" PatientClinicalSummary
     Patient "1" --> "0..*" Payment
-    Payment "1" --> "0..*" RefundApprovalCode
+    Payment "1" --> "0..*" RefundApprovalCode : TargetType Payment
     User "1" --> "0..*" RefundApprovalCode : issues
     SessionValidator ..> User : stamp and IsActive
     SessionValidator ..> Tenant : IsActive
@@ -514,8 +516,10 @@ classDiagram
         +bool IsPlaceholder
         +bool RequiresReacceptance
         +DateTimeOffset? EffectiveAtUtc
+        +DateTimeOffset? NotificationsCompletedAtUtc
         +CreateDraft(...)$ LegalDocumentVersion
-        +Publish(publishedBy, reason, effectiveAt, requiresReacceptance, now) void
+        +Publish(publishedBy, reason, effectiveAt, requiresReacceptance, now, notifyUsers) void
+        +CompleteNotifications(now) void
         +Retire(now) void
     }
     class LegalAcceptance {
@@ -733,7 +737,7 @@ classDiagram
 ```
 
 - Every module schema has its own `outbox_messages` and `inbox_messages`. The outbox row is written in the state-change transaction; the inbox row (event id plus handler) in the handler's transaction.
-- Cross-module contracts in `Erp.SharedKernel` (interfaces implemented by one module and used by others): `ICurrentUserService`, `IUserLookupService`, `IUserProvisioningService`, `IAuditLogService`, `ISubscriptionStatusChecker`, `ITenantModuleAccess`, `ITenantPlanLimitsReader`, `ITenantUsageReader`, `IBranchDirectory`, `IConsultantMetricsReader`, `IPatientConsentReader`, `IConsultationConsentReader`, `ICrossTenantHistoryGate`, `ILegalAcceptanceGate`, `IPatientGuardianshipReader`, `IHospitalCareRelationshipReader`, `IRefundApprovalPolicyReader`, `ITenantBrandingReader`, `IQueueDisplayDeviceAuthenticator`, `IPriceListReader`, `IRunningBillReader`, `IOutpatientEncounterReader`, `ICashDrawerDirectory`, `ICashDrawerCollectionSource`, `IMediaFileService`, `IPatientDocumentService`, `ITabularExporter`, `IReportSource`.
+- Cross-module contracts in `Erp.SharedKernel` (interfaces implemented by one module and used by others): `ICurrentUserService`, `IUserLookupService`, `IUserProvisioningService`, `IAuditLogService`, `ISubscriptionStatusChecker`, `ITenantModuleAccess`, `ITenantPlanLimitsReader`, `ITenantUsageReader`, `IBranchDirectory`, `IConsultantMetricsReader`, `IPatientConsentReader`, `IConsultationConsentReader`, `ICrossTenantHistoryGate`, `ILegalAcceptanceGate`, `IPatientGuardianshipReader`, `IHospitalCareRelationshipReader`, `IRefundApprovalPolicyReader`, `ITenantBrandingReader`, `IQueueDisplayDeviceAuthenticator`, `IPriceListReader`, `IRunningBillReader`, `IOutpatientEncounterReader`, `IOpenAdmissionReader` (implemented by Inpatient), `ICashDrawerDirectory`, `ICashDrawerCollectionSource`, `IMediaFileService`, `IPatientDocumentService`, `ITabularExporter`, `IReportSource`.
 - External adapters in `Erp.SharedKernel`: `IPaymentGateway`, `IPayoutGateway`, `IVideoProvider`, `IFileStorageService`, `IFieldEncryptor`, `IPushNotificationSender`, `IEmailSender`, `ISmsSender`, `IWhatsAppSender`.
 
 ## Consultations
@@ -916,6 +920,7 @@ classDiagram
         +string? ReceiptNumber
         +Guid? CashDrawerShiftId
         +bool IsFreeFollowUp
+        +DateTimeOffset? RefundedAtUtc
         +CheckIn() void
         +CallIn(now) void
         +ConfirmAttendance(now) void
@@ -923,7 +928,6 @@ classDiagram
         +MarkCompleted() void
         +MarkCancelled(reason, cancelledByUserId) void
         +MarkRefundPending() void
-        +MarkRefunded() void
         +MarkRefundedAtDesk(shiftId) void
         +MarkNoShow() void
         +AssignReceipt(sequence, provisionalRef) void
@@ -1787,7 +1791,7 @@ All derive from `IntegrationEvent` and are written to the owning module's outbox
 |---|---|
 | Core | `TenantProvisionedIntegrationEvent`, `TenantModulesChangedIntegrationEvent`, `SubscriptionRenewalDueIntegrationEvent`, `ConsultantStatusChangedIntegrationEvent`, `PaymentRefundedIntegrationEvent`, `PaymentConfirmationFailedIntegrationEvent`, `PatientsMergedIntegrationEvent`, `PatientMergeUndoneIntegrationEvent`, `DependentWeightRecordedIntegrationEvent` |
 | Consultations | `ConsultationRequestedIntegrationEvent`, `ConsultationAcceptedIntegrationEvent`, `ConsultationRejectedIntegrationEvent`, `ConsultationExpiredIntegrationEvent`, `ConsultationPaidIntegrationEvent`, `ConsultationCancelledIntegrationEvent`, `ConsultationCompletedIntegrationEvent`, `PrescriptionIssuedIntegrationEvent` |
-| HospitalBookings | `HospitalBookingPaidIntegrationEvent`, `HospitalBookingCancelledIntegrationEvent`, `HospitalBookingNoShowIntegrationEvent`, `BookingRescheduledIntegrationEvent`, `BookingsSwappedIntegrationEvent`, `OnlineBookingConfirmedIntegrationEvent`, `SelfBookedApprovalBackfillIntegrationEvent`, `HospitalVisitCompletedIntegrationEvent`, `HospitalPrescriptionChangedIntegrationEvent`, `BookingReminderDueIntegrationEvent`, `WaitlistSlotOfferedIntegrationEvent`, `ScheduleBlockConflictIntegrationEvent`, `ChargeableServiceRenderedIntegrationEvent`, `ChargeableServiceVoidedIntegrationEvent` |
+| HospitalBookings | `HospitalBookingPaidIntegrationEvent`, `HospitalBookingCancelledIntegrationEvent`, `HospitalBookingNoShowIntegrationEvent`, `BookingRescheduledIntegrationEvent`, `BookingsSwappedIntegrationEvent`, `OnlineBookingConfirmedIntegrationEvent`, `SelfBookedApprovalBackfillIntegrationEvent`, `HospitalVisitCompletedIntegrationEvent`, `HospitalPrescriptionChangedIntegrationEvent`, `BookingReminderDueIntegrationEvent`, `WaitlistSlotOfferedIntegrationEvent`, `ScheduleBlockConflictIntegrationEvent`, `WalkInBookingRecordedIntegrationEvent`, `ChargeableServiceRenderedIntegrationEvent`, `ChargeableServiceVoidedIntegrationEvent` |
 | Inpatient | `AdmissionRequestedIntegrationEvent`, `PatientAdmittedIntegrationEvent`, `DischargeOrderedIntegrationEvent`, `InpatientDischargedIntegrationEvent`, `PatientDepositRecordedIntegrationEvent`, `PatientDepositRefundedIntegrationEvent`, `EarlyWarningEscalatedIntegrationEvent`, `MedicationDuplicateFlaggedIntegrationEvent`, `HandoverPendingIntegrationEvent`, plus the charge events above |
 
 Consumers: Core applies payment, notification and clinical-summary events (`PrescriptionIssuedIntegrationEvent`, `HospitalVisitCompletedIntegrationEvent`, `HospitalPrescriptionChangedIntegrationEvent` update `PatientClinicalSummary`); Consultations and HospitalBookings confirm bookings and consultations from their payment events; Accounting stores charge items and deposit entries.

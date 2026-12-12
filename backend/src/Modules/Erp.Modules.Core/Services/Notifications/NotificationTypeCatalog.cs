@@ -40,6 +40,7 @@ public static class NotificationTypeCatalog
         new NotificationTypeInfo("REFUND_STUCK", NotificationCategories.PaymentIssues, false),
         new NotificationTypeInfo("PAYOUT_FAILED", NotificationCategories.PaymentIssues, false),
         new NotificationTypeInfo("PAYOUT_ACCOUNT_CHANGED", NotificationCategories.Security, false),
+        new NotificationTypeInfo(SessionSignedOutRemotely, NotificationCategories.Security, false),
         new NotificationTypeInfo("REFUND_PENDING", NotificationCategories.Payments, false),
         new NotificationTypeInfo("REFUND_APPROVED", NotificationCategories.Payments, false),
         new NotificationTypeInfo("PAYOUT_PAID", NotificationCategories.Payments, false),
@@ -71,12 +72,16 @@ public static class NotificationTypeCatalog
         new NotificationTypeInfo("SUBSCRIPTION_UPDATED", NotificationCategories.Subscription, false),
         new NotificationTypeInfo("SUBSCRIPTION_RENEWAL_DUE", NotificationCategories.Subscription, false),
         new NotificationTypeInfo("CONSULTANT_STATUS_UPDATED", NotificationCategories.Account, false),
+        // Names the hospital that saw the patient, so it never goes out as SMS or WhatsApp.
+        new NotificationTypeInfo(HistoryAccessApprovalAvailable, NotificationCategories.Account, true),
         // Business data may sit behind the link, so it never goes out as SMS or WhatsApp; the email carries the generic text only.
         new NotificationTypeInfo("REPORT_READY", NotificationCategories.General, true),
         new NotificationTypeInfo(LegalDocumentUpdated, NotificationCategories.Legal, false)
     }.ToDictionary(t => t.Type, StringComparer.Ordinal);
 
     public const string LegalDocumentUpdated = "LEGAL_DOCUMENT_UPDATED";
+    public const string SessionSignedOutRemotely = "SESSION_SIGNED_OUT_REMOTELY";
+    public const string HistoryAccessApprovalAvailable = "HISTORY_ACCESS_APPROVAL_AVAILABLE";
 
     // A type that is not listed is treated as sensitive and general: push and email only, switchable by the user.
     public static NotificationTypeInfo Resolve(string type)
