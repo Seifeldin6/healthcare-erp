@@ -15,6 +15,8 @@ using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
 using Erp.Tests.Helpers;
+using Erp.SharedKernel.Interfaces;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,7 +35,7 @@ public class Phase2CancellationAndRefundTests
     }
 
     [Fact]
-    public async Task PatientCancellation_Over24Hours_ReleasesSlot_And_SuperAdminApprovesRefundIdempotently()
+    public async Task PatientCancellation_Over24Hours_ReleasesSlot_And_TenantAdminApprovesRefundIdempotently()
     {
         var rootClient = _factory.CreateClient();
         var saLogin = await TestAuthHelper.LoginAsync(rootClient, "superadmin@erp.local");
@@ -151,7 +153,7 @@ public class Phase2CancellationAndRefundTests
         var saClient = TestAuthHelper.CreateAuthenticatedClient(_factory, saLogin.AccessToken);
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local");
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.AccessToken);
-        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local");
+        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local");
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.AccessToken);
 
         // Create two non-overlapping consultation slots < 24h in the future
@@ -256,7 +258,18 @@ public class Phase2CancellationAndRefundTests
         var cancelledWalkIn = await cancelWalkInRes.Content.ReadFromJsonAsync<BookingResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(cancelledWalkIn);
         Assert.Equal("Cancelled", cancelledWalkIn.Status);
-        Assert.Equal("RefundedAtDesk", cancelledWalkIn.PaymentStatus);
+
+        // The default tenant uses "TenantAdmin only": Reception's cancellation leaves the desk refund pending approval
+        Assert.Equal("RefundPending", cancelledWalkIn.PaymentStatus);
+        var receptionRefund = await receptionClient.PostAsync($"/api/hospital-bookings/bookings/{walkIn1.Id}/desk-refund", null);
+        Assert.Equal(HttpStatusCode.Forbidden, receptionRefund.StatusCode);
+        Assert.Equal("REFUND_APPROVAL_NOT_PERMITTED", (await receptionRefund.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+
+        var adminRefund = await adminClient.PostAsync($"/api/hospital-bookings/bookings/{walkIn1.Id}/desk-refund", null);
+        Assert.Equal(HttpStatusCode.OK, adminRefund.StatusCode);
+        Assert.Equal("RefundedAtDesk", (await adminRefund.Content.ReadFromJsonAsync<BookingResponse>(TestAuthHelper.JsonOptions))!.PaymentStatus);
+        var secondRefund = await adminClient.PostAsync($"/api/hospital-bookings/bookings/{walkIn1.Id}/desk-refund", null);
+        Assert.Equal(HttpStatusCode.Conflict, secondRefund.StatusCode);
 
         using (var scope = _factory.Services.CreateScope())
         {
@@ -290,13 +303,16 @@ public class Phase2CancellationAndRefundTests
     [Fact]
     public async Task PaymentConfirmationFailure_TransitionsToRequiresManualReview_And_AllowsAdminRefund()
     {
-        var rootClient = _factory.CreateClient();
+        var spy = new SpyPaymentGateway();
+        await using var spyFactory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IPaymentGateway>(spy)));
+        var rootClient = spyFactory.CreateClient();
         var saLogin = await TestAuthHelper.LoginAsync(rootClient, "superadmin@erp.local");
-        var saClient = TestAuthHelper.CreateAuthenticatedClient(_factory, saLogin.AccessToken);
+        var saClient = TestAuthHelper.CreateAuthenticatedClient(spyFactory, saLogin.AccessToken);
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local");
-        var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.AccessToken);
-        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local");
-        var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.AccessToken);
+        var patientClient = TestAuthHelper.CreateAuthenticatedClient(spyFactory, patientLogin.AccessToken);
+        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local");
+        var consultantClient = TestAuthHelper.CreateAuthenticatedClient(spyFactory, pharmLogin.AccessToken);
 
         var slotDay = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(Random.Shared.Next(2701, 3200));
         var slotStart = new DateTimeOffset(slotDay.Year, slotDay.Month, slotDay.Day, Random.Shared.Next(9, 20), 0, 0, TimeSpan.Zero);
@@ -322,16 +338,17 @@ public class Phase2CancellationAndRefundTests
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, acceptRes.StatusCode);
 
-        // Simulate hold expiring / slot claimed by another patient before checkout finishes
-        using (var scope = _factory.Services.CreateScope())
+        // Another request claims the slot while the gateway is capturing the charge (after all pre-charge checks passed).
+        spy.OnConfirmed = async _ =>
         {
+            using var scope = spyFactory.Services.CreateScope();
             var consultDb = scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
             await consultDb.AvailabilitySlots
                 .Where(s => s.Id == slot.Id)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(x => x.Status, SlotStatus.Booked)
                     .SetProperty(x => x.ConsultationId, Guid.NewGuid()));
-        }
+        };
 
         var payRes = await patientClient.PostAsJsonAsync(
             "/api/core/payments/checkout",
@@ -356,6 +373,14 @@ public class Phase2CancellationAndRefundTests
         Assert.Equal(HttpStatusCode.OK, refundRes.StatusCode);
         var refunded = await refundRes.Content.ReadFromJsonAsync<AdminPaymentEndpoints.AdminPaymentResponse>(TestAuthHelper.JsonOptions);
         Assert.Equal("Refunded", refunded?.Status);
+
+        // One captured charge, kept (never deleted) and refunded with the payment id as idempotency key
+        Assert.Equal(1, spy.CreateIntentCalls);
+        Assert.Contains(flaggedPayment.Id.ToString(), spy.RefundIdempotencyKeys);
+
+        var detail = await patientClient.GetFromJsonAsync<ConsultationEndpoints.ConsultationDetailResponse>(
+            $"/api/consultations/{consultation.Id}", TestAuthHelper.JsonOptions);
+        Assert.NotNull(detail!.Consultation.RefundedAtUtc);
     }
 
     [Fact]

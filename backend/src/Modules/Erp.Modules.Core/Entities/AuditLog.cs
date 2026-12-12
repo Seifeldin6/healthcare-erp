@@ -14,7 +14,7 @@ public class AuditLog : BaseEntity
     public string? Reason { get; private set; }
     public string? OldValuesJson { get; private set; }
     public string? NewValuesJson { get; private set; }
-    public DateTime OccurredAtUtc { get; private set; } = DateTime.UtcNow;
+    public DateTimeOffset OccurredAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
     private AuditLog() { }
 

@@ -1,6 +1,7 @@
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
+using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -15,7 +16,7 @@ public static class AdminPaymentEndpoints
     public static IEndpointRouteBuilder MapAdminPaymentEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin/payments")
-            .RequireAuthorization("SuperAdmin");
+            .RequireAuthorization(Policies.SuperAdmin);
 
         group.MapGet("/", GetPaymentsForAdmin)
             .WithName("AdminGetPayments")
@@ -41,7 +42,7 @@ public static class AdminPaymentEndpoints
             .Where(p => !p.IsDeleted && targetStatuses!.Contains(p.Status))
             .OrderByDescending(p => p.CreatedAtUtc);
 
-        return Results.Ok(await ProjectAndEnrichPaymentsAsync(query, pagedRequest, db, ct));
+        return Results.Ok(await ProjectAndEnrichPaymentsAsync(query, pagedRequest, db, ct, forPlatformOwner: true));
     }
 
     internal static (List<PaymentStatus>? Statuses, IResult? Error) ParseStatusFilter(string? status, string traceId)
@@ -70,7 +71,8 @@ public static class AdminPaymentEndpoints
         IQueryable<Payment> query,
         PagedRequest pagedRequest,
         CoreDbContext db,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool forPlatformOwner = false)
     {
         var paged = await query
             .Select(p => new AdminPaymentResponse(
@@ -97,6 +99,17 @@ public static class AdminPaymentEndpoints
 
         if (paged.Items.Count == 0)
             return paged;
+
+        // The platform owner sees no patient personal data: no names, and no free-text refund reasons (they can carry the
+        // patient's own cancellation text).
+        if (forPlatformOwner)
+        {
+            return PagedResult<AdminPaymentResponse>.Create(
+                paged.Items.Select(i => i with { RefundReason = null }).ToList(),
+                paged.TotalCount,
+                paged.PageNumber,
+                paged.PageSize);
+        }
 
         var patientIds = paged.Items.Select(i => i.PatientId).Distinct().ToArray();
         var patientNames = await (
@@ -175,6 +188,6 @@ public static class AdminPaymentEndpoints
         DateTimeOffset? RefundedAtUtc,
         Guid? RefundApprovedByUserId,
         string? ManualReviewReason,
-        DateTime CreatedAtUtc,
-        DateTime? PaidAtUtc);
+        DateTimeOffset CreatedAtUtc,
+        DateTimeOffset? PaidAtUtc);
 }

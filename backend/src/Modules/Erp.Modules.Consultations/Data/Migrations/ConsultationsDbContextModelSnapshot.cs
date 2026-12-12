@@ -87,6 +87,9 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AttachmentFileId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("AttachmentUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
@@ -103,6 +106,9 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("DeliveredAtUtc")
+                        .HasColumnType("timestamptz");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
@@ -116,6 +122,9 @@ namespace Erp.Modules.Consultations.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("ReadAtUtc")
+                        .HasColumnType("timestamptz");
+
                     b.Property<string>("SenderRole")
                         .IsRequired()
                         .HasColumnType("text");
@@ -123,7 +132,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<Guid>("SenderUserId")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime>("SentAtUtc")
+                    b.Property<DateTimeOffset>("SentAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -134,9 +143,15 @@ namespace Erp.Modules.Consultations.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AttachmentFileId")
+                        .IsUnique()
+                        .HasFilter("\"AttachmentFileId\" IS NOT NULL");
+
                     b.HasIndex("ChatRoomId");
 
                     b.HasIndex("SenderUserId");
+
+                    b.HasIndex("ChatRoomId", "SentAtUtc", "Id");
 
                     b.ToTable("chat_messages", "consultations");
                 });
@@ -146,7 +161,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("ClosedAtUtc")
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<Guid>("ConsultationId")
@@ -167,7 +182,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<bool>("IsReadOnly")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime>("OpenedAtUtc")
+                    b.Property<DateTimeOffset>("OpenedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -188,6 +203,11 @@ namespace Erp.Modules.Consultations.Data.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AccountStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("Bio")
                         .HasMaxLength(2048)
@@ -220,14 +240,15 @@ namespace Erp.Modules.Consultations.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTimeOffset?>("SubscriptionExpiresAtUtc")
+                    b.Property<DateTimeOffset?>("StatusChangedAtUtc")
                         .HasColumnType("timestamptz");
 
-                    b.Property<string>("SubscriptionStatus")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text")
-                        .HasDefaultValue("Pending");
+                    b.Property<Guid?>("StatusChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StatusReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("SyndicateLicenseNumber")
                         .IsRequired()
@@ -250,10 +271,12 @@ namespace Erp.Modules.Consultations.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTime?>("VerifiedAtUtc")
+                    b.Property<DateTimeOffset?>("VerifiedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AccountStatus");
 
                     b.HasIndex("SyndicateLicenseNumber")
                         .IsUnique();
@@ -271,8 +294,14 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime?>("AcceptedAtUtc")
+                    b.Property<DateTimeOffset?>("AcceptedAtUtc")
                         .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("ActingGuardianPatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActingGuardianUserId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal>("AgreedFeeAmount")
                         .HasPrecision(18, 2)
@@ -298,7 +327,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<bool>("ClinicalSummaryConsentGranted")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime?>("CompletedAtUtc")
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<Guid>("ConsultantProfileId")
@@ -313,7 +342,17 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime>("ExpiresAtUtc")
+                    b.Property<decimal?>("DependentWeightKg")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTimeOffset?>("DependentWeightRecordedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("FeeApprovedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<bool>("IsDeleted")
@@ -322,11 +361,31 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RefundReferenceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("RefundedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RejectedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("RejectionReason")
                         .HasColumnType("text");
 
-                    b.Property<DateTime>("RequestedAtUtc")
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
                         .HasColumnType("timestamptz");
+
+                    b.Property<decimal>("RequestedFeeAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.Property<DateTimeOffset?>("ScheduledEndUtc")
                         .HasColumnType("timestamptz");
@@ -349,6 +408,8 @@ namespace Erp.Modules.Consultations.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ActingGuardianPatientId");
+
                     b.HasIndex("AvailabilitySlotId");
 
                     b.HasIndex("ConsultantProfileId");
@@ -356,6 +417,8 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.HasIndex("PatientId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("CompletedAtUtc", "ConsultantProfileId");
 
                     b.ToTable("consultations", "consultations");
                 });
@@ -456,7 +519,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime>("IssuedAtUtc")
+                    b.Property<DateTimeOffset>("IssuedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<Guid>("PatientId")
@@ -576,7 +639,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.Property<int?>("DurationSeconds")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime?>("EndedAtUtc")
+                    b.Property<DateTimeOffset?>("EndedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<string>("ExternalRoomName")
@@ -595,7 +658,7 @@ namespace Erp.Modules.Consultations.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTime?>("StartedAtUtc")
+                    b.Property<DateTimeOffset?>("StartedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<Guid>("TriggeredByConsultantUserId")
@@ -614,6 +677,115 @@ namespace Erp.Modules.Consultations.Data.Migrations
                     b.HasIndex("TriggeredByConsultantUserId");
 
                     b.ToTable("video_sessions", "consultations");
+                });
+
+            modelBuilder.Entity("Erp.SharedKernel.Messaging.InboxMessage", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Handler")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ProcessedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.HasKey("EventId", "Handler");
+
+                    b.ToTable("inbox_messages", "consultations");
+                });
+
+            modelBuilder.Entity("Erp.SharedKernel.Messaging.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DeadLetteredAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset?>("LockedUntilUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<long>("Sequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Sequence"));
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.ToTable("outbox_messages", "consultations");
+                });
+
+            modelBuilder.Entity("Erp.SharedKernel.Patients.PatientRecordMove", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("MergeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("MovedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("RevertedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("SourcePatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetPatientId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MergeId");
+
+                    b.ToTable("patient_record_moves", "consultations");
                 });
 
             modelBuilder.Entity("Erp.Modules.Consultations.Entities.AvailabilitySlot", b =>

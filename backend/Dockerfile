@@ -4,10 +4,13 @@ WORKDIR /app
 
 COPY src/Erp.slnx ./src/
 COPY src/Erp.Api/Erp.Api.csproj ./src/Erp.Api/
+COPY src/Erp.MediaWorker/Erp.MediaWorker.csproj ./src/Erp.MediaWorker/
 COPY src/Erp.SharedKernel/Erp.SharedKernel.csproj ./src/Erp.SharedKernel/
 COPY src/Modules/Erp.Modules.Core/Erp.Modules.Core.csproj ./src/Modules/Erp.Modules.Core/
 COPY src/Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj ./src/Modules/Erp.Modules.Consultations/
 COPY src/Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj ./src/Modules/Erp.Modules.HospitalBookings/
+COPY src/Modules/Erp.Modules.Accounting/Erp.Modules.Accounting.csproj ./src/Modules/Erp.Modules.Accounting/
+COPY src/Modules/Erp.Modules.Inpatient/Erp.Modules.Inpatient.csproj ./src/Modules/Erp.Modules.Inpatient/
 COPY tests/Erp.Tests/Erp.Tests.csproj ./tests/Erp.Tests/
 
 RUN dotnet restore src/Erp.slnx
@@ -42,6 +45,6 @@ ENV ASPNETCORE_URLS=http://+:5000 \
 EXPOSE 5000
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:5000/swagger || exit 1
+  CMD curl -fsS http://localhost:5000/health || exit 1
 
 ENTRYPOINT ["dotnet", "Erp.Api.dll"]

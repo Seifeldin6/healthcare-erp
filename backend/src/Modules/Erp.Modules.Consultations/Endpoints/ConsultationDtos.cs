@@ -1,3 +1,5 @@
+using Erp.SharedKernel.Media;
+
 namespace Erp.Modules.Consultations.Endpoints;
 
 public static partial class ConsultationEndpoints
@@ -6,9 +8,10 @@ public static partial class ConsultationEndpoints
         Guid ConsultantProfileId,
         string ChiefComplaintAndSymptoms,
         bool ClinicalSummaryConsentGranted,
-        Guid? PatientId = null,
         int? DurationHours = null,
-        Guid? AvailabilitySlotId = null);
+        Guid? AvailabilitySlotId = null,
+        Guid? DependentPatientId = null,
+        decimal? DependentWeightKg = null);
 
     public sealed record AcceptConsultationRequest(decimal? Fee = null);
 
@@ -49,26 +52,38 @@ public static partial class ConsultationEndpoints
         Guid ConsultantProfileId,
         Guid? TenantId,
         decimal AgreedFeeAmount,
-        string ChiefComplaintAndSymptoms,
+        string? ChiefComplaintAndSymptoms,
         bool ClinicalSummaryConsentGranted,
         string Status,
         string? RejectionReason,
-        DateTime RequestedAtUtc,
-        DateTime ExpiresAtUtc,
-        DateTime? AcceptedAtUtc,
-        DateTime? CompletedAtUtc,
+        DateTimeOffset RequestedAtUtc,
+        DateTimeOffset ExpiresAtUtc,
+        DateTimeOffset? AcceptedAtUtc,
+        DateTimeOffset? CompletedAtUtc,
         string? PatientName = null,
         string? ConsultantName = null,
         string? ConsultantSpecialization = null,
         Guid? ChatRoomId = null,
         int UnreadMessageCount = 0,
-        DateTime? LastMessageAtUtc = null,
+        DateTimeOffset? LastMessageAtUtc = null,
         Guid? AvailabilitySlotId = null,
         DateTimeOffset? ScheduledStartUtc = null,
         DateTimeOffset? ScheduledEndUtc = null,
         string? CancellationReason = null,
-        DateTimeOffset? CancelledAtUtc = null);
+        DateTimeOffset? CancelledAtUtc = null,
+        DateTimeOffset? RefundedAtUtc = null,
+        decimal? RequestedFeeAmount = null,
+        DateTimeOffset? FeeApprovedAtUtc = null,
+        bool IsForDependent = false,
+        Guid? ActingGuardianPatientId = null,
+        decimal? DependentWeightKg = null,
+        DateTimeOffset? DependentWeightRecordedAtUtc = null,
+        DateOnly? DependentDateOfBirth = null,
+        int? DependentAgeYears = null,
+        int? DependentAgeMonths = null);
 
+    // Status is Sent, Delivered or Read (receipts of the other participant). Attachment carries the file state; signed
+    // links come from GET .../attachments/{fileId} because they expire within minutes.
     public sealed record ChatMessageResponse(
         Guid Id,
         Guid ChatRoomId,
@@ -78,13 +93,45 @@ public static partial class ConsultationEndpoints
         string? MessageContent,
         string? AttachmentUrl,
         bool IsRead,
-        DateTime SentAtUtc);
+        DateTimeOffset SentAtUtc,
+        string Status = "Sent",
+        DateTimeOffset? DeliveredAtUtc = null,
+        DateTimeOffset? ReadAtUtc = null,
+        Guid? AttachmentFileId = null,
+        ChatAttachmentSummary? Attachment = null);
+
+    public sealed record ChatAttachmentSummary(
+        Guid FileId,
+        string Kind,
+        string FileName,
+        string ContentType,
+        long SizeBytes,
+        string Status,
+        string? RejectionCode,
+        int? DurationSeconds,
+        bool HasThumbnail,
+        bool HasPreview);
+
+    public sealed record SendChatMessageRequest(
+        string? MessageContent,
+        Guid? AttachmentFileId = null,
+        string? MessageType = null,
+        Guid? Id = null);
+
+    public sealed record ChatHistoryPage(
+        IReadOnlyList<ChatMessageResponse> Items,
+        bool HasMore,
+        Guid? NextBefore);
+
+    public sealed record MarkMessagesRequest(Guid? UpToMessageId = null);
+
+    public sealed record MessagesMarkedResponse(Guid ChatRoomId, int MarkedCount, DateTimeOffset AtUtc);
 
     public sealed record ChatRoomDetailResponse(
         Guid Id,
         bool IsReadOnly,
-        DateTime OpenedAtUtc,
-        DateTime? ClosedAtUtc);
+        DateTimeOffset OpenedAtUtc,
+        DateTimeOffset? ClosedAtUtc);
 
     public sealed record PrescriptionDetailResponse(
         Guid Id,
@@ -94,21 +141,22 @@ public static partial class ConsultationEndpoints
         string? DietaryAndLifestyleInstructions,
         int DurationDays,
         string? PdfDocumentUrl,
-        DateTime IssuedAtUtc,
+        DateTimeOffset IssuedAtUtc,
         IReadOnlyList<PrescriptionItemDto> Items);
 
+    // RoomName, JoinUrl and ExternalRoomName are null for SuperAdmin: knowing the room is enough to join it.
     public sealed record VideoSessionDetailResponse(
         Guid VideoSessionId,
         Guid Id,
         string Provider,
         string ServerUrl,
-        string RoomName,
-        string JoinUrl,
+        string? RoomName,
+        string? JoinUrl,
         string ProviderType,
-        string ExternalRoomName,
+        string? ExternalRoomName,
         string SessionStatus,
-        DateTime? StartedAtUtc,
-        DateTime? EndedAtUtc,
+        DateTimeOffset? StartedAtUtc,
+        DateTimeOffset? EndedAtUtc,
         int? DurationSeconds);
 
     public sealed record ConsultationDetailResponse(
@@ -120,7 +168,8 @@ public static partial class ConsultationEndpoints
         VideoSessionDetailResponse? VideoSession,
         int UnreadMessageCount = 0);
 
-    public sealed record StartVideoResponse(
+    // The caller's own Jitsi JWT (room-scoped, short-lived); returned only to that caller, never broadcast.
+    public sealed record VideoJoinResponse(
         Guid VideoSessionId,
         Guid ConsultationId,
         string Provider,
@@ -128,14 +177,24 @@ public static partial class ConsultationEndpoints
         string RoomName,
         string JoinUrl,
         string Token,
+        DateTimeOffset TokenExpiresAtUtc,
+        bool IsModerator,
         string Status,
-        DateTime? StartedAtUtc);
+        DateTimeOffset? StartedAtUtc);
+
+    // Hub broadcast when a call starts: no room name and no token; each participant calls join-video for its own token.
+    public sealed record VideoCallStartedEvent(
+        Guid VideoSessionId,
+        Guid ConsultationId,
+        string Provider,
+        string Status,
+        DateTimeOffset? StartedAtUtc);
 
     public sealed record EndVideoResponse(
         Guid ConsultationId,
         Guid? VideoSessionId,
         string Status,
-        DateTime? EndedAtUtc,
+        DateTimeOffset? EndedAtUtc,
         int? DurationSeconds);
 
     public sealed record PrescriptionResponse(
@@ -149,14 +208,29 @@ public static partial class ConsultationEndpoints
         string? DietaryAndLifestyleInstructions,
         int DurationDays,
         string? PdfDocumentUrl,
-        DateTime IssuedAtUtc,
+        DateTimeOffset IssuedAtUtc,
         string ConsultationStatus,
         bool ChatRoomClosed,
         IReadOnlyList<PrescriptionItemDto> Items);
 
-    public sealed record AttachmentUploadResponse(
-        string AttachmentUrl,
+    public sealed record RequestAttachmentUploadRequest(
         string FileName,
         string ContentType,
-        long SizeBytes);
+        long SizeBytes,
+        int? DurationSeconds = null,
+        Guid? FileId = null);
+
+    // AttachmentUrl is the reference a message or prescription uses ("/api/v1/consultations/{id}/attachments/{fileId}").
+    public sealed record AttachmentUploadTicketResponse(
+        string AttachmentUrl,
+        MediaUploadTicket Upload);
+
+    public sealed record AttachmentResponse(
+        string AttachmentUrl,
+        MediaFileInfo File,
+        MediaFileLinks? Links = null);
+
+    public sealed record AttachFromDocumentRequest(Guid DocumentId, Guid? FileId = null);
+
+    public sealed record SaveAttachmentToDocumentsRequest(string? Title = null, Guid? DocumentId = null);
 }

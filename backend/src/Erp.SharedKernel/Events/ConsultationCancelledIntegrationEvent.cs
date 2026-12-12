@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -12,4 +12,4 @@ public sealed record ConsultationCancelledIntegrationEvent(
     string CancellationReason,
     DateTimeOffset OccurredAtUtc,
     Guid? ConsultantUserId = null,
-    Guid? TenantId = null) : INotification;
+    Guid? TenantId = null) : IntegrationEvent;

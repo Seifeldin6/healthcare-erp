@@ -1,5 +1,4 @@
 using Erp.Modules.Consultations.Entities;
-using Erp.SharedKernel.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -44,13 +43,20 @@ public class ConsultantProfileConfiguration : IEntityTypeConfiguration<Consultan
             .IsRequired()
             .HasConversion<string>();
 
-        builder.Property(p => p.SubscriptionStatus)
+        builder.Property(p => p.AccountStatus)
             .IsRequired()
             .HasConversion<string>()
-            .HasDefaultValue(SubscriptionStatus.Pending);
+            .HasMaxLength(16);
 
-        builder.Property(p => p.SubscriptionExpiresAtUtc)
+        builder.HasIndex(p => p.AccountStatus);
+
+        builder.Property(p => p.StatusReason)
+            .HasMaxLength(ConsultantProfile.MaxStatusReasonLength);
+
+        builder.Property(p => p.StatusChangedAtUtc)
             .HasColumnType("timestamptz");
+
+        builder.Property(p => p.StatusChangedByUserId);
 
         builder.Property(p => p.Bio)
             .HasMaxLength(2048);

@@ -6,16 +6,105 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-healthcare_erp}
       POSTGRES_USER: ${POSTGRES_USER:-erp_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-StrongProductionPassword2026!}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
       - pgdata:/var/lib/postgresql
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-erp_admin} -d ${POSTGRES_DB:-healthcare_erp}"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # Shared cache and SignalR backplane for several API instances (session revocation, login lockout, hub messages).
+  # The API uses it when CACHE_PROVIDER=Redis; with Memory it stays idle.
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    container_name: erp_redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # S3-compatible object storage for health files (chat attachments, patient documents). The S3 identity is written
+  # from the environment at start, so no credential is stored in the image or in this file. Clients upload and download
+  # directly with pre-signed links, so S3_PUBLIC_URL must be reachable by the apps (put TLS in front in production).
+  seaweedfs:
+    image: ${SEAWEEDFS_IMAGE:-chrislusf/seaweedfs:latest}
+    container_name: erp_seaweedfs
+    restart: unless-stopped
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '{"identities":[{"name":"erp","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -dir=/data -s3 -s3.port=8333 -s3.config=/tmp/s3.json
+    volumes:
+      - seaweed_data:/data
+    ports:
+      - "${S3_PUBLISHED_PORT:-8333}:8333"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # Malware scanning for every upload (clamd INSTREAM on port 3310, internal only). The first start downloads the
+  # signature database, which takes a few minutes; uploads wait in quarantine meanwhile.
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:stable}
+    container_name: erp_clamav
+    restart: unless-stopped
+    volumes:
+      - clamav_db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 10s
+      start_period: 300s
+      retries: 3
+
+  # Validates, scans and cleans uploads from quarantine (signature check, ClamAV, EXIF stripping, HEIC to JPEG,
+  # video and voice duration, thumbnails and previews). Resource-limited so media work cannot starve the API.
+  media-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.mediaworker
+    container_name: erp_media_worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
+      clamav:
+        condition: service_started
+    environment:
+      - DOTNET_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-healthcare_erp};Username=${POSTGRES_USER:-erp_admin}
+      - Database__Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - FileStorage__Provider=S3
+      - FileStorage__S3__ServiceUrl=http://seaweedfs:8333
+      - FileStorage__S3__Bucket=${S3_BUCKET:-healthcare-erp}
+      - FileStorage__S3__AccessKey=${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      - FileStorage__S3__SecretKey=${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      - Media__HeicEnabled=${MEDIA_HEIC_ENABLED:-false}
+      - MediaWorker__MalwareScanner=ClamAV
+      - MediaWorker__ClamAvHost=clamav
+      - MediaWorker__ClamAvPort=3310
+      - MediaWorker__Concurrency=${MEDIA_WORKER_CONCURRENCY:-2}
+      - MediaWorker__MaxConcurrentPerPartition=${MEDIA_WORKER_MAX_PER_TENANT:-1}
+    deploy:
+      resources:
+        limits:
+          cpus: "${MEDIA_WORKER_CPUS:-1.0}"
+          memory: ${MEDIA_WORKER_MEMORY:-1g}
 
   api:
     build:
@@ -26,26 +115,117 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+      seaweedfs:
+        condition: service_healthy
     environment:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
       - ASPNETCORE_URLS=http://+:5000
-      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-healthcare_erp};Username=${POSTGRES_USER:-erp_admin};Password=${POSTGRES_PASSWORD:-StrongProductionPassword2026!}
-      - Jwt__Key=${JWT_KEY:-healthcare-erp-super-secret-jwt-key-2026!}
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${POSTGRES_DB:-healthcare_erp};Username=${POSTGRES_USER:-erp_admin}
+      - Database__Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      - Database__MigrateOnStartup=${DATABASE_MIGRATE_ON_STARTUP:-true}
+      - SUPERADMIN_EMAIL=${SUPERADMIN_EMAIL:-}
+      - SUPERADMIN_PASSWORD=${SUPERADMIN_PASSWORD:-}
+      - Jwt__Key=${JWT_KEY:?JWT_KEY is required}
       - Jwt__Issuer=${JWT_ISSUER:-healthcare-erp-api}
       - Jwt__Audience=${JWT_AUDIENCE:-healthcare-erp-clients}
-      - Video__ServerUrl=${VIDEO_SERVER_URL:-https://meet.jit.si}
-      - Jitsi__AppId=${JITSI_APP_ID:-}
+      # Encrypts consultant payout account details at rest (AES-256-GCM); losing it makes the stored accounts unreadable.
+      - Encryption__FieldKey=${ENCRYPTION_FIELD_KEY:?ENCRYPTION_FIELD_KEY is required}
+      - Encryption__FieldKeyId=${ENCRYPTION_FIELD_KEY_ID:-k1}
+      # Keyed hash (HMAC-SHA256) for exact national id and passport search and uniqueness; its own key, never the field key.
+      # Changing it breaks search and duplicate checks of every stored number until they are re-hashed.
+      - Encryption__LookupHashKey=${ENCRYPTION_LOOKUP_HASH_KEY:?ENCRYPTION_LOOKUP_HASH_KEY is required}
+      # No payout provider is integrated yet: keep payouts off outside Development (enabling them without one stops startup).
+      - Payouts__Enabled=${PAYOUTS_ENABLED:-false}
+      # Video keys depend on VIDEO_PROVIDER (Jitsi or JaaS); the API refuses to start when the selected mode is incomplete.
+      - Video__Provider=${VIDEO_PROVIDER:-Jitsi}
+      - Video__ServerUrl=${VIDEO_SERVER_URL:-}
+      - Video__TokenLifetimeMinutes=${VIDEO_TOKEN_LIFETIME_MINUTES:-10}
+      - Jitsi__AppId=${JITSI_APP_ID:-healthcare-erp}
       - Jitsi__AppSecret=${JITSI_APP_SECRET:-}
-      - FileStorage__RootPath=${FILE_STORAGE_ROOT_PATH:-/app/App_Data/uploads}
+      - Jitsi__Audience=${JITSI_AUDIENCE:-jitsi}
+      - Jitsi__Subject=${JITSI_SUBJECT:-*}
+      - Jitsi__EndMeeting__Url=${JITSI_END_MEETING_URL:-}
+      - Jitsi__EndMeeting__MucDomain=${JITSI_END_MEETING_MUC_DOMAIN:-muc.meet.jitsi}
+      - Jitsi__EndMeeting__KeyId=${JITSI_END_MEETING_KEY_ID:-}
+      - Jitsi__EndMeeting__PrivateKey=${JITSI_END_MEETING_PRIVATE_KEY:-}
+      - JaaS__AppId=${JAAS_APP_ID:-}
+      - JaaS__KeyId=${JAAS_KEY_ID:-}
+      - JaaS__PrivateKey=${JAAS_PRIVATE_KEY:-}
+      # Health files go to S3-compatible storage; the API only signs links and never carries file bytes.
+      - FileStorage__Provider=S3
+      - FileStorage__S3__ServiceUrl=http://seaweedfs:8333
+      - FileStorage__S3__PublicServiceUrl=${S3_PUBLIC_URL:-http://localhost:8333}
+      - FileStorage__S3__Bucket=${S3_BUCKET:-healthcare-erp}
+      - FileStorage__S3__AccessKey=${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      - FileStorage__S3__SecretKey=${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      - Media__ConsultationQuotaBytes=${MEDIA_CONSULTATION_QUOTA_BYTES:-209715200}
+      - Media__PartitionQuotaBytes=${MEDIA_TENANT_QUOTA_BYTES:-53687091200}
+      - Media__UploadRequestsPerMinutePerPartition=${MEDIA_UPLOADS_PER_MINUTE_PER_TENANT:-60}
+      - Media__UploadRequestsPerMinutePerUser=${MEDIA_UPLOADS_PER_MINUTE_PER_USER:-20}
+      - Media__VoiceNotesEnabled=${MEDIA_VOICE_NOTES_ENABLED:-true}
+      - Media__HeicEnabled=${MEDIA_HEIC_ENABLED:-false}
+      - Media__HiddenDocumentRetentionDays=${MEDIA_HIDDEN_DOCUMENT_RETENTION_DAYS:-}
+      - Billing__GraceDays=${BILLING_GRACE_DAYS:-7}
       - RateLimiting__AuthPermitLimit=${RATE_LIMITING_AUTH_PERMIT_LIMIT:-10}
       - RateLimiting__AuthWindowSeconds=${RATE_LIMITING_AUTH_WINDOW_SECONDS:-60}
-    volumes:
-      - uploads_data:/app/App_Data/uploads
+      - RateLimiting__LoginMaxFailures=${RATE_LIMITING_LOGIN_MAX_FAILURES:-5}
+      - RateLimiting__LoginLockoutMinutes=${RATE_LIMITING_LOGIN_LOCKOUT_MINUTES:-15}
+      - RateLimiting__QueueDisplayPermitLimit=${RATE_LIMITING_QUEUE_DISPLAY_PERMIT_LIMIT:-120}
+      - Cors__AllowedOrigins__0=${CORS_ALLOWED_ORIGIN:-}
+      - Cache__Provider=${CACHE_PROVIDER:-Memory}
+      - Cache__RedisConnection=${CACHE_REDIS_CONNECTION:-redis:6379}
+      - Payments__PendingChargeTimeoutMinutes=${PAYMENTS_PENDING_CHARGE_TIMEOUT_MINUTES:-15}
+      - Outbox__MaxAttempts=${OUTBOX_MAX_ATTEMPTS:-8}
+      - Outbox__BaseRetryDelaySeconds=${OUTBOX_BASE_RETRY_DELAY_SECONDS:-5}
+      - Idempotency__RetentionHours=${IDEMPOTENCY_RETENTION_HOURS:-24}
+      - Sync__OperationalWindowDays=${SYNC_OPERATIONAL_WINDOW_DAYS:-30}
+      - ForwardedHeaders__KnownNetworks__0=${FORWARDED_HEADERS_KNOWN_NETWORK:-}
+      # Notification channels: each is a real provider or Disabled (empty means Disabled outside Development). Fcm and Smtp
+      # need the settings below; there is no real SMS or WhatsApp provider yet, so those two stay Disabled.
+      - Notifications__Channels__Push__Provider=${NOTIFICATIONS_PUSH_PROVIDER:-Disabled}
+      - Notifications__Channels__Email__Provider=${NOTIFICATIONS_EMAIL_PROVIDER:-Disabled}
+      - Notifications__Channels__Sms__Provider=${NOTIFICATIONS_SMS_PROVIDER:-Disabled}
+      - Notifications__Channels__WhatsApp__Provider=${NOTIFICATIONS_WHATSAPP_PROVIDER:-Disabled}
+      - Notifications__Fcm__ProjectId=${FCM_PROJECT_ID:-}
+      - Notifications__Fcm__ServiceAccountJson=${FCM_SERVICE_ACCOUNT_JSON:-}
+      - Notifications__Smtp__Host=${SMTP_HOST:-}
+      - Notifications__Smtp__Port=${SMTP_PORT:-587}
+      - Notifications__Smtp__UseSsl=${SMTP_USE_SSL:-true}
+      - Notifications__Smtp__Username=${SMTP_USERNAME:-}
+      - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
+      - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
+      - Notifications__MaxAttempts=${NOTIFICATIONS_MAX_ATTEMPTS:-5}
+      - Sessions__IdleEndMinutes=${SESSIONS_IDLE_END_MINUTES:-720}
+      # Reports read from a streaming replica when set; empty means the primary (always in a read-only transaction).
+      - ConnectionStrings__ReportingReplica=${REPORTING_REPLICA_CONNECTION:-}
+      - Reporting__TimeZone=${REPORTING_TIME_ZONE:-Africa/Cairo}
+      # Front desk and patient experience: local time zone of working hours, waitlist days and the queue display; the
+      # web page that receives signed reminder links (empty: links reach the app only); the key of those links (empty:
+      # derived from the JWT key).
+      - HospitalBookings__TimeZone=${HOSPITAL_TIME_ZONE:-Africa/Cairo}
+      - HospitalBookings__ReminderHoursBefore=${REMINDER_HOURS_BEFORE:-24}
+      - HospitalBookings__ActionTokenKey=${BOOKING_ACTION_TOKEN_KEY:-}
+      - Notifications__BookingActionBaseUrl=${BOOKING_ACTION_BASE_URL:-}
     ports:
       - "5000:5000"
+
+  # Local mail catcher for the Smtp email provider while developing (docker compose --profile dev up): SMTP on 1025
+  # (set SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_USE_SSL=false), inbox on http://localhost:8025. Never use it in production.
+  mailpit:
+    image: ${MAILPIT_IMAGE:-axllent/mailpit:latest}
+    container_name: erp_mailpit
+    profiles: ["dev"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
 volumes:
   pgdata:
     driver: local
-  uploads_data:
+  seaweed_data:
+    driver: local
+  clamav_db:
     driver: local

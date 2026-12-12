@@ -4,16 +4,19 @@
     <ProjectReference Include="..\Modules\Erp.Modules.Core\Erp.Modules.Core.csproj" />
     <ProjectReference Include="..\Modules\Erp.Modules.Consultations\Erp.Modules.Consultations.csproj" />
     <ProjectReference Include="..\Modules\Erp.Modules.HospitalBookings\Erp.Modules.HospitalBookings.csproj" />
+    <ProjectReference Include="..\Modules\Erp.Modules.Accounting\Erp.Modules.Accounting.csproj" />
+    <ProjectReference Include="..\Modules\Erp.Modules.Inpatient\Erp.Modules.Inpatient.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="FluentValidation.AspNetCore" Version="11.3.0" />
     <PackageReference Include="MediatR" Version="12.4.1" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.20" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.4">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="9.0.23" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="9.0.4" />
     <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.19.2" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />
@@ -24,6 +27,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>healthcare-erp-api</UserSecretsId>
   </PropertyGroup>
 
 </Project>

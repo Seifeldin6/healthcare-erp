@@ -6,8 +6,16 @@ public enum BookingHistoryAction
     Rescheduled,
     Swapped,
     CheckedIn,
-    Started,
     Completed,
     Cancelled,
-    NoShow
+    NoShow,
+    PaymentConfirmed,
+    DeskRefunded,
+    CareTeamAssigned,
+    CareTeamUnassigned,
+    CalledIn,
+    AttendanceConfirmed,
+    PatientMerged,
+    PatientMergeUndone,
+    WaitlistOffered
 }

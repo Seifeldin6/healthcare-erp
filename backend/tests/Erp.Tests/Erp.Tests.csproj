@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="9.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.23" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="9.0.4" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
@@ -21,9 +22,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Erp.Api\Erp.Api.csproj" />
+    <ProjectReference Include="..\..\src\Erp.MediaWorker\Erp.MediaWorker.csproj" />
     <ProjectReference Include="..\..\src\Modules\Erp.Modules.Core\Erp.Modules.Core.csproj" />
     <ProjectReference Include="..\..\src\Modules\Erp.Modules.Consultations\Erp.Modules.Consultations.csproj" />
     <ProjectReference Include="..\..\src\Modules\Erp.Modules.HospitalBookings\Erp.Modules.HospitalBookings.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Erp.Modules.Accounting\Erp.Modules.Accounting.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Erp.Modules.Inpatient\Erp.Modules.Inpatient.csproj" />
     <ProjectReference Include="..\..\src\Erp.SharedKernel\Erp.SharedKernel.csproj" />
   </ItemGroup>
 

@@ -2,7 +2,10 @@ using System.Text.Json;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
+using Erp.Modules.Core.Services;
+using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Legal;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -17,10 +20,12 @@ public static class TenantEndpoints
     public static IEndpointRouteBuilder MapTenantEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/tenant/staff")
-            .RequireAuthorization("TenantAdmin");
+            .RequireAuthorization(Policies.TenantAdmin);
 
         group.MapPost("/", CreateStaff)
+            .RequireLegalAcceptance()
             .WithName("TenantCreateStaff")
+            .WithErrorCodes("EMAIL_ALREADY_EXISTS", "PHONE_ALREADY_EXISTS")
             .Produces<TenantStaffResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
@@ -32,7 +37,9 @@ public static class TenantEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden);
 
         group.MapPatch("/{userId:guid}/status", UpdateStaffStatus)
+            .RequireLegalAcceptance()
             .WithName("TenantUpdateStaffStatus")
+            .WithErrorCodes("USER_NOT_FOUND")
             .Produces<TenantStaffResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
@@ -54,21 +61,10 @@ public static class TenantEndpoints
         if (request.Role is not (UserRole.Doctor or UserRole.Reception or UserRole.Nurse))
             return Results.Json(ErrorResponse.Forbidden("Tenant admins can only provision Doctor, Reception, or Nurse accounts.", code: "FORBIDDEN", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
 
-        if (string.IsNullOrWhiteSpace(request.Email) ||
-            string.IsNullOrWhiteSpace(request.PhoneNumber) ||
-            string.IsNullOrWhiteSpace(request.Password) ||
-            string.IsNullOrWhiteSpace(request.FullName))
-        {
-            return Results.BadRequest(ErrorResponse.BadRequest(
-                "Email, phone number, password, and full name are required.",
-                code: "VALIDATION_ERROR",
-                traceId: httpContext.TraceIdentifier));
-        }
-
         var email = request.Email.Trim();
         var phone = request.PhoneNumber.Trim();
 
-        if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == email, ct))
+        if (await db.Users.AsNoTracking().AnyAsync(u => u.NormalizedEmail == User.NormalizeEmail(email), ct))
             return Results.Conflict(ErrorResponse.Conflict("This email address is already registered.", code: "EMAIL_ALREADY_EXISTS", traceId: httpContext.TraceIdentifier));
 
         if (await db.Users.AsNoTracking().AnyAsync(u => u.PhoneNumber == phone, ct))
@@ -87,7 +83,7 @@ public static class TenantEndpoints
         db.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId,
             tenantId,
-            "Core",
+            ModuleNames.Core,
             "User",
             user.Id.ToString(),
             AuditActionType.CreateUser,
@@ -147,6 +143,7 @@ public static class TenantEndpoints
         UpdateTenantStaffStatusRequest request,
         ICurrentUserService currentUser,
         CoreDbContext db,
+        SessionValidator sessionValidator,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -180,7 +177,7 @@ public static class TenantEndpoints
         db.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId,
             currentUser.TenantId.Value,
-            "Core",
+            ModuleNames.Core,
             "User",
             user.Id.ToString(),
             AuditActionType.UpdateUserStatus,
@@ -189,6 +186,7 @@ public static class TenantEndpoints
             request.Reason));
 
         await db.SaveChangesAsync(ct);
+        await sessionValidator.InvalidateUserAsync(user.Id, ct);
 
         return Results.Ok(MapStaff(user));
     }
@@ -223,5 +221,5 @@ public static class TenantEndpoints
         string FullName,
         string Role,
         bool IsActive,
-        DateTime CreatedAtUtc);
+        DateTimeOffset CreatedAtUtc);
 }

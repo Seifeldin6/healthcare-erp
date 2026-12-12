@@ -23,6 +23,63 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.HasSequence("sync_sequence", "hospital_bookings");
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingCareAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AssignedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("AssignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("NurseUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("UnassignedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("UnassignedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId");
+
+                    b.HasIndex("BookingId", "NurseUserId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_booking_care_assignments_one_open_per_nurse")
+                        .HasFilter("\"UnassignedAtUtc\" IS NULL");
+
+                    b.HasIndex("NurseUserId", "BookingId");
+
+                    b.ToTable("booking_care_assignments", "hospital_bookings");
+                });
+
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingHistory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -90,6 +147,124 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.ToTable("booking_histories", "hospital_bookings");
                 });
 
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.CashDrawerShift", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CashCollected")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("CashRefunded")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("CashierUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClosingNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<decimal?>("CountedCash")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("ExpectedCash")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal?>("NonCashCollected")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTimeOffset>("OpenedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("OpenedOnDeviceAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<decimal>("OpeningBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<uint>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("Variance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CashierUserId", "HospitalCenterId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_cash_drawer_shifts_one_open_per_cashier")
+                        .HasFilter("\"Status\" = 'Open' AND NOT \"IsDeleted\"");
+
+                    b.HasIndex("HospitalCenterId", "ClosedAtUtc");
+
+                    b.HasIndex("SyncTxId", "SyncSeq");
+
+                    b.HasIndex("TenantId", "OpenedAtUtc");
+
+                    b.ToTable("cash_drawer_shifts", "hospital_bookings");
+                });
+
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.ClinicalVisit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -125,6 +300,10 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("character varying(1024)");
 
+                    b.Property<string>("DiagnosisCode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("DoctorName")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -150,6 +329,16 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -167,11 +356,19 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.HasIndex("BookingId")
                         .IsUnique();
 
+                    b.HasIndex("CompletedAtUtc");
+
+                    b.HasIndex("DiagnosisCode");
+
                     b.HasIndex("DoctorUserId");
 
                     b.HasIndex("PatientId");
 
                     b.HasIndex("Specialty");
+
+                    b.HasIndex("HospitalCenterId", "CompletedAtUtc");
+
+                    b.HasIndex("SyncTxId", "SyncSeq");
 
                     b.ToTable("clinical_visits", "hospital_bookings");
                 });
@@ -213,6 +410,16 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -225,7 +432,102 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.HasIndex("Specialty");
 
+                    b.HasIndex("SyncTxId", "SyncSeq");
+
                     b.ToTable("departments", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.DoctorFollowUpPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DoctorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("FreeFollowUpDays")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "DoctorUserId")
+                        .IsUnique();
+
+                    b.ToTable("doctor_follow_up_policies", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.DoctorWorkingHours", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DayOfWeek")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DoctorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<TimeOnly>("EndLocalTime")
+                        .HasColumnType("time");
+
+                    b.Property<Guid>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<TimeOnly>("StartLocalTime")
+                        .HasColumnType("time");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorUserId", "HospitalCenterId");
+
+                    b.ToTable("doctor_working_hours", "hospital_bookings");
                 });
 
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.HospitalBooking", b =>
@@ -234,6 +536,9 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("ArrivedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("AttendanceConfirmedAtUtc")
                         .HasColumnType("timestamptz");
 
                     b.Property<DateTimeOffset>("BookedAtUtc")
@@ -248,6 +553,9 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("CalledInAtUtc")
+                        .HasColumnType("timestamptz");
+
                     b.Property<string>("CancellationReason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -256,6 +564,9 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasColumnType("timestamptz");
 
                     b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CashDrawerShiftId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
@@ -275,6 +586,9 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.Property<Guid>("DepartmentId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("DeskRefundedAtUtc")
+                        .HasColumnType("timestamptz");
+
                     b.Property<string>("DoctorName")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -283,11 +597,22 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.Property<Guid>("DoctorUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("FollowUpOfBookingId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("HospitalCenterId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFreeFollowUp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTimeOffset?>("LastCalledAtUtc")
+                        .HasColumnType("timestamptz");
 
                     b.Property<decimal>("PaidAmount")
                         .HasPrecision(18, 2)
@@ -298,6 +623,10 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.Property<Guid>("PatientId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PatientNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
@@ -311,8 +640,19 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ProvisionalReceiptReference")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<int>("QueueNumber")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ReceiptNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<long?>("ReceiptSequence")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("ReferralNotes")
                         .HasMaxLength(1024)
@@ -324,6 +664,12 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.Property<string>("ReferralSourceType")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("RefundCashDrawerShiftId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("ReminderSentAtUtc")
+                        .HasColumnType("timestamptz");
 
                     b.Property<uint>("RowVersion")
                         .IsConcurrencyToken()
@@ -349,6 +695,16 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -357,16 +713,47 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BookedAtUtc");
+
                     b.HasIndex("BookingNumber")
                         .IsUnique();
 
+                    b.HasIndex("CancelledAtUtc")
+                        .HasFilter("\"CancelledAtUtc\" IS NOT NULL");
+
+                    b.HasIndex("CashDrawerShiftId")
+                        .HasFilter("\"CashDrawerShiftId\" IS NOT NULL");
+
                     b.HasIndex("DepartmentId");
+
+                    b.HasIndex("FollowUpOfBookingId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_bookings_one_free_follow_up_per_visit")
+                        .HasFilter("\"FollowUpOfBookingId\" IS NOT NULL AND \"Status\" <> 'Cancelled' AND NOT \"IsDeleted\"");
+
+                    b.HasIndex("PaidAtUtc")
+                        .HasFilter("\"PaidAtUtc\" IS NOT NULL");
 
                     b.HasIndex("PatientId");
 
+                    b.HasIndex("RefundCashDrawerShiftId")
+                        .HasFilter("\"RefundCashDrawerShiftId\" IS NOT NULL");
+
                     b.HasIndex("ScheduleSlotId");
 
+                    b.HasIndex("ScheduledStartUtc")
+                        .HasDatabaseName("IX_bookings_reminder_due")
+                        .HasFilter("\"ReminderSentAtUtc\" IS NULL AND \"Status\" = 'Confirmed'");
+
                     b.HasIndex("DoctorUserId", "ScheduledStartUtc");
+
+                    b.HasIndex("HospitalCenterId", "ReceiptSequence")
+                        .IsUnique()
+                        .HasFilter("\"ReceiptSequence\" IS NOT NULL");
+
+                    b.HasIndex("HospitalCenterId", "ScheduledStartUtc");
+
+                    b.HasIndex("SyncTxId", "SyncSeq");
 
                     b.HasIndex("HospitalCenterId", "Status", "ScheduledStartUtc");
 
@@ -416,7 +803,17 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<Guid?>("TenantId")
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
+                    b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -429,7 +826,44 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.HasIndex("TenantId");
 
+                    b.HasIndex("SyncTxId", "SyncSeq");
+
                     b.ToTable("hospital_centers", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.PatientMergeMove", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("MergeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("MovedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("RevertedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("SourcePatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetPatientId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MergeId");
+
+                    b.ToTable("patient_merge_moves", "hospital_bookings");
                 });
 
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.PractitionerScheduleSlot", b =>
@@ -464,6 +898,17 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.Property<DateTimeOffset>("EndAtUtc")
                         .HasColumnType("timestamptz");
 
+                    b.Property<Guid?>("FeePriceListItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FeeServiceCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("FeeServiceName")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<Guid?>("HeldByPatientId")
                         .HasColumnType("uuid");
 
@@ -494,6 +939,16 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -506,11 +961,173 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.HasIndex("Status");
 
+                    b.HasIndex("HospitalCenterId", "StartAtUtc");
+
+                    b.HasIndex("SyncTxId", "SyncSeq");
+
                     b.HasIndex("DoctorUserId", "StartAtUtc", "EndAtUtc");
 
                     b.HasIndex("HospitalCenterId", "DepartmentId", "StartAtUtc");
 
                     b.ToTable("schedule_slots", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.QueueCounter", b =>
+                {
+                    b.Property<Guid>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("QueueDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("integer");
+
+                    b.HasKey("HospitalCenterId", "DepartmentId", "QueueDate");
+
+                    b.ToTable("queue_counters", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.ReceiptCounter", b =>
+                {
+                    b.Property<Guid>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("LastNumber")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("HospitalCenterId");
+
+                    b.ToTable("receipt_counters", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.ScheduleBlock", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DoctorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("EndUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset>("StartUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorUserId", "StartUtc");
+
+                    b.HasIndex("TenantId", "StartUtc", "EndUtc");
+
+                    b.ToTable("schedule_blocks", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.VisitFeedback", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DoctorName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("DoctorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("SubmittedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingId")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "SubmittedAtUtc");
+
+                    b.ToTable("visit_feedback", "hospital_bookings");
                 });
 
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.VisitPrescription", b =>
@@ -559,6 +1176,16 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<long>("SyncSeq")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('hospital_bookings.sync_sequence')");
+
+                    b.Property<long>("SyncTxId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L);
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -574,6 +1201,8 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.HasIndex("PrescriptionNumber")
                         .IsUnique();
+
+                    b.HasIndex("SyncTxId", "SyncSeq");
 
                     b.ToTable("visit_prescriptions", "hospital_bookings");
                 });
@@ -633,12 +1262,174 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.ToTable("visit_prescription_items", "hospital_bookings");
                 });
 
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.WaitlistEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DoctorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("HospitalCenterId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("OfferExpiresAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset?>("OfferedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<Guid?>("OfferedBookingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OfferedSlotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("PreferredDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OfferedBookingId")
+                        .HasFilter("\"OfferedBookingId\" IS NOT NULL");
+
+                    b.HasIndex("PatientId", "DoctorUserId", "HospitalCenterId", "PreferredDate")
+                        .IsUnique()
+                        .HasDatabaseName("IX_waitlist_entries_one_active_per_patient_day")
+                        .HasFilter("\"Status\" IN ('Waiting', 'Offered') AND NOT \"IsDeleted\"");
+
+                    b.HasIndex("DoctorUserId", "HospitalCenterId", "PreferredDate", "Status", "CreatedAt");
+
+                    b.ToTable("waitlist_entries", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.SharedKernel.Messaging.InboxMessage", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Handler")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("ProcessedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.HasKey("EventId", "Handler");
+
+                    b.ToTable("inbox_messages", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.SharedKernel.Messaging.OutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("DeadLetteredAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset?>("LockedUntilUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("NextAttemptAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
+                        .HasColumnType("timestamptz");
+
+                    b.Property<long>("Sequence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Sequence"));
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.ToTable("outbox_messages", "hospital_bookings");
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingCareAssignment", b =>
+                {
+                    b.HasOne("Erp.Modules.HospitalBookings.Entities.HospitalBooking", null)
+                        .WithMany("CareTeam")
+                        .HasForeignKey("BookingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.BookingHistory", b =>
                 {
                     b.HasOne("Erp.Modules.HospitalBookings.Entities.HospitalBooking", null)
                         .WithMany()
                         .HasForeignKey("BookingId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.CashDrawerShift", b =>
+                {
+                    b.HasOne("Erp.Modules.HospitalBookings.Entities.HospitalCenter", null)
+                        .WithMany()
+                        .HasForeignKey("HospitalCenterId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
@@ -711,6 +1502,11 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .HasForeignKey("VisitPrescriptionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.HospitalBooking", b =>
+                {
+                    b.Navigation("CareTeam");
                 });
 
             modelBuilder.Entity("Erp.Modules.HospitalBookings.Entities.VisitPrescription", b =>

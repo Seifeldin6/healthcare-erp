@@ -34,7 +34,7 @@ public sealed record DepartmentResponse(
 
 public sealed record HospitalCenterResponse(
     Guid Id,
-    Guid? TenantId,
+    Guid TenantId,
     string Name,
     string CenterType,
     string? Address,
@@ -51,7 +51,7 @@ public sealed record CreateScheduleSlotsRequest(
     string Specialty,
     DateTimeOffset StartAtUtc,
     DateTimeOffset EndAtUtc,
-    decimal ConsultationFee,
+    decimal? ConsultationFee = null,
     int? SlotDurationMinutes = null);
 
 public sealed record ScheduleSlotResponse(
@@ -69,13 +69,15 @@ public sealed record ScheduleSlotResponse(
 
 public sealed record DeleteScheduleSlotResponse(Guid Id, bool Deleted);
 
+// Priority and currency are not accepted from patients: priority is set by staff and the currency comes from Payments:Currency.
 public sealed record CreateOnlineBookingRequest(
     Guid ScheduleSlotId,
-    BookingPriority Priority = BookingPriority.Normal,
-    string Currency = "EGP",
+    string? PatientNotes = null,
     string? ReferralSourceType = null,
     Guid? ReferralReferenceId = null,
-    string? ReferralNotes = null);
+    string? ReferralNotes = null,
+    bool UseFreeFollowUp = false,
+    Guid? DependentPatientId = null);
 
 public sealed record CreateWalkInBookingRequest(
     Guid PatientId,
@@ -90,10 +92,12 @@ public sealed record CreateWalkInBookingRequest(
     DateTimeOffset? ScheduledEndUtc = null,
     decimal? Fee = null,
     BookingPriority Priority = BookingPriority.Normal,
-    string Currency = "EGP",
     string? ReferralSourceType = null,
     Guid? ReferralReferenceId = null,
-    string? ReferralNotes = null);
+    string? ReferralNotes = null,
+    Guid? Id = null,
+    bool UseFreeFollowUp = false,
+    string? ProvisionalReceiptReference = null);
 
 public sealed record RescheduleBookingRequest(
     Guid NewScheduleSlotId,
@@ -151,18 +155,36 @@ public sealed record BookingResponse(
     Guid? ReferralReferenceId,
     string? ReferralNotes,
     string? CancellationReason = null,
-    DateTimeOffset? CancelledAtUtc = null);
+    DateTimeOffset? CancelledAtUtc = null,
+    string? PatientNotes = null,
+    int? QueuePosition = null,
+    IReadOnlyList<CareTeamMemberDto>? CareTeam = null,
+    string? ReceiptNumber = null,
+    string? ProvisionalReceiptReference = null,
+    DateTimeOffset? CalledInAtUtc = null,
+    DateTimeOffset? AttendanceConfirmedAtUtc = null,
+    bool IsFreeFollowUp = false,
+    Guid? FollowUpOfBookingId = null,
+    Guid? CashDrawerShiftId = null);
+
+// An open (not removed) nurse assignment on a booking's care team.
+public sealed record CareTeamMemberDto(Guid AssignmentId, Guid NurseUserId, string? NurseName, DateTimeOffset AssignedAtUtc);
+
+// Id is an optional client-generated assignment id (offline desk); an existing id is 409 DUPLICATE_RESOURCE.
+public sealed record AssignCareTeamNurseRequest(Guid NurseUserId, Guid? Id = null);
 
 public sealed record BookingDetailResponse(
     BookingResponse Booking,
     IReadOnlyList<BookingHistoryDto> History);
 
+// Id is an optional client-generated id for a new item (offline creation); it is ignored when updating an item.
 public sealed record PrescriptionItemInput(
     string MedicationName,
     string Dosage,
     string? Frequency = null,
     string? Duration = null,
-    string? Instructions = null);
+    string? Instructions = null,
+    Guid? Id = null);
 
 public sealed record CompleteVisitRequest(
     string Diagnosis,
@@ -171,7 +193,9 @@ public sealed record CompleteVisitRequest(
     string? VitalsJson = null,
     string? GeneralInstructions = null,
     DateTimeOffset? FollowUpDateUtc = null,
-    List<PrescriptionItemInput>? PrescriptionItems = null);
+    List<PrescriptionItemInput>? PrescriptionItems = null,
+    string? DiagnosisCode = null,
+    Guid? VisitId = null);
 
 public sealed record VisitPrescriptionItemDto(
     Guid Id,
@@ -206,7 +230,8 @@ public sealed record ClinicalVisitResponse(
     DateTimeOffset VisitedAtUtc,
     DateTimeOffset? CompletedAtUtc,
     bool IsCompleted,
-    VisitPrescriptionDto? Prescription);
+    VisitPrescriptionDto? Prescription,
+    string? DiagnosisCode = null);
 
 public sealed record VisitPrintResponse(
     Guid VisitId,
@@ -229,7 +254,8 @@ public sealed record VisitPrintResponse(
     string? PrescriptionNumber,
     string? GeneralInstructions,
     DateTimeOffset? FollowUpDateUtc,
-    IReadOnlyList<VisitPrescriptionItemDto> PrescriptionItems);
+    IReadOnlyList<VisitPrescriptionItemDto> PrescriptionItems,
+    string? DiagnosisCode = null);
 
 public sealed record HospitalVisitSummaryResponse(
     Guid VisitId,
@@ -245,7 +271,8 @@ public sealed record HospitalVisitSummaryResponse(
     string Specialty,
     string Diagnosis,
     string? ClinicalNotes,
-    VisitPrescriptionDto? Prescription);
+    VisitPrescriptionDto? Prescription,
+    string? DiagnosisCode = null);
 
 public sealed record VisitReportItemResponse(
     Guid BookingId,
@@ -271,15 +298,27 @@ public sealed record VisitReportItemResponse(
     string? Diagnosis,
     DateTimeOffset? CompletedAtUtc);
 
+// Research analytics are aggregated per tenant and de-identified: every count covering fewer than
+// ResearchAnalyticsResponse.MinimumGroupSize distinct patients is null (suppressed), whole groups below it are omitted.
+// HospitalCenterId, Specialty and BookingType are accepted only to be refused (task 15b): differently filtered requests
+// could be subtracted from each other to reveal hidden cells, so a client that still sends them gets a validation error
+// instead of silently unfiltered numbers.
+public sealed record ResearchAnalyticsQuery(
+    DateTimeOffset? From,
+    DateTimeOffset? To,
+    Guid? HospitalCenterId = null,
+    string? Specialty = null,
+    BookingType? BookingType = null);
+
 public sealed record SpecialtyAnalyticsItem(
     string Specialty,
     int BookingsCount,
-    int CompletedVisitsCount,
-    int OnlineCount,
-    int WalkInCount);
+    int? CompletedVisitsCount,
+    int? OnlineCount,
+    int? WalkInCount);
 
 public sealed record DiagnosisAnalyticsItem(
-    string Diagnosis,
+    string DiagnosisCode,
     int Count,
     decimal Percentage);
 
@@ -290,21 +329,28 @@ public sealed record StatusAnalyticsItem(
 public sealed record DailyTrendAnalyticsItem(
     DateOnly Date,
     int BookingsCount,
-    int CompletedVisitsCount,
-    int OnlineCount,
-    int WalkInCount);
+    int? CompletedVisitsCount,
+    int? OnlineCount,
+    int? WalkInCount);
 
 public sealed record ResearchAnalyticsResponse(
-    DateTimeOffset? FromUtc,
-    DateTimeOffset? ToUtc,
-    int TotalBookings,
-    int OnlineBookingsCount,
-    int WalkInBookingsCount,
-    int CompletedVisitsCount,
-    int CancelledCount,
-    int NoShowCount,
-    decimal TotalPaidRevenue,
+    DateTimeOffset FromUtc,
+    DateTimeOffset ToUtc,
+    int MinimumGroupSize,
+    int? TotalBookings,
+    int? OnlineBookingsCount,
+    int? WalkInBookingsCount,
+    int? CompletedVisitsCount,
+    int? CancelledCount,
+    int? NoShowCount,
     IReadOnlyList<SpecialtyAnalyticsItem> BySpecialty,
     IReadOnlyList<DiagnosisAnalyticsItem> ByDiagnosis,
     IReadOnlyList<StatusAnalyticsItem> ByStatus,
-    IReadOnlyList<DailyTrendAnalyticsItem> DailyTrends);
+    IReadOnlyList<DailyTrendAnalyticsItem> DailyTrends,
+    int SuppressedGroupsCount);
+
+public static class ResearchAnalytics
+{
+    // Smallest number of distinct patients a reported count may cover (rules.md: research groups never below 5).
+    public const int MinimumGroupSize = 5;
+}

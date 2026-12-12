@@ -21,8 +21,8 @@ public class Payment : BaseEntity
     public Guid? RefundApprovedByUserId { get; private set; }
     public string? ManualReviewReason { get; private set; }
     public uint RowVersion { get; private set; }
-    public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
-    public DateTime? PaidAtUtc { get; private set; }
+    public DateTimeOffset CreatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? PaidAtUtc { get; private set; }
 
     private Payment() { }
 
@@ -81,7 +81,7 @@ public class Payment : BaseEntity
     {
         Status = PaymentStatus.Paid;
         GatewayTransactionId = gatewayTransactionId;
-        PaidAtUtc = DateTime.UtcNow;
+        PaidAtUtc = DateTimeOffset.UtcNow;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 

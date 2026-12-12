@@ -7,8 +7,12 @@ public sealed record RefundResult(
 
 public interface IPaymentGateway
 {
-    Task<string> CreatePaymentIntentAsync(decimal amount, string currency, string description, CancellationToken ct = default);
+    // Stored on Payment.GatewayProvider for every charge made through this implementation.
+    string ProviderName { get; }
+
+    // The idempotency key identifies the payable target; repeating a call with the same key must not charge twice.
+    // Creating the intent never captures money; ConfirmPaymentAsync captures it (see PaymentGatewayCharging).
+    Task<string> CreatePaymentIntentAsync(decimal amount, string currency, string description, string idempotencyKey, CancellationToken ct = default);
     Task<bool> ConfirmPaymentAsync(string paymentIntentId, CancellationToken ct = default);
-    Task<bool> RefundPaymentAsync(string paymentIntentId, decimal? amount = null, CancellationToken ct = default);
-    Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, CancellationToken ct = default);
+    Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, string idempotencyKey, CancellationToken ct = default);
 }

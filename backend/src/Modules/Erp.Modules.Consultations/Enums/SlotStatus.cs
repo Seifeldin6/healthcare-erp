@@ -4,6 +4,5 @@ public enum SlotStatus
 {
     Available,
     Held,
-    Booked,
-    Blocked
+    Booked
 }

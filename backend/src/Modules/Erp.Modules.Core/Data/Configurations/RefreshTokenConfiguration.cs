@@ -39,9 +39,19 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.Property(rt => rt.RevokedAtUtc)
             .HasColumnType("timestamptz");
 
+        builder.Property(rt => rt.FamilyId)
+            .IsRequired();
+
+        builder.HasIndex(rt => rt.FamilyId);
+
+        builder.Property(rt => rt.ReplacedByTokenId);
+
         builder.Property(rt => rt.CreatedAtUtc)
             .IsRequired()
             .HasColumnType("timestamptz");
+
+        // Daily tenant usage snapshot (sign-ins and active staff per day).
+        builder.HasIndex(rt => rt.CreatedAtUtc);
 
         builder.Property(rt => rt.IsDeleted)
             .IsRequired();

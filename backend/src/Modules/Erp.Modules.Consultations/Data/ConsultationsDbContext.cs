@@ -1,3 +1,5 @@
+using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Patients;
 using Erp.Modules.Consultations.Data.Configurations;
 using Erp.Modules.Consultations.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +25,8 @@ public class ConsultationsDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.HasDefaultSchema("consultations");
+        modelBuilder.ApplyMessagingTables();
+        modelBuilder.ApplyPatientRecordMoves();
 
         modelBuilder.ApplyConfiguration(new ConsultantProfileConfiguration());
         modelBuilder.ApplyConfiguration(new AvailabilitySlotConfiguration());

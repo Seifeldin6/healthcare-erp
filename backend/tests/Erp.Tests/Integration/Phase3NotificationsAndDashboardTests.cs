@@ -98,6 +98,7 @@ public class Phase3NotificationsAndDashboardTests
         Assert.Equal(HttpStatusCode.Conflict, approveRes.StatusCode);
         var err = await approveRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
         Assert.Equal("REFUND_GATEWAY_FAILED", err?.Code);
+        Assert.DoesNotContain("Simulated gateway timeout", err!.Message);
 
         using var scope = failingFactory.Services.CreateScope();
         var coreDb = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
@@ -117,7 +118,7 @@ public class Phase3NotificationsAndDashboardTests
         var doctorClient = TestAuthHelper.CreateAuthenticatedClient(_factory, doctorLogin.AccessToken);
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local");
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.AccessToken);
-        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local");
+        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local");
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, consultantLogin.AccessToken);
 
         // Provision a second isolated hospital tenant + TenantAdmin
@@ -158,7 +159,7 @@ public class Phase3NotificationsAndDashboardTests
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.Forbidden, crossTenantApprove.StatusCode);
 
-        // 2. Consultation RefundPending payment owned by pharmacist@erp.local
+        // 2. Consultation RefundPending payment owned by consultant@erp.local
         var slotDay = DateTimeOffset.UtcNow.UtcDateTime.Date.AddDays(Random.Shared.Next(2201, 2700));
         var slotStart = new DateTimeOffset(slotDay.Year, slotDay.Month, slotDay.Day, Random.Shared.Next(9, 20), 0, 0, TimeSpan.Zero);
         var slotRes = await consultantClient.PostAsJsonAsync(
@@ -184,6 +185,9 @@ public class Phase3NotificationsAndDashboardTests
             new ConsultationEndpoints.AcceptConsultationRequest(175.00m),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, cAcceptRes.StatusCode);
+
+        // The accepted fee differs from the listed fee, so the patient approves it before checkout.
+        Assert.Equal(HttpStatusCode.OK, (await patientClient.PostAsync($"/api/consultations/{consultation.Id}/approve-fee", null)).StatusCode);
 
         var cPayRes = await patientClient.PostAsJsonAsync(
             "/api/core/payments/checkout",
@@ -263,19 +267,60 @@ public class Phase3NotificationsAndDashboardTests
         var patientDashRes = await patientClient.GetAsync("/api/admin/dashboard");
         Assert.Equal(HttpStatusCode.Forbidden, patientDashRes.StatusCode);
 
+        // Assert only on deltas caused by the data this test creates (the integration collection runs serially).
+        var before = await GetDashboardAsync(saClient);
+
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var tenantRes = await saClient.PostAsJsonAsync(
+            "/api/admin/tenants",
+            new AdminEndpoints.CreateTenantRequest(
+                Name: $"Dashboard Tenant {suffix}",
+                TenantType: TenantType.Clinic,
+                SubscriptionPlan: SubscriptionPlan.Basic,
+                AdminEmail: $"dash.admin.{suffix}@erp.local",
+                AdminPhoneNumber: $"+2013{Random.Shared.Next(10000000, 99999999)}",
+                AdminPassword: "Password123!",
+                AdminFullName: $"Dashboard Admin {suffix}",
+                SubscriptionStatus: SubscriptionStatus.Active,
+                SubscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(90)),
+            TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, tenantRes.StatusCode);
+
+        var consultantRes = await saClient.PostAsJsonAsync(
+            "/api/admin/consultants",
+            new AdminConsultantEndpoints.ProvisionConsultantRequest(
+                $"dash.consultant.{suffix}@erp.local",
+                $"+2014{Random.Shared.Next(10000000, 99999999)}",
+                "Password123!",
+                $"Dashboard Consultant {suffix}",
+                $"LIC-DASH-{suffix}",
+                Erp.Modules.Consultations.Enums.ConsultationSpecialization.HerbalAndComplementaryMedicine,
+                100m,
+                SubscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(90),
+                CommissionPercent: 10m),
+            TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, consultantRes.StatusCode);
+
+        var after = await GetDashboardAsync(saClient);
+
+        Assert.Equal(before.Tenants.Total + 1, after.Tenants.Total);
+        Assert.Equal(before.Tenants.Active + 1, after.Tenants.Active);
+        Assert.Equal(before.Consultants.Total + 1, after.Consultants.Total);
+        Assert.Equal(before.Consultants.Active + 1, after.Consultants.Active);
+        Assert.Equal(before.ActiveUsers.TenantAdmins + 1, after.ActiveUsers.TenantAdmins);
+        Assert.Equal(before.ActiveUsers.Consultants + 1, after.ActiveUsers.Consultants);
+        Assert.Equal(before.ActiveUsers.TotalActive + 2, after.ActiveUsers.TotalActive);
+        Assert.Equal(before.ActiveUsers.SuperAdmins, after.ActiveUsers.SuperAdmins);
+        Assert.True(after.GeneratedAtUtc >= before.GeneratedAtUtc);
+    }
+
+    private static async Task<AdminEndpoints.DashboardResponse> GetDashboardAsync(HttpClient saClient)
+    {
         var dashRes = await saClient.GetAsync("/api/admin/dashboard");
         Assert.Equal(HttpStatusCode.OK, dashRes.StatusCode);
-
         var dashboard = await dashRes.Content.ReadFromJsonAsync<AdminEndpoints.DashboardResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(dashboard);
-        Assert.True(dashboard.Tenants.Total >= 1);
-        Assert.True(dashboard.Tenants.Active >= 1);
-        Assert.True(dashboard.Consultants.Total >= 1);
-        Assert.True(dashboard.Consultants.Active >= 1);
-        Assert.True(dashboard.ActiveUsers.TotalActive >= 6);
-        Assert.True(dashboard.ActiveUsers.SuperAdmins >= 1);
-        Assert.True(dashboard.ActiveUsers.Patients >= 1);
-        Assert.True(dashboard.ActiveUsers.Consultants >= 1);
+        return dashboard;
     }
 
     [Fact]
@@ -489,16 +534,15 @@ public class Phase3NotificationsAndDashboardTests
 
     private sealed class FailingRefundGateway : IPaymentGateway
     {
-        public Task<string> CreatePaymentIntentAsync(decimal amount, string currency, string description, CancellationToken ct = default)
+        public string ProviderName => "FailingGateway";
+
+        public Task<string> CreatePaymentIntentAsync(decimal amount, string currency, string description, string idempotencyKey, CancellationToken ct = default)
             => Task.FromResult($"pi_mock_{Guid.NewGuid():N}");
 
         public Task<bool> ConfirmPaymentAsync(string paymentIntentId, CancellationToken ct = default)
             => Task.FromResult(true);
 
-        public Task<bool> RefundPaymentAsync(string paymentIntentId, decimal? amount = null, CancellationToken ct = default)
-            => Task.FromResult(false);
-
-        public Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, CancellationToken ct = default)
+        public Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, string idempotencyKey, CancellationToken ct = default)
             => Task.FromResult(new RefundResult(false, null, "Simulated gateway timeout"));
     }
 }

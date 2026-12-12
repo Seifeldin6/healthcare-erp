@@ -13,6 +13,9 @@ public class ClinicalVisit : BaseEntity
     public string Specialty { get; private set; } = string.Empty;
     public string? ChiefComplaint { get; private set; }
     public string Diagnosis { get; private set; } = string.Empty;
+
+    // ICD-10 code, upper case (for example J20.9); null when the doctor recorded free text only.
+    public string? DiagnosisCode { get; private set; }
     public string? ClinicalNotes { get; private set; }
     public string? VitalsJson { get; private set; }
     public DateTimeOffset VisitedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
@@ -31,13 +34,16 @@ public class ClinicalVisit : BaseEntity
         string specialty,
         string? chiefComplaint,
         string diagnosis,
+        string? diagnosisCode,
         string? clinicalNotes,
         string? vitalsJson,
-        bool markCompleted = true)
+        bool markCompleted = true,
+        Guid? id = null)
     {
         var now = DateTimeOffset.UtcNow;
         return new ClinicalVisit
         {
+            Id = id ?? Guid.NewGuid(),
             BookingId = bookingId,
             HospitalCenterId = hospitalCenterId,
             DepartmentId = departmentId,
@@ -47,23 +53,12 @@ public class ClinicalVisit : BaseEntity
             Specialty = specialty,
             ChiefComplaint = chiefComplaint,
             Diagnosis = diagnosis,
+            DiagnosisCode = string.IsNullOrWhiteSpace(diagnosisCode) ? null : diagnosisCode.Trim().ToUpperInvariant(),
             ClinicalNotes = clinicalNotes,
             VitalsJson = vitalsJson,
             VisitedAtUtc = now,
             CompletedAtUtc = markCompleted ? now : null,
             IsCompleted = markCompleted
         };
-    }
-
-    public void UpdateClinicalDetails(string diagnosis, string? clinicalNotes, string? vitalsJson, bool complete)
-    {
-        Diagnosis = diagnosis;
-        ClinicalNotes = clinicalNotes;
-        VitalsJson = vitalsJson;
-        if (complete && !IsCompleted)
-        {
-            IsCompleted = true;
-            CompletedAtUtc = DateTimeOffset.UtcNow;
-        }
     }
 }

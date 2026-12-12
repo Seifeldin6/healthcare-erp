@@ -1,6 +1,7 @@
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.SharedKernel.Events;
+using Erp.SharedKernel.Messaging;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,8 +16,12 @@ public sealed class PrescriptionIssuedHandler : INotificationHandler<Prescriptio
         _db = db;
     }
 
-    public async Task Handle(PrescriptionIssuedIntegrationEvent notification, CancellationToken cancellationToken)
+    public Task Handle(PrescriptionIssuedIntegrationEvent notification, CancellationToken cancellationToken)
+        => _db.HandleOnceAsync(notification, nameof(PrescriptionIssuedHandler), token => HandlePrescriptionIssuedIntegrationEventAsync(notification, token), cancellationToken);
+
+    private async Task HandlePrescriptionIssuedIntegrationEventAsync(PrescriptionIssuedIntegrationEvent notification, CancellationToken cancellationToken)
     {
+        await ClinicalSummaryLock.AcquireAsync(_db, notification.PatientId, cancellationToken);
         var summary = await _db.PatientClinicalSummaries
             .FirstOrDefaultAsync(s => s.PatientId == notification.PatientId && !s.IsDeleted, cancellationToken);
 

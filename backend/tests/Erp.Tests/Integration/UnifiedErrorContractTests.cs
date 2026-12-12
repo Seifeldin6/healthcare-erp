@@ -86,7 +86,7 @@ public class UnifiedErrorContractTests
     public async Task CreateHerb_WithBlankScientificName_Returns400_WithValidationErrorCode()
     {
         var rootClient = _factory.CreateClient();
-        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "superadmin@erp.local", "Password123!");
         var pharmClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.Token);
 
         var badRequest = new { ScientificName = "", ArabicCommonName = "نعناع", EnglishCommonName = "", IsApprovedForPrescription = true };
@@ -303,8 +303,8 @@ public class UnifiedErrorContractTests
         var consultation = await createRes.Content.ReadFromJsonAsync<ConsultationEndpoints.ConsultationResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(consultation);
 
-        // Pharmacist accepts it
-        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        // Consultant accepts it
+        var pharmLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local", "Password123!");
         var pharmClient = TestAuthHelper.CreateAuthenticatedClient(_factory, pharmLogin.Token);
         var acceptRes = await pharmClient.PostAsJsonAsync(
             $"/api/consultations/{consultation.Id}/accept",

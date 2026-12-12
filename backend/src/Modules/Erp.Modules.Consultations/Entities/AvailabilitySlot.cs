@@ -53,11 +53,4 @@ public class AvailabilitySlot : BaseEntity
         ConsultationId = null;
         HeldUntilUtc = null;
     }
-
-    public void Block()
-    {
-        Status = SlotStatus.Blocked;
-        ConsultationId = null;
-        HeldUntilUtc = null;
-    }
 }

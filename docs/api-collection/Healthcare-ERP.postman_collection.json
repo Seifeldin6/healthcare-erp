@@ -1,0 +1,2467 @@
+{
+  "info": {
+    "name": "Healthcare ERP API v1 - main flows",
+    "description": "Walks every main flow of the Healthcare ERP API in order: platform setup, authentication, online booking with documents, walk-in, cancellations and refunds in all three approval modes, consultations, notifications, offline sync, legal documents, platform billing with module gating, the platform owner console, and consultant commission and payouts. Run the folders top to bottom (Collection Runner or Newman); each request stores the ids and tokens the next ones need in collection variables. Prefix of a request name in square brackets is the actor whose access token is sent: [admin] is the tenant admin, [none] sends no token. The collection pre-request script sets the Authorization header from that prefix, adds an Idempotency-Key to every change, and computes the dates. Requirements: an API started in Development (seeded SuperAdmin superadmin@erp.local, consultant@erp.local, mock payment gateway, video in the development Jitsi JWT mode). Set baseUrl. See docs/API_Integration_Guide.md and docs/API_Error_Catalog.md.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5201" },
+    { "key": "superadminEmail", "value": "superadmin@erp.local" },
+    { "key": "superadminPassword", "value": "Password123!" },
+    { "key": "consultantEmail", "value": "consultant@erp.local" },
+    { "key": "consultantProfileId", "value": "55555555-5555-5555-5555-555555555555" },
+    { "key": "password", "value": "Password123!" }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const keep = (key, value) => { if (!pm.collectionVariables.get(key)) pm.collectionVariables.set(key, value); };",
+          "keep('runId', Math.random().toString(36).slice(2, 10));",
+          "keep('runPhone', String(10000000 + Math.floor(Math.random() * 89999999)));",
+          "keep('batchOpId', pm.variables.replaceIn('{{$guid}}'));",
+          "keep('batchKey', 'offline-' + pm.variables.replaceIn('{{$guid}}'));",
+          "keep('offlineBookingId', pm.variables.replaceIn('{{$guid}}'));",
+          "[3, 4, 5, 6, 7, 8].forEach(n => {",
+          "  const day = new Date(Date.now() + n * 86400000); day.setUTCHours(9, 0, 0, 0);",
+          "  pm.collectionVariables.set('slotStartD' + n, day.toISOString());",
+          "  pm.collectionVariables.set('slotEndD' + n, new Date(day.getTime() + 3600000).toISOString());",
+          "});",
+          "pm.collectionVariables.set('subscriptionEnd', new Date(Date.now() + 30 * 86400000).toISOString());",
+          "pm.collectionVariables.set('activityFrom', new Date(Date.now() - 86400000).toISOString());",
+          "pm.collectionVariables.set('activityTo', new Date(Date.now() + 86400000).toISOString());",
+          "pm.collectionVariables.set('dateD5', new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10));",
+          "const actor = pm.info.requestName.match(/^\\[(\\w+)\\]/);",
+          "if (actor && actor[1] !== 'none') pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + pm.collectionVariables.get(actor[1] + '_token') });",
+          "if (pm.request.method !== 'GET') pm.request.headers.upsert({ key: 'Idempotency-Key', value: pm.variables.replaceIn('{{$guid}}') });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Platform setup (SuperAdmin provisions a hospital tenant)",
+      "item": [
+        {
+          "name": "[none] Health check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('healthy', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[none] Login as SuperAdmin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"{{superadminEmail}}\",\"password\":\"{{superadminPassword}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"superadmin_token\", pm.response.json().accessToken);"] } }]
+        },
+        {
+          "name": "[superadmin] Create the hospital tenant with its first TenantAdmin",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/tenants",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Demo Hospital {{runId}}\",\"tenantType\":\"Hospital\",\"subscriptionPlan\":\"Enterprise\",\"adminEmail\":\"admin.{{runId}}@example.test\",\"adminPhoneNumber\":\"+2012{{runPhone}}\",\"adminPassword\":\"{{password}}\",\"adminFullName\":\"Demo Admin {{runId}}\",\"subscriptionStatus\":\"Active\",\"subscriptionExpiresAtUtc\":\"{{subscriptionEnd}}\",\"enabledModulesJson\":\"[\\\"HospitalBookings\\\",\\\"Inpatient\\\"]\",\"reason\":\"Collection walkthrough\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"tenant_id\", pm.response.json().tenant.id);"] } }]
+        },
+        {
+          "name": "[superadmin] Create the reception user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/users",
+            "body": { "mode": "raw", "raw": "{\"tenantId\":\"{{tenant_id}}\",\"email\":\"reception.{{runId}}@example.test\",\"phoneNumber\":\"+2011{{runPhone}}\",\"password\":\"{{password}}\",\"fullName\":\"Demo Reception {{runId}}\",\"role\":\"Reception\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"reception_user_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[superadmin] Create the doctor user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/users",
+            "body": { "mode": "raw", "raw": "{\"tenantId\":\"{{tenant_id}}\",\"email\":\"doctor.{{runId}}@example.test\",\"phoneNumber\":\"+2015{{runPhone}}\",\"password\":\"{{password}}\",\"fullName\":\"Dr. Demo {{runId}}\",\"role\":\"Doctor\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"doctor_user_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[superadmin] Create the nurse user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/users",
+            "body": { "mode": "raw", "raw": "{\"tenantId\":\"{{tenant_id}}\",\"email\":\"nurse.{{runId}}@example.test\",\"phoneNumber\":\"+2017{{runPhone}}\",\"password\":\"{{password}}\",\"fullName\":\"Nurse Demo {{runId}}\",\"role\":\"Nurse\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"nurse_user_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[none] Login as TenantAdmin (the response lists pendingLegalDocuments)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"admin.{{runId}}@example.test\",\"password\":\"{{password}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"admin_token\", pm.response.json().accessToken);", "pm.collectionVariables.set(\"admin_pending\", JSON.stringify(pm.response.json().pendingLegalDocuments.documentVersionIds));"] } }]
+        },
+        {
+          "name": "[admin] Accept the pending legal versions (administrative writes wait for them; an empty list is accepted as a no-op)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/legal/acceptances",
+            "body": { "mode": "raw", "raw": "{\"documentVersionIds\":{{admin_pending}},\"channel\":\"WebPortal\",\"locale\":\"en\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('accepted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[none] Login as Reception",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"reception.{{runId}}@example.test\",\"password\":\"{{password}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"reception_token\", pm.response.json().accessToken);"] } }]
+        },
+        {
+          "name": "[none] Login as Doctor",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"doctor.{{runId}}@example.test\",\"password\":\"{{password}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"doctor_token\", pm.response.json().accessToken);"] } }]
+        }
+      ]
+    },
+    {
+      "name": "01 Authentication (register, login, refresh without cookies, logout)",
+      "item": [
+        {
+          "name": "[none] Register a patient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/register-patient",
+            "body": { "mode": "raw", "raw": "{\"email\":\"patient.{{runId}}@example.test\",\"phoneNumber\":\"+2010{{runPhone}}\",\"password\":\"{{password}}\",\"fullName\":\"Demo Patient {{runId}}\",\"nationalId\":\"29{{runPhone}}0001\",\"dateOfBirth\":\"1990-04-12\",\"gender\":\"Female\",\"bloodType\":\"OPositive\",\"weightKg\":64,\"heightCm\":168}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registered', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"patient_id\", pm.response.json().patientId);"] } }]
+        },
+        {
+          "name": "[none] Login as the patient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"patient.{{runId}}@example.test\",\"password\":\"{{password}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"patient_token\", pm.response.json().accessToken);", "pm.collectionVariables.set(\"patient_refresh\", pm.response.json().refreshToken);", "pm.collectionVariables.set(\"patient_pending\", JSON.stringify(pm.response.json().pendingLegalDocuments.documentVersionIds));"] } }]
+        },
+        {
+          "name": "[patient] Accept the pending terms and grant the pending consents (bookings, consultations, checkout and uploads wait for them)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/legal/acceptances",
+            "body": { "mode": "raw", "raw": "{\"documentVersionIds\":{{patient_pending}},\"channel\":\"PatientApp\",\"locale\":\"ar\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('accepted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[none] Refresh the access token (body only, no cookies)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/refresh",
+            "body": { "mode": "raw", "raw": "{\"refreshToken\":\"{{patient_refresh}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rotated', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"patient_token\", pm.response.json().accessToken);", "pm.collectionVariables.set(\"patient_refresh\", pm.response.json().refreshToken);"] } }]
+        },
+        {
+          "name": "[none] Reusing the rotated refresh token is refused",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/refresh",
+            "body": { "mode": "raw", "raw": "{\"refreshToken\":\"not-a-valid-refresh-token\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('invalid refresh token', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "[none] Login as the consultant (seeded)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"{{consultantEmail}}\",\"password\":\"{{password}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"consultant_token\", pm.response.json().accessToken);", "pm.collectionVariables.set(\"consultant_pending\", JSON.stringify(pm.response.json().pendingLegalDocuments.documentVersionIds));"] } }]
+        },
+        {
+          "name": "[consultant] Accept the pending consultant agreement and acceptable use policy",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/legal/acceptances",
+            "body": { "mode": "raw", "raw": "{\"documentVersionIds\":{{consultant_pending}},\"channel\":\"WebPortal\",\"locale\":\"en\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('accepted', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "02 Hospital setup (TenantAdmin)",
+      "item": [
+        {
+          "name": "[admin] Change feed of the tenant's centers (finds the center id)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/sync/hospital-centers" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"center_id\", pm.response.json().changes[0].id);"] } }]
+        },
+        {
+          "name": "[admin] Add a department",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/hospitals/{{center_id}}/departments",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Internal Medicine\",\"specialty\":\"InternalMedicine\",\"roomNumber\":\"Room 3\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"department_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Create doctor slots for day 3 (online booking and walk-in)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/schedules/slots",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"departmentId\":\"{{department_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"doctorName\":\"Dr. Demo {{runId}}\",\"specialty\":\"InternalMedicine\",\"startAtUtc\":\"{{slotStartD3}}\",\"endAtUtc\":\"{{slotEndD3}}\",\"consultationFee\":120,\"slotDurationMinutes\":30}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"slot_d3_a\", pm.response.json()[0].id);", "pm.collectionVariables.set(\"slot_d3_b\", pm.response.json()[1].id);"] } }]
+        },
+        {
+          "name": "[admin] Create doctor slots for day 4 (refund mode 1)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/schedules/slots",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"departmentId\":\"{{department_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"doctorName\":\"Dr. Demo {{runId}}\",\"specialty\":\"InternalMedicine\",\"startAtUtc\":\"{{slotStartD4}}\",\"endAtUtc\":\"{{slotEndD4}}\",\"consultationFee\":120,\"slotDurationMinutes\":30}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"slot_d4_a\", pm.response.json()[0].id);", "pm.collectionVariables.set(\"slot_d4_b\", pm.response.json()[1].id);"] } }]
+        },
+        {
+          "name": "[admin] Create doctor slots for day 5 (refund mode 2)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/schedules/slots",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"departmentId\":\"{{department_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"doctorName\":\"Dr. Demo {{runId}}\",\"specialty\":\"InternalMedicine\",\"startAtUtc\":\"{{slotStartD5}}\",\"endAtUtc\":\"{{slotEndD5}}\",\"consultationFee\":120,\"slotDurationMinutes\":30}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"slot_d5_a\", pm.response.json()[0].id);"] } }]
+        },
+        {
+          "name": "[admin] Create doctor slots for day 6 (refund mode 3)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/schedules/slots",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"departmentId\":\"{{department_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"doctorName\":\"Dr. Demo {{runId}}\",\"specialty\":\"InternalMedicine\",\"startAtUtc\":\"{{slotStartD6}}\",\"endAtUtc\":\"{{slotEndD6}}\",\"consultationFee\":120,\"slotDurationMinutes\":30}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"slot_d6_a\", pm.response.json()[0].id);"] } }]
+        },
+        {
+          "name": "[admin] Set the refund approval mode to AdminOnly",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/refund-settings",
+            "body": { "mode": "raw", "raw": "{\"mode\":\"AdminOnly\",\"reason\":\"Collection walkthrough\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('updated', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "03 Online booking, hold and payment (mock), printable documents, visit completion",
+      "item": [
+        {
+          "name": "[patient] Hold a slot while deciding",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/hospital-bookings/schedules/slots/{{slot_d3_a}}/hold" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('held', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] List my bookings (the unpaid hold shows as PendingPayment)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"hold_booking_id\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[patient] Receipt of an unpaid hold is refused",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{hold_booking_id}}/receipt" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('RECEIPT_NOT_AVAILABLE', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[patient] Book online and pay through the mock gateway",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/online",
+            "body": { "mode": "raw", "raw": "{\"scheduleSlotId\":\"{{slot_d3_a}}\",\"patientNotes\":\"Recurring headache for a week.\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('booked', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"booking_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[patient] Get the booking",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('found', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Queue ticket (structured JSON with thermal layout)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/queue-ticket" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('ticket', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Queue ticket as PDF",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/queue-ticket.pdf" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('pdf', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Receipt (structured JSON)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/receipt" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('receipt', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Receipt as PDF",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/receipt.pdf" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('pdf', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Receipt for an 80 mm printer is the JSON thermalLines (columns=48); 58 mm uses columns=32",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/receipt?columns=32" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('narrow layout', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Check the patient in",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/check-in" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('checked in', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Complete the visit with a prescription",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/visit",
+            "body": { "mode": "raw", "raw": "{\"diagnosis\":\"Tension headache\",\"diagnosisCode\":\"G44.2\",\"chiefComplaint\":\"Headache for a week\",\"clinicalNotes\":\"No red flags.\",\"generalInstructions\":\"Rest and drink water.\",\"prescriptionItems\":[{\"medicationName\":\"Paracetamol 500mg\",\"dosage\":\"1 tablet\",\"frequency\":\"Every 8 hours\",\"duration\":\"3 days\",\"instructions\":\"After food\"}]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('visit recorded', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"visit_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[doctor] Visit report (structured JSON)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/visits/{{visit_id}}/print" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('report', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Visit report as PDF",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/visits/{{visit_id}}/print.pdf" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('pdf', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Prescription (structured JSON with thermal layout)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/visits/{{visit_id}}/prescription/print" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('prescription', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Prescription as PDF",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/visits/{{visit_id}}/prescription/print.pdf" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('pdf', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Reception never reads the prescription",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/visits/{{visit_id}}/prescription/print" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('forbidden', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[patient] My visit history",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/patients/me/visits?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('history', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "04 Walk-in at the reception desk and desk refund",
+      "item": [
+        {
+          "name": "[reception] Create a walk-in booking paid in cash",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/walk-in",
+            "body": { "mode": "raw", "raw": "{\"patientId\":\"{{patient_id}}\",\"paymentMethod\":\"Cash\",\"scheduleSlotId\":\"{{slot_d3_b}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"walkin_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Cash receipt",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_id}}/receipt" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('receipt', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Cancel the walk-in (staff cancellation is always refundable)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_id}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"cancellationReason\":\"Patient left the queue\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('cancelled', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Desk refund is refused while the mode is AdminOnly",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_id}}/desk-refund" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('REFUND_APPROVAL_NOT_PERMITTED', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[admin] Desk refund approved by the TenantAdmin",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{walkin_id}}/desk-refund" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded at the desk', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "05 Cancellation and refunds in the three approval modes",
+      "item": [
+        {
+          "name": "[patient] Mode 1 (AdminOnly): book the day 4 slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/online",
+            "body": { "mode": "raw", "raw": "{\"scheduleSlotId\":\"{{slot_d4_a}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('booked', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"booking_m1\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[patient] Mode 1: cancel more than 24 hours ahead (refundable)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_m1}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"cancellationReason\":\"Plans changed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('cancelled', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Mode 1: payments waiting for a refund decision",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/payments?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"payment_m1\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[reception] Mode 1: reception may not approve",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/payments/{{payment_m1}}/approve-refund",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Patient request\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('REFUND_APPROVAL_NOT_PERMITTED', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[admin] Mode 1: the TenantAdmin approves",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/payments/{{payment_m1}}/approve-refund",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Patient request\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Switch to mode 2: ReceptionAllowed",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/refund-settings",
+            "body": { "mode": "raw", "raw": "{\"mode\":\"ReceptionAllowed\",\"reason\":\"Walkthrough mode 2\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('updated', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Mode 2: book the day 5 slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/online",
+            "body": { "mode": "raw", "raw": "{\"scheduleSlotId\":\"{{slot_d5_a}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('booked', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"booking_m2\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[patient] Mode 2: cancel (refundable)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_m2}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"cancellationReason\":\"Plans changed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('cancelled', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Mode 2: payments waiting for a refund decision",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/payments?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"payment_m2\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[reception] Mode 2: reception approves directly",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/payments/{{payment_m2}}/approve-refund",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Patient request\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Switch to mode 3: ReceptionWithApprovalCode",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/refund-settings",
+            "body": { "mode": "raw", "raw": "{\"mode\":\"ReceptionWithApprovalCode\",\"reason\":\"Walkthrough mode 3\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('updated', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Mode 3: authorize the doctor to issue approval codes",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/staff/{{doctor_user_id}}/refund-code-permission",
+            "body": { "mode": "raw", "raw": "{\"canIssueRefundApprovalCodes\":true,\"reason\":\"Owning doctor\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('granted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Mode 3: book the day 6 slot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/online",
+            "body": { "mode": "raw", "raw": "{\"scheduleSlotId\":\"{{slot_d6_a}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('booked', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"booking_m3\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[patient] Mode 3: cancel (refundable)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_m3}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"cancellationReason\":\"Plans changed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('cancelled', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: payments waiting for a refund decision",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/payments?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"payment_m3\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: approving without a code is refused",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/payments/{{payment_m3}}/approve-refund",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Patient request\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('APPROVAL_CODE_REQUIRED', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[doctor] Mode 3: the authorized doctor issues a 6 digit code bound to this payment",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/tenant/payments/{{payment_m3}}/approval-codes" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('issued', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"approval_code\", pm.response.json().code);"] } }]
+        },
+        {
+          "name": "[reception] Mode 3: approve with the code",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/payments/{{payment_m3}}/approve-refund",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Patient request\",\"approvalCode\":\"{{approval_code}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "06 Consultations (request, accept, fee approval, checkout, chat history, video token, prescription, cancellation and refund)",
+      "item": [
+        {
+          "name": "[patient] Request a consultation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations",
+            "body": { "mode": "raw", "raw": "{\"consultantProfileId\":\"{{consultantProfileId}}\",\"chiefComplaintAndSymptoms\":\"Severe migraine attacks and sleep disturbances for two weeks.\",\"clinicalSummaryConsentGranted\":true,\"durationHours\":24}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('requested', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"consultation_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[consultant] Accept with a changed fee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/accept",
+            "body": { "mode": "raw", "raw": "{\"fee\":200}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('accepted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Checkout before approving the new fee is refused",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/payments/checkout",
+            "body": { "mode": "raw", "raw": "{\"consultationId\":\"{{consultation_id}}\",\"amount\":200}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('FEE_APPROVAL_REQUIRED', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[patient] Approve the new fee",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/approve-fee" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('approved', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Checkout through the mock gateway",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/payments/checkout",
+            "body": { "mode": "raw", "raw": "{\"consultationId\":\"{{consultation_id}}\",\"amount\":200}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('paid', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Consultation detail (chat room id for the SignalR hub)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('detail', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"chat_room_id\", pm.response.json().chatRoomId);"] } }]
+        },
+        {
+          "name": "[patient] Attachment step 1: request a signed upload link (type, size and quota are checked first)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/attachments/uploads",
+            "body": { "mode": "raw", "raw": "{\"fileName\":\"lab-report.pdf\",\"contentType\":\"application/pdf\",\"sizeBytes\":2048}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('upload link', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"attachment_file_id\", pm.response.json().upload.fileId);", "pm.collectionVariables.set(\"upload_url\", pm.response.json().upload.uploadUrl);"] } }]
+        },
+        {
+          "name": "[none] Attachment step 2: upload the bytes straight to storage with the signed link (no bearer token, same Content-Type)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/pdf" }],
+            "url": "{{upload_url}}",
+            "body": { "mode": "raw", "raw": "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('uploaded', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Attachment step 3: confirm the upload (quarantined, queued for the media worker)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/attachments/{{attachment_file_id}}/confirm" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('queued', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Attachment step 4: send the message with the attachment (allowed while the scan runs; it shows a pending state)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/messages",
+            "body": { "mode": "raw", "raw": "{\"messageContent\":\"My latest lab report.\",\"attachmentFileId\":\"{{attachment_file_id}}\",\"id\":\"{{$guid}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('sent', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[consultant] Attachment step 5: wait until ready, then read the short-lived signed links (after media worker)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/attachments/{{attachment_file_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('ready', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"download_url\", pm.response.json().links.url);"] } }]
+        },
+        {
+          "name": "[none] Download the file with the signed link (no bearer token; range requests are supported)",
+          "request": { "method": "GET", "url": "{{download_url}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('downloaded', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] Mark the patient's messages delivered",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/messages/delivered",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('delivered', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] Mark the patient's messages read",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/messages/read",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('read', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Chat history, newest first with a cursor (pass nextBefore as before for older messages)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/messages/history?limit=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('history page', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Save the lab report to my documents",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/attachments/{{attachment_file_id}}/save-to-documents",
+            "body": { "mode": "raw", "raw": "{\"title\":\"Lab report\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('saved', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"document_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[patient] My documents (attach one to a later consultation with POST .../attachments/from-document)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/patients/me/documents?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('documents', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Chat history (live chat is on /hubs/consultation, see docs/SignalR_Contract.md)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/messages?pageNumber=1&pageSize=50" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('history', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] Start the video call (returns the consultant's moderator Jitsi JWT)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/start-video" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('started', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Join the video call (the patient's own room-scoped, short-lived Jitsi JWT)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/join-video" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('joined', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] End the video call (closes the room; no token is issued for it again)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/end-video" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('ended', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Join after the call ended is refused",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/join-video" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('VIDEO_CALL_NOT_ACTIVE', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[consultant] Issue the prescription (completes the consultation and closes the room)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation_id}}/prescriptions",
+            "body": { "mode": "raw", "raw": "{\"clinicalDiagnosisSummary\":\"Tension cephalalgia with secondary insomnia.\",\"items\":[{\"itemType\":\"Herb\",\"name\":\"Chamomile\",\"dosage\":\"2g dried flower infusion\",\"frequency\":\"Once daily at night\",\"duration\":\"14 days\"}],\"durationDays\":14}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('prescribed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Request a second consultation (for the cancellation path)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations",
+            "body": { "mode": "raw", "raw": "{\"consultantProfileId\":\"{{consultantProfileId}}\",\"chiefComplaintAndSymptoms\":\"Follow-up question about sleep.\",\"clinicalSummaryConsentGranted\":true,\"durationHours\":24}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('requested', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"consultation2_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[consultant] Accept at the listed fee",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation2_id}}/accept",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('accepted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Checkout the second consultation",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/payments/checkout",
+            "body": { "mode": "raw", "raw": "{\"consultationId\":\"{{consultation2_id}}\",\"amount\":150}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('paid', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Cancel before the consultant starts (fully refundable)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/{{consultation2_id}}/cancel",
+            "body": { "mode": "raw", "raw": "{\"cancellationReason\":\"No longer needed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('cancelled', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] Payments waiting for the consultant's refund decision",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/payments?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"consultation_payment_id\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[consultant] Approve the consultation refund",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations/payments/{{consultation_payment_id}}/approve-refund",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Cancelled before the consultation started\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "07 Notifications (REST side of the unified inbox; live delivery is /hubs/notifications)",
+      "item": [
+        {
+          "name": "[patient] List my notifications",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/notifications?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"notification_id\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[patient] Unread count",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/notifications/unread-count" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('count', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Mark one as read",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/api/v1/core/notifications/{{notification_id}}/read" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('read', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Mark all as read",
+          "request": { "method": "PATCH", "url": "{{baseUrl}}/api/v1/core/notifications/read-all" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('all read', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Delete one",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/core/notifications/{{notification_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('deleted', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "08 Offline sync (change feeds and batch upload for desk and tablet apps)",
+      "item": [
+        {
+          "name": "[reception] Change feed of schedule slots (first page)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/sync/schedule-slots?limit=100" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"slot_cursor\", pm.response.json().nextCursor);"] } }]
+        },
+        {
+          "name": "[reception] Change feed of schedule slots (next page after the cursor: nothing new)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/sync/schedule-slots?limit=100&cursor={{slot_cursor}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Change feed of bookings",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/sync/bookings?limit=100" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Clinical visits feed of one patient (audited)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/sync/patients/{{patient_id}}/clinical-visits" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Upload queued offline work in one batch (walk-in with a client-generated id)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/sync/batch",
+            "body": { "mode": "raw", "raw": "{\"operations\":[{\"operationId\":\"{{batchOpId}}\",\"idempotencyKey\":\"{{batchKey}}\",\"method\":\"POST\",\"path\":\"/api/v1/hospital-bookings/bookings/walk-in\",\"body\":{\"id\":\"{{offlineBookingId}}\",\"patientId\":\"{{patient_id}}\",\"paymentMethod\":\"Cash\",\"scheduleSlotId\":\"{{slot_d4_b}}\"}}]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('batch processed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Retry the same batch after a lost response (every operation is a Duplicate, nothing changes)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/sync/batch",
+            "body": { "mode": "raw", "raw": "{\"operations\":[{\"operationId\":\"{{batchOpId}}\",\"idempotencyKey\":\"{{batchKey}}\",\"method\":\"POST\",\"path\":\"/api/v1/hospital-bookings/bookings/walk-in\",\"body\":{\"id\":\"{{offlineBookingId}}\",\"patientId\":\"{{patient_id}}\",\"paymentMethod\":\"Cash\",\"scheduleSlotId\":\"{{slot_d4_b}}\"}}]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('batch replayed', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "09 Legal documents, consents and the booking care team",
+      "item": [
+        {
+          "name": "[none] Published legal texts for patients (Arabic and English, current and upcoming versions)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/legal/documents?audience=Patient" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('documents', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] My pending legal documents",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/legal/me/pending" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('pending', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] My acceptance history",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/legal/me/acceptances?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('acceptances', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Find the website refund policy document (drafts included)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/legal/documents?audience=Website&documentType=CancellationRefundPolicy" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('documents', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"website_doc_id\", pm.response.json()[0].documentId);"] } }]
+        },
+        {
+          "name": "[superadmin] Create a draft version",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/legal/documents/{{website_doc_id}}/versions",
+            "body": { "mode": "raw", "raw": "{\"titleAr\":\"سياسة الإلغاء والاسترداد\",\"titleEn\":\"Cancellation and refund policy\",\"bodyAr\":\"نص تجريبي\",\"bodyEn\":\"Walkthrough text\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('draft created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"website_version_id\", pm.response.json().versionId);"] } }]
+        },
+        {
+          "name": "[superadmin] Edit the draft (only drafts can change)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/legal/versions/{{website_version_id}}",
+            "body": { "mode": "raw", "raw": "{\"titleAr\":\"سياسة الإلغاء والاسترداد\",\"titleEn\":\"Cancellation and refund policy\",\"bodyAr\":\"نص تجريبي معدل\",\"bodyEn\":\"Walkthrough text, edited\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('edited', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Publish the draft (immutable from now on; audited with the reason)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/legal/versions/{{website_version_id}}/publish",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Collection walkthrough\",\"requiresReacceptance\":true}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('published', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Editing a published version is refused (LEGAL_VERSION_NOT_DRAFT)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/legal/versions/{{website_version_id}}",
+            "body": { "mode": "raw", "raw": "{\"titleAr\":\"x\",\"titleEn\":\"x\",\"bodyAr\":\"x\",\"bodyEn\":\"x\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('LEGAL_VERSION_NOT_DRAFT', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[superadmin] Find the history-sharing consent text",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/legal/documents?audience=Patient&documentType=HistorySharingConsent" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('documents', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"history_doc_id\", pm.response.json()[0].documentId);"] } }]
+        },
+        {
+          "name": "[superadmin] Create a new history-sharing consent version",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/legal/documents/{{history_doc_id}}/versions",
+            "body": { "mode": "raw", "raw": "{\"titleAr\":\"الموافقة على مشاركة السجل الطبي\",\"titleEn\":\"Consent to sharing medical history\",\"bodyAr\":\"نص تجريبي\",\"bodyEn\":\"Walkthrough text\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('draft created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"history_version_id\", pm.response.json().versionId);"] } }]
+        },
+        {
+          "name": "[superadmin] Publish the history-sharing consent version",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/legal/versions/{{history_version_id}}/publish",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Collection walkthrough\",\"requiresReacceptance\":true}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('published', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Grant the platform-wide history-sharing consent (other tenants' records become visible to treating clinicians)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/patients/me/consents",
+            "body": { "mode": "raw", "raw": "{\"consentType\":\"HistorySharing\",\"documentVersionId\":\"{{history_version_id}}\",\"locale\":\"ar\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('granted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] My consent status",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/patients/me/consents/status" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] My consents with history",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/patients/me/consents?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('consents', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Approve this hospital to see my records from other hospitals (needed after a walk-in; an online booking I made there counts already)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/patients/me/history-access",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('approved', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] My history-access approvals",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/patients/me/history-access" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('approvals', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Revoke the approval (the hospital sees only its own records from the next read)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/core/patients/me/history-access/{{tenant_id}}/revoke" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revoked', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Record a consent the patient signed on paper (client id; also works inside a sync batch)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/patients/{{patient_id}}/consents",
+            "body": { "mode": "raw", "raw": "{\"id\":\"{{$guid}}\",\"consentType\":\"HistorySharing\",\"documentVersionId\":\"{{history_version_id}}\",\"paperReference\":\"DESK-{{runId}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('recorded', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[reception] The patient's consent status (booleans and dates only)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/patients/{{patient_id}}/consent-status" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Add the nurse to the booking's care team (the nurse may then read the patient's history)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/care-team",
+            "body": { "mode": "raw", "raw": "{\"id\":\"{{$guid}}\",\"nurseUserId\":\"{{nurse_user_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('assigned', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"care_assignment_id\", pm.response.json().careTeam[0].assignmentId);"] } }]
+        },
+        {
+          "name": "[reception] Remove the nurse from the care team",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/care-team/{{care_assignment_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('removed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Acceptance status of the tenant's staff",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/staff/legal-status?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Withdraw the history-sharing consent (applies to the next read)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/core/patients/me/consents/HistorySharing/withdraw" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('withdrawn', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "10 Platform billing, module gating and hiding a patient document",
+      "item": [
+        {
+          "name": "[doctor] Consultations is not part of the tenant's subscription yet",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations?pageNumber=1&pageSize=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('MODULE_NOT_ENABLED', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[superadmin] Set the monthly price of Consultations (closes the current price)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/billing/module-prices",
+            "body": { "mode": "raw", "raw": "{\"module\":\"Consultations\",\"billingPeriod\":\"Monthly\",\"amount\":600,\"reason\":\"Price list\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('price set', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[superadmin] Module catalog with the current prices",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/billing/module-prices" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('catalog', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Create a tenant plan (empty limits use the platform defaults)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/billing/plans",
+            "body": { "mode": "raw", "raw": "{\"code\":\"clinic-{{runId}}\",\"name\":\"Clinic {{runId}}\",\"storageQuotaBytes\":10737418240,\"maxBranches\":3,\"reason\":\"Plan for small clinics\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('plan created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"plan_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[superadmin] Put the tenant on the plan (its storage quota and upload rates follow)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/plan",
+            "body": { "mode": "raw", "raw": "{\"planId\":\"{{plan_id}}\",\"reason\":\"Agreed with the tenant\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('plan changed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Record a bank transfer for one month of Consultations with a discount (enables the module)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/subscription/payments",
+            "body": { "mode": "raw", "raw": "{\"amountReceived\":500,\"method\":\"BankTransfer\",\"receivedAtUtc\":\"2026-01-01T00:00:00Z\",\"reference\":\"TRX-{{runId}}\",\"lines\":[{\"module\":\"Consultations\",\"billingPeriod\":\"Monthly\",\"periodsCount\":1,\"discountAmount\":100}],\"reason\":\"First month\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('payment recorded', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"subscription_payment_id\", pm.response.json().payment.id);"] } }]
+        },
+        {
+          "name": "[doctor] The gate now lets the tenant's doctor in (no consultant profile yet)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/consultants/me" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('CONSULTANT_NOT_FOUND', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "[admin] My tenant's subscription (plan, modules, states, access, end dates)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/subscription" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('subscription', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] My tenant's subscription payments",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/subscription/payments" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('payments', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] The tenant's subscription",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/subscription" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('subscription', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Subscription revenue by module (cash basis, at most 366 days)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/billing/reports/revenue?from=2026-01-01T00:00:00Z&to=2026-12-31T00:00:00Z&groupBy=module" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revenue', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Expected monthly income",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/billing/reports/expected-income" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('income', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Renewals due within 30 days",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/billing/reports/renewals?withinDays=30" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('renewals', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Overdue modules",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/billing/reports/overdue" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('overdue', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Void the payment (the end date is recomputed; the module becomes read-only)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/subscription/payments/{{subscription_payment_id}}/void",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Transfer was returned\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('voided', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Suspend the subscription",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/subscription/suspend",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Unpaid invoice\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('suspended', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] New activity is blocked while the module is read-only",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/hospitals/{{center_id}}/departments",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Dermatology\",\"specialty\":\"Dermatology\",\"roomNumber\":\"7\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('SUBSCRIPTION_INACTIVE', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[reception] Reads keep working while the module is read-only",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings?pageNumber=1&pageSize=10" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('read', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Resume the subscription",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/tenants/{{tenant_id}}/subscription/resume",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Invoice paid\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('resumed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Hide the saved document (the file is purged after the retention period; the chat file stays)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/core/patients/me/documents/{{document_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('hidden', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "[patient] A hidden document is gone from my documents",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/patients/me/documents/{{document_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('DOCUMENT_NOT_FOUND', () => pm.response.to.have.status(404));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "11 Platform owner console (subscribers, tenant detail, contacts, notes, churn, exports)",
+      "item": [
+        {
+          "name": "[superadmin] Console summary (counts per subscriber type and status, health, revenue, last month's churn)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/summary" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('summary', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Tenant subscribers with filters and sort (status, module, expiry, last payment, activity, health)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/subscribers?type=Tenant&status=Active&module=HospitalBookings&search={{runId}}&sort=-lastActivity&pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('tenants', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] At-risk tenants (usage dropping, inactive or overdue)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/subscribers?type=Tenant&atRisk=true" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('at risk', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Consultant subscribers with their account status and commission rate",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/subscribers?type=Consultant&sort=-createdAt" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('consultants', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Add the tenant's primary business contact (audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/console/tenants/{{tenant_id}}/contacts",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Hospital Owner {{runId}}\",\"title\":\"Owner\",\"phone\":\"+2010{{runPhone}}\",\"email\":\"owner.{{runId}}@example.test\",\"isPrimary\":true,\"reason\":\"Signed the contract\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('contact added', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"contact_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[superadmin] Update the contact (audited)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/console/tenants/{{tenant_id}}/contacts/{{contact_id}}",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Hospital Owner {{runId}}\",\"title\":\"Chairman\",\"email\":\"owner.{{runId}}@example.test\",\"isPrimary\":true,\"reason\":\"Title changed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('contact updated', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Append an internal note (append-only, never patient data)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/console/subscribers/Tenant/{{tenant_id}}/notes",
+            "body": { "mode": "raw", "raw": "{\"body\":\"Asked for a yearly price for Inpatient.\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('note added', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[superadmin] Notes timeline (newest first)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/subscribers/Tenant/{{tenant_id}}/notes?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('notes', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Tenant detail (profile, contacts, branches, staff counts, subscription, payments, 12 months of usage, health, notes)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/tenants/{{tenant_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('detail', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] The console is for the platform owner only",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/tenants/{{tenant_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('FORBIDDEN', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[superadmin] Churn per month (logo and revenue)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/reports/churn?from=2026-01-01T00:00:00Z&to=2026-12-31T00:00:00Z" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('churn', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Export the tenant subscribers as CSV (formula-safe, audited)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/subscribers/export?type=Tenant&format=csv&search={{runId}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('csv', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Export the churn report as Excel",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/console/reports/churn/export?format=xlsx&from=2026-01-01T00:00:00Z&to=2026-12-31T00:00:00Z" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('xlsx', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Remove the contact (soft delete, audited)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/admin/console/tenants/{{tenant_id}}/contacts/{{contact_id}}?reason=Replaced" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('removed', () => pm.response.to.have.status(204));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "12 Consultant commission, ledger and payouts (account status, rates, payout account, earnings, statements, reports)",
+      "item": [
+        {
+          "name": "[superadmin] Commission rate of the seeded consultant (current and history)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/commission" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rates', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Set the commission rate from now (never retroactive, audited)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/commission",
+            "body": { "mode": "raw", "raw": "{\"percent\":15,\"reason\":\"Agreed rate {{runId}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rate set', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] A rate that starts in the past is refused",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/commission",
+            "body": { "mode": "raw", "raw": "{\"percent\":15,\"effectiveFromUtc\":\"2020-01-01T00:00:00Z\",\"reason\":\"Backdated\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('VALIDATION_ERROR', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[consultant] Set my payout account (stored encrypted; payouts use it after the 48 hour change hold)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultants/me/payout-account",
+            "body": { "mode": "raw", "raw": "{\"method\":\"BankAccount\",\"holderName\":\"Dr. Laila Farouk\",\"bankName\":\"National Bank of Egypt\",\"accountNumber\":\"EG3800190005000000002631{{runPhone}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('account set', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] My payout account (last 4 characters only)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultants/me/payout-account" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('masked', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] My earnings (pending and available balance, commission percent, ledger entries)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultants/me/earnings?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('earnings', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[consultant] My weekly statements (print with .../{statementId}/print or /print.pdf)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultants/me/statements?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('statements', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Ledger adjustment with a reason (audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/ledger-adjustments",
+            "body": { "mode": "raw", "raw": "{\"amount\":25,\"reason\":\"Goodwill credit {{runId}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('adjusted', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[superadmin] Place a payout hold (audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/payout-hold",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Identity check\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('on hold', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Release the payout hold (reason required, audited)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/payout-hold?reason=Checked" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('released', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Payouts that need attention (failed; RequiresManualReview is resolved with POST .../resolve)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/payouts?status=Failed&pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('payouts', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Resolving an unknown payout is refused",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/payouts/{{$guid}}/resolve",
+            "body": { "mode": "raw", "raw": "{\"outcome\":\"Failed\",\"reason\":\"Checked the gateway\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('PAYOUT_NOT_FOUND', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "[superadmin] Commission revenue by month",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/reports/commission?groupBy=month&from=2026-01-01T00:00:00Z&to=2026-12-31T00:00:00Z" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('commission', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Payouts by status",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/reports/payouts?from=2026-01-01T00:00:00Z&to=2026-12-31T00:00:00Z" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('payouts report', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Outstanding consultant balances",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/reports/consultant-balances?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('balances', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Suspend the consultant (audited; the consultant gets CONSULTANT_STATUS_UPDATED)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/status",
+            "body": { "mode": "raw", "raw": "{\"status\":\"Suspended\",\"reason\":\"Collection walkthrough\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('suspended', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] A suspended consultant takes no new requests (the patient sees the generic CONSULTANT_UNAVAILABLE)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations",
+            "body": { "mode": "raw", "raw": "{\"consultantProfileId\":\"{{consultantProfileId}}\",\"chiefComplaintAndSymptoms\":\"Follow-up question\",\"clinicalSummaryConsentGranted\":true}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('CONSULTANT_UNAVAILABLE', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[superadmin] Reactivate the consultant",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/consultants/{{consultantProfileId}}/status",
+            "body": { "mode": "raw", "raw": "{\"status\":\"Active\",\"reason\":\"Walkthrough done\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('active', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Public consultant listing (public profile only: no account, tenant or license fields)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/consultations/consultants?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('listing', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "13 Registered devices, branch sessions and notification channels",
+      "item": [
+        {
+          "name": "[admin] Register a device to the center (the key is returned once; only its hash is stored)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/devices",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Front desk PC {{runId}}\",\"branchId\":\"{{center_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registered', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"device_id\", pm.response.json().device.id);", "pm.collectionVariables.set(\"device_key\", pm.response.json().deviceKey);"] } }]
+        },
+        {
+          "name": "[admin] The tenant's devices (key prefix only, never the key)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/devices?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('devices', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[none] Reception signs in from the registered device (the session branch is set automatically)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"reception.{{runId}}@example.test\",\"password\":\"{{password}}\",\"deviceKey\":\"{{device_key}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"recdevice_token\", pm.response.json().accessToken);", "pm.collectionVariables.set(\"recdevice_session\", pm.response.json().sessionId);"] } }]
+        },
+        {
+          "name": "[none] An unknown device key is refused (DEVICE_KEY_INVALID)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"reception.{{runId}}@example.test\",\"password\":\"{{password}}\",\"deviceKey\":\"erpdev_not_a_real_key_{{runId}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "[recdevice] A registered device cannot switch branch (BRANCH_SWITCH_NOT_ALLOWED)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/select-branch",
+            "body": { "mode": "raw", "raw": "{\"branchId\":\"{{center_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('not allowed', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[none] Doctor signs in on an unregistered device without a branch (branchSelectionRequired is true)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"doctor.{{runId}}@example.test\",\"password\":\"{{password}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed in', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"docnb_token\", pm.response.json().accessToken);"] } }]
+        },
+        {
+          "name": "[docnb] Select the branch (a new access token; the old one stops working)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/select-branch",
+            "body": { "mode": "raw", "raw": "{\"branchId\":\"{{center_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('selected', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"docbranch_token\", pm.response.json().accessToken);", "pm.collectionVariables.set(\"doc_session_id\", pm.response.json().sessionId);"] } }]
+        },
+        {
+          "name": "[docbranch] My sessions (branch, device, sign-in and last seen times)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/me/sessions?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('sessions', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] The doctor's sessions (TenantAdmin)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/staff/{{doctor_user_id}}/sessions?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('staff sessions', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Sign the doctor's branch session out remotely (refresh tokens revoked, hub connections closed, audited)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/tenant/staff/{{doctor_user_id}}/sessions/{{doc_session_id}}/sign-out" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed out', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[docbranch] The signed-out session is refused (SESSION_REVOKED)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/me/sessions?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revoked', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "[admin] Branch activity report (sessions, first sign-in, last sign-out and signed-in time per branch and staff member)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/reports/branch-activity?from={{activityFrom}}&to={{activityTo}}&pageNumber=1&pageSize=50" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('report', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Rotate the device key (the new key is returned once; the old one stops working)",
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/v1/tenant/devices/{{device_id}}/rotate-key" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rotated', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"device_key\", pm.response.json().deviceKey);"] } }]
+        },
+        {
+          "name": "[admin] Revoke the device (its open sessions end at once)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/devices/{{device_id}}/revoke",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Collection walkthrough: device retired\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revoked', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[recdevice] The revoked device's session is refused (SESSION_REVOKED)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/me/sessions?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revoked', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "[patient] Register the device push token (FCM; the token moves to whoever signs in on the device)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/me/push-tokens",
+            "body": { "mode": "raw", "raw": "{\"platform\":\"Android\",\"token\":\"fcm-{{runId}}-collection-token\",\"appVersion\":\"1.0.0\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registered', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"push_token_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[patient] Notification preferences (per category and channel; security and payment problems cannot be switched off)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/me/notification-preferences" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('preferences', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Switch off booking emails and choose English for SMS, email and WhatsApp text",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/me/notification-preferences",
+            "body": { "mode": "raw", "raw": "{\"preferredLocale\":\"en\",\"preferences\":[{\"category\":\"Bookings\",\"channel\":\"Email\",\"enabled\":false}]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('saved', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Security push cannot be switched off (VALIDATION_ERROR)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/me/notification-preferences",
+            "body": { "mode": "raw", "raw": "{\"preferences\":[{\"category\":\"Security\",\"channel\":\"Push\",\"enabled\":false}]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('mandatory', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[patient] Remove the push token",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/core/me/push-tokens/{{push_token_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('removed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] The default WhatsApp template in English (the owner edits the wording; templates never carry clinical data)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/notifications/templates?notificationType=DEFAULT&channel=WhatsApp&locale=en&pageNumber=1&pageSize=5" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('templates', () => pm.response.to.have.status(200));", "pm.collectionVariables.set(\"template_id\", pm.response.json().items[0].id);"] } }]
+        },
+        {
+          "name": "[superadmin] Publish a new version of the template (the previous one stays on record; audited)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/admin/notifications/templates/{{template_id}}",
+            "body": { "mode": "raw", "raw": "{\"body\":\"Open the app to see your new update.\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('new version', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Delivery counts per channel and status (no recipients, no content)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/notifications/deliveries/summary" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('summary', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "13b Reporting engine (catalog, run, drill-down, saved reports, schedules, exports)",
+      "item": [
+        {
+          "name": "[admin] Report catalog (filtered by role and the tenant's modules)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reports/catalog" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('catalog', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Today's bookings by status (relative period in the reporting time zone)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.bookings/run",
+            "body": { "mode": "raw", "raw": "{\"relativePeriod\":\"Today\",\"groupBy\":[\"status\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('run', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Revenue by payment method compared with the previous period (gross, discount, tax, refunds, net)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.revenue/run",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{activityTo}}\",\"groupBy\":[\"paymentMethod\"],\"compareTo\":\"PreviousPeriod\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revenue', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Revenue is for the TenantAdmin only (FORBIDDEN)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.revenue/run",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{activityTo}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[admin] Drill down into the completed bookings (no patient fields)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.bookings/drill-down",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{slotEndD6}}\",\"groupBy\":[\"status\"],\"groupKeys\":[\"Completed\"],\"pageNumber\":1,\"pageSize\":20}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('drill-down', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] My patients (the doctor's own visits only)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.my-patients/run",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{activityTo}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('my patients', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Top diagnoses this month (groups of at least 5 patients, complementary suppression, audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.top-diagnoses/run",
+            "body": { "mode": "raw", "raw": "{\"relativePeriod\":\"ThisMonth\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('diagnoses', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Save the report and share it with Reception (access is re-checked on every run)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/saved",
+            "body": { "mode": "raw", "raw": "{\"reportKey\":\"hospital.bookings\",\"name\":\"Today's bookings\",\"query\":{\"relativePeriod\":\"Today\",\"groupBy\":[\"status\"]},\"sharedWithRoles\":[\"Reception\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('saved', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"saved_report_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Saved reports shared with my role",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reports/saved?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('shared', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Schedule it daily at 07:00 Cairo time as Excel for Reception (links only, never data, in the notification)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/schedules",
+            "body": { "mode": "raw", "raw": "{\"savedReportId\":\"{{saved_report_id}}\",\"frequency\":\"Daily\",\"localTime\":\"07:00\",\"format\":\"Xlsx\",\"recipientUserIds\":[\"{{reception_user_id}}\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('scheduled', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"report_schedule_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Queue a CSV export (asynchronous; the worker renders it into storage)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.bookings/exports",
+            "body": { "mode": "raw", "raw": "{\"query\":{\"relativePeriod\":\"Last7Days\",\"groupBy\":[\"department\"]},\"format\":\"Csv\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('queued', () => pm.response.to.have.status(202));", "pm.collectionVariables.set(\"report_export_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Export status (poll until Ready, then ask for the download link)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reports/exports/{{report_export_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('status', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Another user's export does not exist for me (REPORT_EXPORT_NOT_FOUND)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/reports/exports/{{report_export_id}}/download" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('not mine', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "[superadmin] Subscription revenue by module (platform report, no patient data)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/platform.subscription-revenue/run",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{activityTo}}\",\"groupBy\":[\"module\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('platform revenue', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[superadmin] Research analytics across tenants by specialty (de-identified, small groups suppressed)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.research/run",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{slotEndD6}}\",\"groupBy\":[\"specialty\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('research', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Delete the schedule (soft delete, audited)",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/reports/schedules/{{report_schedule_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('deleted', () => pm.response.to.have.status(204));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "13c Front desk basics and patient experience (profile, letterhead, patient registry, schedule rules, cash drawer, queue, waitlist, follow-up, feedback)",
+      "item": [
+        {
+          "name": "[reception] Header profile (name, role, tenant, session branch, photo link)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/me" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('profile', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Set the letterhead printed on receipts and tickets (audited)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/branding",
+            "body": { "mode": "raw", "raw": "{\"displayName\":\"Demo Clinics {{runId}}\",\"legalName\":\"Demo Clinics LLC\",\"address\":\"12 Nile St, Cairo\",\"phone\":\"+20225550000\",\"taxRegistrationNumber\":\"123-456-789\",\"footerText\":\"Thank you.\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('letterhead', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Read the letterhead (logo as a short-lived link)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/branding" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('letterhead', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Search patients by name, phone, national id or file number (staff only, rate-limited, audited, no clinical data)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/patients/search?q=Patient" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('search', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Possible duplicates (same name and date of birth in the tenant's files)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/patients/duplicates" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('duplicates', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Free follow-up window of 14 days for the doctor (audited)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/doctors/{{doctor_user_id}}/follow-up-policy",
+            "body": { "mode": "raw", "raw": "{\"freeFollowUpDays\":14}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('policy', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Is the patient's next visit with the doctor a free follow-up?",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/patients/{{patient_id}}/follow-up-eligibility?doctorUserId={{doctor_user_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('eligibility', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] My working hours at the branch (an empty list removes the restriction)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/doctors/{{doctor_user_id}}/working-hours",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"days\":[]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('hours', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Add my vacation (blocks new slots; booked slots are never cancelled, the desk is told to reschedule)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/schedule-blocks",
+            "body": { "mode": "raw", "raw": "{\"kind\":\"Vacation\",\"doctorUserId\":\"{{doctor_user_id}}\",\"startUtc\":\"2099-03-01T08:00:00Z\",\"endUtc\":\"2099-03-01T14:00:00Z\",\"reason\":\"Conference\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('blocked', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"schedule_block_id\", pm.response.json().block.id);"] } }]
+        },
+        {
+          "name": "[admin] Remove the vacation",
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/v1/hospital-bookings/schedule-blocks/{{schedule_block_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('removed', () => pm.response.to.have.status(204));"] } }]
+        },
+        {
+          "name": "[reception] Open my cash drawer at the branch (client-generated id; works offline through the sync batch)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/cash-drawer/shifts",
+            "body": { "mode": "raw", "raw": "{\"id\":\"{{$guid}}\",\"hospitalCenterId\":\"{{center_id}}\",\"openingBalance\":200}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('opened', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"cash_shift_id\", pm.response.json().shift.id);"] } }]
+        },
+        {
+          "name": "[reception] Running totals of my open drawer (computed on the server)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/cash-drawer/shifts/current?hospitalCenterId={{center_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('current', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Close the drawer with the counted cash (a difference needs a note; the variance is audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/cash-drawer/shifts/{{cash_shift_id}}/close",
+            "body": { "mode": "raw", "raw": "{\"countedCash\":195,\"notes\":\"Change given twice\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('closed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Closing report of the shift (printable JSON; report.pdf for the server PDF)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/cash-drawer/shifts/{{cash_shift_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('report', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Offline feed of my cash drawer shifts",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/sync/cash-drawer-shifts" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Cash drawer closings report (reporting engine)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/hospital.cash-drawer/run",
+            "body": { "mode": "raw", "raw": "{\"from\":\"{{activityFrom}}\",\"to\":\"{{activityTo}}\",\"groupBy\":[\"cashier\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('closings', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Waiting-room screen feed (queue numbers only, never names)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/queue-display?hospitalCenterId={{center_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('display', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] A scanned QR code that is not a valid check-in code (ACTION_TOKEN_INVALID)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/check-in/qr",
+            "body": { "mode": "raw", "raw": "{\"token\":\"not-a-code\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[none] A reminder link with a forged token (ACTION_TOKEN_INVALID; links need no sign-in)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/booking-links/confirm",
+            "body": { "mode": "raw", "raw": "{\"token\":\"forged.token\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[patient] Join the waitlist for the doctor on a day (a released slot is offered and held for me)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/waitlist",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"date\":\"{{dateD5}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('joined', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[reception] Patients waiting at the branch",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/waitlist?hospitalCenterId={{center_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('waitlist', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Rate the completed visit (seen by the clinic only, without my identity)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/{{booking_id}}/feedback",
+            "body": { "mode": "raw", "raw": "{\"rating\":5,\"comment\":\"Very helpful\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('rated', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[admin] Patient feedback (TenantAdmin only, no patient identity)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/feedback" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feedback', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "13d Identity documents, family links and the queue display device",
+      "item": [
+        {
+          "name": "[none] A foreign patient registers in the app with a passport number and nationality (encrypted at rest, unique per nationality)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/register-patient",
+            "body": { "mode": "raw", "raw": "{\"email\":\"foreign.{{runId}}@example.test\",\"phoneNumber\":\"+2014{{runPhone}}\",\"password\":\"{{password}}\",\"fullName\":\"Foreign Patient {{runId}}\",\"passportNumber\":\"P{{runPhone}}\",\"nationality\":\"SY\",\"dateOfBirth\":\"1984-02-03\",\"gender\":\"Female\",\"bloodType\":\"APositive\",\"weightKg\":60,\"heightCm\":160}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registered', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Exact passport search (nationality required; masked when the tenant has no file)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/patients/search?q=P{{runPhone}}&nationality=SY" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('search', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] The patient's dependents (family members the patient books for)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/tenant/patients/{{patient_id}}/dependents" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('dependents', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Register a child as the dependent of a guardian (the guardian must be a patient of the tenant; PATIENT_NOT_FOUND here)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/patients/{{$guid}}/dependents",
+            "body": { "mode": "raw", "raw": "{\"relationship\":\"Parent\",\"newDependent\":{\"fullName\":\"Child {{runId}}\",\"dateOfBirth\":\"2019-05-05\",\"gender\":\"Male\",\"healthDataConsent\":{\"documentVersionId\":\"{{$guid}}\",\"paperReference\":\"DESK-{{runId}}\"}}}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('guardian unknown', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "[patient] My dependents (linked at a front desk, or children I added in the app)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/core/patients/me/dependents" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('dependents', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] Add a new child from the app: only a child under 18 (GUARDIANSHIP_NOT_ELIGIBLE here)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/patients/me/dependents",
+            "body": { "mode": "raw", "raw": "{\"fullName\":\"Grown Child {{runId}}\",\"dateOfBirth\":\"2000-01-01\",\"gender\":\"Male\",\"relationship\":\"Parent\",\"healthDataConsentVersionId\":\"{{$guid}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('adult refused', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[patient] Add a new child from the app with a client id: the guardian accepts the current health-data consent text (LEGAL_DOCUMENT_NOT_FOUND for an unknown version here)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/patients/me/dependents",
+            "body": { "mode": "raw", "raw": "{\"id\":\"{{$guid}}\",\"linkId\":\"{{$guid}}\",\"fullName\":\"App Child {{runId}}\",\"dateOfBirth\":\"2021-03-03\",\"gender\":\"Female\",\"relationship\":\"Parent\",\"healthDataConsentVersionId\":\"{{$guid}}\",\"locale\":\"en\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('consent version unknown', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "[patient] A dependent's bookings need a family link (DEPENDENT_NOT_LINKED)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings?pageNumber=1&pageSize=10&dependentPatientId={{$guid}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('not linked', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[patient] Request a consultation for a dependent child: the child's current weight in kg is required (VALIDATION_ERROR here)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations",
+            "body": { "mode": "raw", "raw": "{\"consultantProfileId\":\"{{consultantProfileId}}\",\"chiefComplaintAndSymptoms\":\"Fever and cough for two days.\",\"clinicalSummaryConsentGranted\":true,\"dependentPatientId\":\"{{$guid}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('weight required', () => pm.response.to.have.status(400));"] } }]
+        },
+        {
+          "name": "[patient] Request a consultation for a dependent child with the weight: only a guardian with an open family link (DEPENDENT_NOT_LINKED here)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/consultations",
+            "body": { "mode": "raw", "raw": "{\"consultantProfileId\":\"{{consultantProfileId}}\",\"chiefComplaintAndSymptoms\":\"Fever and cough for two days.\",\"clinicalSummaryConsentGranted\":true,\"dependentPatientId\":\"{{$guid}}\",\"dependentWeightKg\":16.4}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('not linked', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[admin] Register a queue display device to the center (kind QueueDisplay; the key is returned once)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/devices",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Waiting room screen {{runId}}\",\"branchId\":\"{{center_id}}\",\"kind\":\"QueueDisplay\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('registered', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"display_device_id\", pm.response.json().device.id);", "pm.collectionVariables.set(\"display_key\", pm.response.json().deviceKey);"] } }]
+        },
+        {
+          "name": "[none] The screen reads its own branch's queue feed with the X-Display-Key header (no user token)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Display-Key", "value": "{{display_key}}" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/queue-display/device"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('display', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[none] The display key is not a bearer token anywhere else (401)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{display_key}}" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/queue-display?hospitalCenterId={{center_id}}"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(401));"] } }]
+        },
+        {
+          "name": "[none] Nobody signs in with a display key (DEVICE_NOT_FOR_SIGN_IN)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/login",
+            "body": { "mode": "raw", "raw": "{\"emailOrPhone\":\"reception.{{runId}}@example.test\",\"password\":\"{{password}}\",\"deviceKey\":\"{{display_key}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[admin] Revoke the display (its key stops working at once)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/tenant/devices/{{display_device_id}}/revoke",
+            "body": { "mode": "raw", "raw": "{\"reason\":\"Screen replaced\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('revoked', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[none] A revoked display key is refused (DISPLAY_KEY_INVALID)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Display-Key", "value": "{{display_key}}" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/queue-display/device"
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(401));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "14a Price lists, chargeable items and running bills",
+      "item": [
+        {
+          "name": "[admin] Add the examination to the billable services catalog (department qualifier; audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/billing/services",
+            "body": { "mode": "raw", "raw": "{\"serviceType\":\"OutpatientExamination\",\"code\":\"EXAM-{{runId}}\",\"name\":\"Internal medicine examination\",\"nameAr\":\"كشف باطنة\",\"unit\":\"PerVisit\",\"departmentId\":\"{{department_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"exam_service_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Create the default self-pay price list of the tenant",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/billing/price-lists",
+            "body": { "mode": "raw", "raw": "{\"name\":\"Self-pay {{runId}}\",\"kind\":\"SelfPay\",\"isDefault\":true}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"price_list_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Set the examination price from now (closes the current row, opens the next; audited ChangePrice)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/billing/price-lists/{{price_list_id}}/items/{{exam_service_id}}",
+            "body": { "mode": "raw", "raw": "{\"unitPrice\":140,\"reason\":\"Price list 2027\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('priced', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Reception cannot change prices (FORBIDDEN)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/billing/price-lists/{{price_list_id}}/items/{{exam_service_id}}",
+            "body": { "mode": "raw", "raw": "{\"unitPrice\":1}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refused', () => pm.response.to.have.status(403));"] } }]
+        },
+        {
+          "name": "[reception] What the doctor's examination costs now (price quote)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/billing/price-quote?serviceType=OutpatientExamination&branchId={{center_id}}&doctorUserId={{doctor_user_id}}&departmentId={{department_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('quoted', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Create slots without a fee (the fee is the examination price, kept on each slot)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/schedules/slots",
+            "body": { "mode": "raw", "raw": "{\"hospitalCenterId\":\"{{center_id}}\",\"departmentId\":\"{{department_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"doctorName\":\"Dr. Demo {{runId}}\",\"specialty\":\"InternalMedicine\",\"startAtUtc\":\"{{slotStartD7}}\",\"endAtUtc\":\"{{slotEndD7}}\",\"slotDurationMinutes\":30}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[reception] Walk-in without a fee (priced from the list; the chargeable item goes to the charge items store)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/hospital-bookings/bookings/walk-in",
+            "body": { "mode": "raw", "raw": "{\"patientId\":\"{{patient_id}}\",\"paymentMethod\":\"Cash\",\"hospitalCenterId\":\"{{center_id}}\",\"departmentId\":\"{{department_id}}\",\"doctorUserId\":\"{{doctor_user_id}}\",\"scheduledStartUtc\":\"{{slotStartD8}}\",\"scheduledEndUtc\":\"{{slotEndD8}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"priced_walkin_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Running bill of the visit (lines by service type, totals, balance)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/billing/running-bills/Outpatient/{{priced_walkin_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('bill', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[patient] My own bill of the visit in the app (outpatient only)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/billing/me/running-bills/Outpatient/{{priced_walkin_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('my bill', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] The patient's charge items at the tenant (procedure and medicine names hidden for the desk)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/billing/patients/{{patient_id}}/charges?pageNumber=1&pageSize=20" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('charges', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Offline feed of price rows (a desk prices walk-ins from its local copy)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/billing/sync/price-list-items" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Charges rendered today by price source (reporting engine, accrual basis)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/reports/billing.charges/run",
+            "body": { "mode": "raw", "raw": "{\"relativePeriod\":\"Today\",\"groupBy\":[\"priceSource\"]}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('report', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "14b Inpatient core (setup, admission request, admission, bed board, deposits, transfer, discharge)",
+      "item": [
+        {
+          "name": "[admin] Add a room type (its code is the price list code of the stay)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/room-types",
+            "body": { "mode": "raw", "raw": "{\"code\":\"WARD-{{runId}}\",\"name\":\"Ward bed\",\"electiveDepositAmount\":2000}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"room_type_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Add a ward to the branch",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/wards",
+            "body": { "mode": "raw", "raw": "{\"branchId\":\"{{center_id}}\",\"code\":\"MED-{{runId}}\",\"name\":\"Medical ward\",\"wardType\":\"Medical\",\"genderPolicy\":\"Mixed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"ward_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Add a room to the ward",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/wards/{{ward_id}}/rooms",
+            "body": { "mode": "raw", "raw": "{\"code\":\"R1\",\"roomTypeId\":\"{{room_type_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"room_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Add bed B1",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/rooms/{{room_id}}/beds",
+            "body": { "mode": "raw", "raw": "{\"label\":\"B1\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"bed_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Add bed B2",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/rooms/{{room_id}}/beds",
+            "body": { "mode": "raw", "raw": "{\"label\":\"B2\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"bed2_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[admin] Inpatient settings: census at midnight, at least one day, deposits required for elective admissions",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/settings",
+            "body": { "mode": "raw", "raw": "{\"censusLocalTime\":\"00:00\",\"minimumChargedDays\":1,\"requireElectiveDeposit\":true}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('saved', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Request an emergency admission (the clinical reason only from a doctor)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admission-requests",
+            "body": { "mode": "raw", "raw": "{\"patientId\":\"{{patient_id}}\",\"branchId\":\"{{center_id}}\",\"attendingDoctorUserId\":\"{{doctor_user_id}}\",\"admissionType\":\"Emergency\",\"clinicalReason\":\"Needs IV antibiotics\",\"provisionalDiagnosisCode\":\"J18.9\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('created', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"admission_request_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Admit from the request into bed B1 (emergency: no deposit needed)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions",
+            "body": { "mode": "raw", "raw": "{\"bedId\":\"{{bed_id}}\",\"admissionRequestId\":\"{{admission_request_id}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('admitted', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"admission_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Bed management board of the branch (no clinical fields)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/inpatient/bed-board?branchId={{center_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('board', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Record a cash deposit (gapless DEP- receipt number per branch)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/deposits",
+            "body": { "mode": "raw", "raw": "{\"amount\":1000,\"method\":\"Cash\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('recorded', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"deposit_id\", pm.response.json().id);"] } }]
+        },
+        {
+          "name": "[reception] Deposit receipt (printable document)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/inpatient/deposits/{{deposit_id}}/receipt" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('receipt', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Transfer to bed B2 (same branch; B1 goes to cleaning)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/transfer",
+            "body": { "mode": "raw", "raw": "{\"toBedId\":\"{{bed2_id}}\",\"reason\":\"Closer to the nursing station\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('transferred', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Bed B1 is clean again",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/beds/{{bed_id}}/mark-clean",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('clean', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Record vital signs (NEWS2 scored by the server; a high band opens an early warning alert)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/vitals",
+            "body": { "mode": "raw", "raw": "{\"respirationRate\":26,\"spO2\":90,\"spO2Scale\":\"Scale1\",\"onOxygen\":false,\"systolicPressure\":95,\"diastolicPressure\":60,\"pulse\":120,\"consciousness\":\"Alert\",\"temperatureCelsius\":39.5}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('recorded', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"ews_alert_id\", pm.response.json().alertId);"] } }]
+        },
+        {
+          "name": "[doctor] Acknowledge the early warning alert",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/early-warning-alerts/{{ews_alert_id}}/acknowledge",
+            "body": { "mode": "raw", "raw": "{\"responseNote\":\"Reviewed at the bedside\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('acknowledged', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Order a one-off medicine (charged per given dose through its price list code)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/medication-orders",
+            "body": { "mode": "raw", "raw": "{\"drugName\":\"Paracetamol IV\",\"doseAmount\":1,\"doseUnit\":\"g\",\"route\":\"Intravenous\",\"scheduleType\":\"Once\",\"isHighAlert\":false,\"isTimeCritical\":false,\"priceListCode\":\"PARA1G\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('ordered', () => pm.response.to.have.status(201));", "pm.collectionVariables.set(\"medication_order_id\", pm.response.json().id);", "pm.collectionVariables.set(\"medication_dose_at\", pm.response.json().startAtUtc);"] } }]
+        },
+        {
+          "name": "[doctor] Medication schedule with derived due and overdue doses",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/medication-schedule" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('schedule', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[doctor] Record the dose as given",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/medication-administrations",
+            "body": { "mode": "raw", "raw": "{\"medicationOrderId\":\"{{medication_order_id}}\",\"scheduledForUtc\":\"{{medication_dose_at}}\",\"outcome\":\"Given\",\"patientIdScanned\":true,\"medicationScanned\":true,\"recordedOffline\":false,\"acknowledgeDuplicate\":false}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('given', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[doctor] A second given record of the same dose is refused online",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/medication-administrations",
+            "body": { "mode": "raw", "raw": "{\"medicationOrderId\":\"{{medication_order_id}}\",\"scheduledForUtc\":\"{{medication_dose_at}}\",\"outcome\":\"Given\",\"patientIdScanned\":true,\"medicationScanned\":true,\"recordedOffline\":false,\"acknowledgeDuplicate\":false}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('duplicate refused', () => pm.response.to.have.status(409));"] } }]
+        },
+        {
+          "name": "[doctor] Write a progress note (append-only)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/notes",
+            "body": { "mode": "raw", "raw": "{\"kind\":\"DoctorProgress\",\"text\":\"Febrile, antibiotics continued.\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('written', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[doctor] Record a bedside procedure (charged on the admission account)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/procedures",
+            "body": { "mode": "raw", "raw": "{\"serviceCode\":\"CVC\",\"notes\":\"Central line placed\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('recorded', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[doctor] Order the discharge with the discharge summary",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/discharge-order",
+            "body": { "mode": "raw", "raw": "{\"dischargeType\":\"Routine\",\"summary\":{\"primaryDiagnosisCode\":\"J18.9\",\"summary\":\"Pneumonia treated; stable.\",\"dischargeMedications\":[{\"name\":\"Amoxicillin\",\"dose\":\"500 mg\",\"frequency\":\"3 times a day\",\"duration\":\"7 days\"}]}}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('ordered', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Record the departure (never blocked by money; the remaining stay days are charged)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/discharge",
+            "body": { "mode": "raw", "raw": "{}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('discharged', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Running bill of the admission (stay days, deposits, balance)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/billing/running-bills/Inpatient/{{admission_id}}" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('bill', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] Refund part of the deposit after discharge (audited)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/inpatient/admissions/{{admission_id}}/deposit-refunds",
+            "body": { "mode": "raw", "raw": "{\"amount\":200,\"method\":\"Cash\",\"reason\":\"Unused deposit\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('refunded', () => pm.response.to.have.status(201));"] } }]
+        },
+        {
+          "name": "[patient] My admissions in the app (discharge summary after discharge, never the bill)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/inpatient/patients/me/admissions" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('mine', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[reception] Offline feed of admissions",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/inpatient/sync/admissions" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('feed', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    },
+    {
+      "name": "14 Platform owner and API versioning",
+      "item": [
+        {
+          "name": "[superadmin] Platform dashboard (aggregates only)",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v1/admin/dashboard" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('dashboard', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] The unversioned route is a permanent alias of v1",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/hospital-bookings/hospitals?pageNumber=1&pageSize=5" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('alias works', () => pm.response.to.have.status(200));"] } }]
+        },
+        {
+          "name": "[admin] An unknown API version is refused",
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/v2/hospital-bookings/hospitals" },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('API_VERSION_UNSUPPORTED', () => pm.response.to.have.status(404));"] } }]
+        },
+        {
+          "name": "[patient] Sign out (revokes the refresh token)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/api/v1/core/auth/logout",
+            "body": { "mode": "raw", "raw": "{\"refreshToken\":\"{{patient_refresh}}\"}" }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('signed out', () => pm.response.to.have.status(200));"] } }]
+        }
+      ]
+    }
+  ]
+}

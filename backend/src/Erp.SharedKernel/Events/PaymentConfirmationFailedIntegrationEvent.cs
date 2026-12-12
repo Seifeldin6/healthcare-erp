@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -7,4 +7,4 @@ public sealed record PaymentConfirmationFailedIntegrationEvent(
     string ModuleName,
     Guid ReferenceEntityId,
     string FailureReason,
-    DateTimeOffset OccurredAtUtc) : INotification;
+    DateTimeOffset OccurredAtUtc) : IntegrationEvent;

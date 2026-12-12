@@ -39,7 +39,7 @@ public class ConfigurableVideoHostingTests
 
         var rootClient = customFactory.CreateClient();
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
-        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local", "Password123!");
 
         var customPatientClient = customFactory.CreateClient();
         customPatientClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", patientLogin.Token);
@@ -75,7 +75,7 @@ public class ConfigurableVideoHostingTests
             $"/api/consultations/{created.Id}/start-video", null);
         Assert.Equal(HttpStatusCode.OK, startVideoRes.StatusCode);
 
-        var video = await startVideoRes.Content.ReadFromJsonAsync<ConsultationEndpoints.StartVideoResponse>(TestAuthHelper.JsonOptions);
+        var video = await startVideoRes.Content.ReadFromJsonAsync<ConsultationEndpoints.VideoJoinResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(video);
 
         Assert.Equal(customVpsUrl, video.ServerUrl);

@@ -27,7 +27,7 @@ public class ConsultationLifecycleTests
         var rootClient = _factory.CreateClient();
 
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local", "Password123!");
-        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local", "Password123!");
 
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.Token);
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, consultantLogin.Token);
@@ -94,7 +94,7 @@ public class ConsultationLifecycleTests
         Assert.NotNull(detail);
         Assert.Equal("ActiveChat", detail.Consultation.Status);
         Assert.Equal("Ahmed Mahmoud", detail.Consultation.PatientName);
-        Assert.Equal("Dr. Sarah Ahmed, PharmD", detail.Consultation.ConsultantName);
+        Assert.Equal("Dr. Laila Farouk", detail.Consultation.ConsultantName);
         Assert.Equal("HerbalAndComplementaryMedicine", detail.Consultation.ConsultantSpecialization);
         Assert.NotNull(detail.ChatRoomId);
         Assert.Equal(detail.ChatRoomId, detail.Consultation.ChatRoomId);
@@ -107,7 +107,7 @@ public class ConsultationLifecycleTests
         Assert.NotNull(list);
         var listedItem = Assert.Single(list.Items, x => x.Id == consultationId);
         Assert.Equal("Ahmed Mahmoud", listedItem.PatientName);
-        Assert.Equal("Dr. Sarah Ahmed, PharmD", listedItem.ConsultantName);
+        Assert.Equal("Dr. Laila Farouk", listedItem.ConsultantName);
         Assert.Equal("HerbalAndComplementaryMedicine", listedItem.ConsultantSpecialization);
         Assert.Equal(detail.ChatRoomId, listedItem.ChatRoomId);
 
@@ -122,7 +122,7 @@ public class ConsultationLifecycleTests
             $"/api/consultations/{consultationId}/start-video", null);
 
         Assert.Equal(HttpStatusCode.OK, startVideoRes.StatusCode);
-        var videoPayload = await startVideoRes.Content.ReadFromJsonAsync<ConsultationEndpoints.StartVideoResponse>(TestAuthHelper.JsonOptions);
+        var videoPayload = await startVideoRes.Content.ReadFromJsonAsync<ConsultationEndpoints.VideoJoinResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(videoPayload);
         Assert.Equal("Active", videoPayload.Status);
         Assert.Equal(_factory.VideoServerUrl, videoPayload.ServerUrl);
@@ -160,6 +160,15 @@ public class ConsultationLifecycleTests
             DietaryAndLifestyleInstructions: "Avoid screen exposure 1 hour before sleep and reduce caffeine intake.",
             DurationDays: 14,
             PdfDocumentUrl: "https://storage.greenlife.local/rx/rx-sample-01.pdf");
+
+        // A prescription document must be a file uploaded to this consultation, never an external link
+        var externalLinkRes = await consultantClient.PostAsJsonAsync(
+            $"/api/consultations/{consultationId}/prescriptions",
+            prescriptionRequest,
+            TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, externalLinkRes.StatusCode);
+        Assert.Equal("INVALID_ATTACHMENT", (await externalLinkRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+        prescriptionRequest = prescriptionRequest with { PdfDocumentUrl = null };
 
         var rxRes = await consultantClient.PostAsJsonAsync(
             $"/api/consultations/{consultationId}/prescriptions",

@@ -1,4 +1,5 @@
 using Erp.Modules.HospitalBookings.Entities;
+using Erp.SharedKernel.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,8 @@ public class HospitalBookingConfiguration : IEntityTypeConfiguration<HospitalBoo
         builder.ToTable("bookings", "hospital_bookings");
 
         builder.HasKey(b => b.Id);
+
+        builder.IsSyncTracked("hospital_bookings");
         builder.Property(b => b.Id).ValueGeneratedNever();
 
         builder.Property(b => b.BookingNumber).IsRequired().HasMaxLength(64);
@@ -45,8 +48,31 @@ public class HospitalBookingConfiguration : IEntityTypeConfiguration<HospitalBoo
         builder.Property(b => b.ReferralSourceType).HasMaxLength(64);
         builder.Property(b => b.ReferralReferenceId);
         builder.Property(b => b.ReferralNotes).HasMaxLength(1024);
+        builder.Property(b => b.PatientNotes).HasMaxLength(1000);
+        builder.Property(b => b.CalledInAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.LastCalledAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.AttendanceConfirmedAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.ReminderSentAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.ReceiptNumber).HasMaxLength(32);
+        builder.Property(b => b.ProvisionalReceiptReference).HasMaxLength(64);
+        builder.Property(b => b.DeskRefundedAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.IsFreeFollowUp).IsRequired().HasDefaultValue(false);
         builder.Property(b => b.RowVersion).IsRowVersion();
         builder.Property(b => b.IsDeleted).IsRequired();
+
+        builder.HasIndex(b => new { b.HospitalCenterId, b.ReceiptSequence })
+            .IsUnique()
+            .HasFilter("\"ReceiptSequence\" IS NOT NULL");
+        builder.HasIndex(b => b.CashDrawerShiftId).HasFilter("\"CashDrawerShiftId\" IS NOT NULL");
+        builder.HasIndex(b => b.RefundCashDrawerShiftId).HasFilter("\"RefundCashDrawerShiftId\" IS NOT NULL");
+        // A completed visit gives one free follow-up; a cancelled follow-up gives the right back.
+        builder.HasIndex(b => b.FollowUpOfBookingId)
+            .IsUnique()
+            .HasFilter("\"FollowUpOfBookingId\" IS NOT NULL AND \"Status\" <> 'Cancelled' AND NOT \"IsDeleted\"")
+            .HasDatabaseName("IX_bookings_one_free_follow_up_per_visit");
+        // Reminder sweep: confirmed bookings still without a reminder.
+        builder.HasIndex(b => b.ScheduledStartUtc).HasFilter("\"ReminderSentAtUtc\" IS NULL AND \"Status\" = 'Confirmed'")
+            .HasDatabaseName("IX_bookings_reminder_due");
 
         builder.HasOne<HospitalCenter>()
             .WithMany()
@@ -63,10 +89,22 @@ public class HospitalBookingConfiguration : IEntityTypeConfiguration<HospitalBoo
             .HasForeignKey(b => b.ScheduleSlotId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasMany(b => b.CareTeam)
+            .WithOne()
+            .HasForeignKey(a => a.BookingId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(b => b.CareTeam).UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasIndex(b => b.PatientId);
         builder.HasIndex(b => b.ScheduleSlotId);
         builder.HasIndex(b => new { b.DoctorUserId, b.ScheduledStartUtc });
         builder.HasIndex(b => new { b.HospitalCenterId, b.Status, b.ScheduledStartUtc });
+        // Daily tenant usage snapshot (bookings created per day).
+        builder.HasIndex(b => b.BookedAtUtc);
+        // Reporting engine: bookings, revenue (payments and refunds) and refunds per tenant center and period.
+        builder.HasIndex(b => new { b.HospitalCenterId, b.ScheduledStartUtc });
+        builder.HasIndex(b => b.PaidAtUtc).HasFilter("\"PaidAtUtc\" IS NOT NULL");
+        builder.HasIndex(b => b.CancelledAtUtc).HasFilter("\"CancelledAtUtc\" IS NOT NULL");
 
         builder.HasQueryFilter(b => !b.IsDeleted);
     }

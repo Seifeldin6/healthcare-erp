@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Endpoints;
 using Erp.Modules.Consultations.Entities;
-using Erp.Modules.Consultations.Enums;
+using Erp.Modules.Consultations.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -12,25 +12,26 @@ namespace Erp.Modules.Consultations.Hubs;
 [Authorize]
 public class ConsultationHub : Hub
 {
-    private readonly ConsultationsDbContext _db;
+    private const string JoinedRoomsKey = "consultation.joined-rooms";
+    private const string LastTypingKey = "consultation.last-typing";
+    private static readonly TimeSpan TypingThrottle = TimeSpan.FromMilliseconds(800);
 
-    public ConsultationHub(ConsultationsDbContext db)
+    private readonly ConsultationsDbContext _db;
+    private readonly ChatService _chat;
+
+    public ConsultationHub(ConsultationsDbContext db, ChatService chat)
     {
         _db = db;
+        _chat = chat;
     }
 
     public async Task JoinRoom(Guid chatRoomId)
     {
-        var chatRoom = await _db.ChatRooms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == chatRoomId && !r.IsDeleted, Context.ConnectionAborted);
-
-        if (chatRoom is null)
-            throw new HubException("Chat room not found.");
-
-        await ValidateChatRoomAccessAsync(chatRoom.ConsultationId);
+        var chatRoom = await FindRoomAsync(chatRoomId);
+        await AuthorizeAsync(chatRoom.ConsultationId);
 
         await Groups.AddToGroupAsync(Context.ConnectionId, chatRoomId.ToString(), Context.ConnectionAborted);
+        JoinedRooms().Add(chatRoomId);
 
         await Clients.Caller.SendAsync("JoinedRoom", new
         {
@@ -41,104 +42,105 @@ public class ConsultationHub : Hub
 
     public async Task LeaveRoom(Guid chatRoomId)
     {
+        JoinedRooms().Remove(chatRoomId);
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, chatRoomId.ToString(), Context.ConnectionAborted);
     }
 
+    // attachmentUrl is the attachment reference returned by the upload endpoints (or the bare file id).
     public async Task SendMessage(
         Guid chatRoomId,
         string? messageContent,
         string messageType,
         string? attachmentUrl)
     {
-        var userId = GetCurrentUserId();
+        var participant = Participant();
 
         if (string.IsNullOrWhiteSpace(messageContent) && string.IsNullOrWhiteSpace(attachmentUrl))
             throw new HubException("Message content or attachment is required.");
 
-        var chatRoom = await _db.ChatRooms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == chatRoomId && !r.IsDeleted, Context.ConnectionAborted);
-
-        if (chatRoom is null)
-            throw new HubException("Chat room not found.");
-
+        var chatRoom = await FindRoomAsync(chatRoomId);
         if (chatRoom.IsReadOnly)
-            throw new HubException("Chat room is read-only because the consultation is completed.");
+            throw new HubException("Chat room is closed.");
 
-        await ValidateChatRoomAccessAsync(chatRoom.ConsultationId);
+        var consultation = await AuthorizeAsync(chatRoom.ConsultationId);
 
-        var roleStr = Context.User?.FindFirstValue(ClaimTypes.Role);
-        var senderRole = Enum.TryParse<ChatSenderRole>(roleStr, true, out var role)
-            ? role
-            : ChatSenderRole.System;
+        Guid? attachmentFileId = null;
+        if (!string.IsNullOrWhiteSpace(attachmentUrl))
+        {
+            if (!ChatService.TryParseAttachmentReference(attachmentUrl, consultation.Id, out var fileId))
+                throw new HubException("Attachments must be files uploaded to this consultation.");
+            attachmentFileId = fileId;
+        }
 
-        var parsedMessageType = Enum.TryParse<ChatMessageType>(messageType, true, out var parsedType)
-            ? parsedType
-            : ChatMessageType.Text;
-
-        var message = ChatMessage.Create(
-            chatRoomId,
-            userId,
-            senderRole,
-            parsedMessageType,
-            messageContent,
-            attachmentUrl);
-
-        _db.ChatMessages.Add(message);
-        await _db.SaveChangesAsync(Context.ConnectionAborted);
-
-        var broadcastPayload = new ConsultationEndpoints.ChatMessageResponse(
-            message.Id,
-            message.ChatRoomId,
-            message.SenderUserId,
-            message.SenderRole.ToString(),
-            message.MessageType.ToString(),
-            message.MessageContent,
-            message.AttachmentUrl,
-            message.IsRead,
-            message.SentAtUtc);
-
-        await Clients.Group(chatRoomId.ToString()).SendAsync("ReceiveMessage", broadcastPayload, Context.ConnectionAborted);
+        var outcome = await _chat.SendAsync(
+            consultation,
+            chatRoom,
+            participant,
+            new ConsultationEndpoints.SendChatMessageRequest(messageContent, attachmentFileId, messageType),
+            Context.ConnectionAborted);
+        if (outcome.Error is not null)
+            throw new HubException(outcome.Error.HubMessage);
     }
 
-    public async Task MarkMessagesRead(Guid chatRoomId)
+    public Task MarkMessagesDelivered(Guid chatRoomId) => MarkAsync(chatRoomId, read: false);
+
+    public Task MarkMessagesRead(Guid chatRoomId) => MarkAsync(chatRoomId, read: true);
+
+    // Typing events are not stored; only connections admitted by JoinRoom may send them, and only to the other members.
+    public Task StartTyping(Guid chatRoomId) => TypingAsync(chatRoomId, isTyping: true);
+
+    public Task StopTyping(Guid chatRoomId) => TypingAsync(chatRoomId, isTyping: false);
+
+    private async Task MarkAsync(Guid chatRoomId, bool read)
     {
-        var userId = GetCurrentUserId();
+        var participant = Participant();
+        var chatRoom = await FindRoomAsync(chatRoomId);
+        await AuthorizeAsync(chatRoom.ConsultationId);
+        await _chat.MarkAsync(chatRoom, participant, read, null, Context.ConnectionAborted);
+    }
 
-        var chatRoom = await _db.ChatRooms
-            .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == chatRoomId && !r.IsDeleted, Context.ConnectionAborted);
+    private async Task TypingAsync(Guid chatRoomId, bool isTyping)
+    {
+        var participant = Participant();
+        if (!JoinedRooms().Contains(chatRoomId))
+            throw new HubException("Access denied.");
 
-        if (chatRoom is null)
-            throw new HubException("Chat room not found.");
-
-        await ValidateChatRoomAccessAsync(chatRoom.ConsultationId);
-
-        var unreadMessages = await _db.ChatMessages
-            .Where(m => m.ChatRoomId == chatRoomId &&
-                        !m.IsDeleted &&
-                        !m.IsRead &&
-                        m.SenderUserId != userId)
-            .ToListAsync(Context.ConnectionAborted);
-
-        if (unreadMessages.Count == 0)
+        var now = DateTimeOffset.UtcNow;
+        if (isTyping && Context.Items.TryGetValue(LastTypingKey, out var last) && last is DateTimeOffset previous && now - previous < TypingThrottle)
             return;
+        Context.Items[LastTypingKey] = isTyping ? now : DateTimeOffset.MinValue;
 
-        foreach (var message in unreadMessages)
-            message.MarkAsRead();
-
-        await _db.SaveChangesAsync(Context.ConnectionAborted);
-
-        await Clients.Group(chatRoomId.ToString()).SendAsync("MessagesRead", new
+        await Clients.OthersInGroup(chatRoomId.ToString()).SendAsync("UserTyping", new
         {
             ChatRoomId = chatRoomId,
-            ReadByUserId = userId,
-            MarkedCount = unreadMessages.Count,
-            ReadAtUtc = DateTimeOffset.UtcNow
+            UserId = participant.UserId,
+            SenderRole = participant.Role,
+            IsTyping = isTyping,
+            AtUtc = now
         }, Context.ConnectionAborted);
     }
 
-    private Guid GetCurrentUserId()
+    private HashSet<Guid> JoinedRooms()
+    {
+        if (Context.Items.TryGetValue(JoinedRoomsKey, out var value) && value is HashSet<Guid> rooms)
+            return rooms;
+
+        var created = new HashSet<Guid>();
+        Context.Items[JoinedRoomsKey] = created;
+        return created;
+    }
+
+    private async Task<ChatRoom> FindRoomAsync(Guid chatRoomId)
+        => await _db.ChatRooms.AsNoTracking().FirstOrDefaultAsync(r => r.Id == chatRoomId && !r.IsDeleted, Context.ConnectionAborted)
+           ?? throw new HubException("Chat room not found.");
+
+    private async Task<Consultation> AuthorizeAsync(Guid consultationId)
+    {
+        var (consultation, error) = await _chat.AuthorizeAsync(consultationId, Participant(), Context.ConnectionAborted);
+        return consultation ?? throw new HubException(error!.HubMessage);
+    }
+
+    private ChatParticipant Participant()
     {
         var userIdStr = Context.User?.FindFirstValue("sub")
             ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -147,54 +149,7 @@ public class ConsultationHub : Hub
         if (!Guid.TryParse(userIdStr, out var userId))
             throw new HubException("Unauthorized: missing user identifier.");
 
-        return userId;
-    }
-
-    private async Task ValidateChatRoomAccessAsync(Guid consultationId)
-    {
-        var consultation = await _db.Consultations
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == consultationId && !c.IsDeleted, Context.ConnectionAborted);
-
-        if (consultation is null)
-            throw new HubException("Consultation not found.");
-
-        var role = Context.User?.FindFirstValue(ClaimTypes.Role);
-
-        if (string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        if (string.Equals(role, "Patient", StringComparison.OrdinalIgnoreCase))
-        {
-            var patientIdClaim = Context.User?.FindFirstValue("patient_id");
-            if (Guid.TryParse(patientIdClaim, out var patientId) && patientId == consultation.PatientId)
-                return;
-
-            throw new HubException("Access denied.");
-        }
-
-        if (string.Equals(role, "Consultant", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(role, "Doctor", StringComparison.OrdinalIgnoreCase))
-        {
-            var userIdStr = Context.User?.FindFirstValue("sub")
-                ?? Context.User?.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            if (Guid.TryParse(userIdStr, out var userId))
-            {
-                var profile = await _db.ConsultantProfiles
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(p => p.UserId == userId && !p.IsDeleted, Context.ConnectionAborted);
-
-                if (profile is not null && profile.Id == consultation.ConsultantProfileId)
-                    return;
-            }
-
-            throw new HubException("Access denied.");
-        }
-
-        throw new HubException("Access denied.");
+        Guid? patientId = Guid.TryParse(Context.User?.FindFirstValue("patient_id"), out var parsed) ? parsed : null;
+        return new ChatParticipant(userId, Context.User?.FindFirstValue(ClaimTypes.Role), patientId);
     }
 }

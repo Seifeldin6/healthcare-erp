@@ -1,23 +1,28 @@
 using Erp.Modules.Consultations.Enums;
 using Erp.SharedKernel.Entities;
 using Erp.SharedKernel.Enums;
+using Erp.SharedKernel.Exceptions;
 
 namespace Erp.Modules.Consultations.Entities;
 
 public class ConsultantProfile : BaseEntity
 {
+    public const int MaxStatusReasonLength = 1000;
+
     public Guid UserId { get; private set; }
     public Guid? TenantId { get; private set; }
     public string SyndicateLicenseNumber { get; private set; } = string.Empty;
     public string? LicenseDocumentUrl { get; private set; }
     public VerificationStatus VerificationStatus { get; private set; } = VerificationStatus.PendingReview;
     public ConsultationSpecialization Specialization { get; private set; }
-    public SubscriptionStatus SubscriptionStatus { get; private set; } = SubscriptionStatus.Pending;
-    public DateTimeOffset? SubscriptionExpiresAtUtc { get; private set; }
+    public ConsultantAccountStatus AccountStatus { get; private set; } = ConsultantAccountStatus.Active;
+    public string? StatusReason { get; private set; }
+    public DateTimeOffset? StatusChangedAtUtc { get; private set; }
+    public Guid? StatusChangedByUserId { get; private set; }
     public string? Bio { get; private set; }
     public decimal ConsultationFee { get; private set; }
     public bool IsAvailableForRequests { get; private set; }
-    public DateTime? VerifiedAtUtc { get; private set; }
+    public DateTimeOffset? VerifiedAtUtc { get; private set; }
 
     private ConsultantProfile() { }
 
@@ -28,9 +33,7 @@ public class ConsultantProfile : BaseEntity
         string? licenseDocumentUrl,
         ConsultationSpecialization specialization,
         string? bio,
-        decimal consultationFee,
-        SubscriptionStatus subscriptionStatus = SubscriptionStatus.Pending,
-        DateTimeOffset? subscriptionExpiresAtUtc = null)
+        decimal consultationFee)
     {
         return new ConsultantProfile
         {
@@ -39,8 +42,6 @@ public class ConsultantProfile : BaseEntity
             SyndicateLicenseNumber = syndicateLicenseNumber,
             LicenseDocumentUrl = licenseDocumentUrl,
             Specialization = specialization,
-            SubscriptionStatus = subscriptionStatus,
-            SubscriptionExpiresAtUtc = subscriptionExpiresAtUtc,
             Bio = bio,
             ConsultationFee = consultationFee
         };
@@ -54,20 +55,9 @@ public class ConsultantProfile : BaseEntity
         string? licenseDocumentUrl,
         ConsultationSpecialization specialization,
         string? bio,
-        decimal consultationFee,
-        SubscriptionStatus subscriptionStatus = SubscriptionStatus.Pending,
-        DateTimeOffset? subscriptionExpiresAtUtc = null)
+        decimal consultationFee)
     {
-        var profile = Create(
-            userId,
-            tenantId,
-            syndicateLicenseNumber,
-            licenseDocumentUrl,
-            specialization,
-            bio,
-            consultationFee,
-            subscriptionStatus,
-            subscriptionExpiresAtUtc);
+        var profile = Create(userId, tenantId, syndicateLicenseNumber, licenseDocumentUrl, specialization, bio, consultationFee);
         profile.Id = id;
         return profile;
     }
@@ -75,25 +65,41 @@ public class ConsultantProfile : BaseEntity
     public void Approve()
     {
         VerificationStatus = VerificationStatus.Approved;
-        VerifiedAtUtc = DateTime.UtcNow;
+        VerifiedAtUtc = DateTimeOffset.UtcNow;
     }
 
     public void Reject() => VerificationStatus = VerificationStatus.Rejected;
 
-    public void Suspend() => VerificationStatus = VerificationStatus.Suspended;
-
     public void SetAvailability(bool isAvailable) => IsAvailableForRequests = isAvailable;
 
-    public void UpdateSubscription(SubscriptionStatus status, DateTimeOffset? expiresAtUtc)
+    // Returns false when the account already has this status (nothing changes, nothing is announced).
+    public bool ChangeAccountStatus(ConsultantAccountStatus status, string? reason, Guid? changedByUserId, DateTimeOffset now)
     {
-        SubscriptionStatus = status;
-        SubscriptionExpiresAtUtc = expiresAtUtc;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        if (!Enum.IsDefined(status))
+            throw new DomainException("VALIDATION_ERROR", "Account status is not valid.", 400);
+        if (status == AccountStatus)
+            return false;
+
+        AccountStatus = status;
+        var trimmed = reason?.Trim();
+        if (trimmed?.Length > MaxStatusReasonLength)
+            throw new DomainException("VALIDATION_ERROR", $"Reason must be at most {MaxStatusReasonLength} characters.", 400);
+        StatusReason = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        StatusChangedAtUtc = now;
+        StatusChangedByUserId = changedByUserId;
+        UpdatedAt = now;
+        return true;
     }
 
-    public bool HasActiveSubscription(DateTimeOffset utcNow)
-        => SubscriptionStatus == SubscriptionStatus.Active &&
-           (!SubscriptionExpiresAtUtc.HasValue || SubscriptionExpiresAtUtc.Value > utcNow);
+    public bool IsSuspended => AccountStatus == ConsultantAccountStatus.Suspended;
+
+    public bool IsVerified => VerificationStatus == VerificationStatus.Approved;
+
+    // Publishing slots, receiving requests and accepting them need a verified, active account (tenant-affiliated
+    // consultants additionally need their tenant's Consultations module, checked by the callers).
+    public bool CanTakeRequests => IsVerified && !IsSuspended;
+
+    public bool IsBookableByPatients => CanTakeRequests && IsAvailableForRequests;
 
     public void UpdateDetails(
         string? bio,

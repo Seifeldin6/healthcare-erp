@@ -1,4 +1,5 @@
 using Erp.Modules.HospitalBookings.Entities;
+using Erp.SharedKernel.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,8 @@ public class VisitPrescriptionConfiguration : IEntityTypeConfiguration<VisitPres
         builder.ToTable("visit_prescriptions", "hospital_bookings");
 
         builder.HasKey(p => p.Id);
+
+        builder.IsSyncTracked("hospital_bookings");
         builder.Property(p => p.Id).ValueGeneratedNever();
 
         builder.Property(p => p.ClinicalVisitId).IsRequired();

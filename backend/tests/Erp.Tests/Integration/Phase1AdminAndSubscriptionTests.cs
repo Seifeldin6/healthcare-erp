@@ -84,15 +84,16 @@ public class Phase1AdminAndSubscriptionTests
         Assert.NotNull(deactivatedSa2);
         Assert.False(deactivatedSa2.IsActive);
 
-        // Last remaining active SuperAdmin guard: sa2 token cannot deactivate sa1 when sa1 is the only active SuperAdmin
+        // The deactivated SuperAdmin's still-unexpired token is refused at once, so it can no longer act at all
+        // (the last-SuperAdmin guard stays as defence in depth for concurrent deactivations)
         var lastAdminRes = await sa2Client.PatchAsJsonAsync(
             $"/api/admin/superadmins/{sa1Login.UserId}/status",
             new AdminEndpoints.UpdateAccountStatusRequest(false, "Attempt to deactivate last superadmin"),
             TestAuthHelper.JsonOptions);
-        Assert.Equal(HttpStatusCode.Conflict, lastAdminRes.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, lastAdminRes.StatusCode);
         var lastErr = await lastAdminRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(lastErr);
-        Assert.Equal("LAST_SUPERADMIN_PROTECTED", lastErr.Code);
+        Assert.Equal("SESSION_REVOKED", lastErr.Code);
 
         // Verify immutable AuditLog entries in Core
         using var scope = _factory.Services.CreateScope();
@@ -290,12 +291,18 @@ public class Phase1AdminAndSubscriptionTests
         var patientLogin = await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local");
         var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, patientLogin.AccessToken);
 
-        // Locate auto-created HospitalCenter for this tenant
-        var hospitals = await taClient.GetFromJsonAsync<PagedResult<HospitalCenterResponse>>(
-            "/api/hospital-bookings/hospitals?pageNumber=1&pageSize=50",
-            TestAuthHelper.JsonOptions);
-        Assert.NotNull(hospitals);
-        var center = Assert.Single(hospitals.Items, h => h.TenantId == provisioned.Tenant.Id);
+        // Locate the auto-created HospitalCenter of this tenant directly: the directory is paged across every tenant on the
+        // shared test database, so a page can miss it once other tests have created enough tenants.
+        Guid centerId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            centerId = await scope.ServiceProvider.GetRequiredService<HospitalBookingsDbContext>().HospitalCenters.AsNoTracking()
+                .Where(h => h.TenantId == provisioned.Tenant.Id && !h.IsDeleted)
+                .Select(h => h.Id)
+                .SingleAsync();
+        }
+
+        var center = new { Id = centerId };
 
         var deptRes = await taClient.PostAsJsonAsync(
             $"/api/hospital-bookings/hospitals/{center.Id}/departments",
@@ -314,7 +321,7 @@ public class Phase1AdminAndSubscriptionTests
                 center.Id,
                 dept.Id,
                 docUser.Id,
-                docUser.FullName,
+                docUser.FullName!,
                 "InternalMedicine",
                 slotStart,
                 slotStart.AddMinutes(60),
@@ -375,7 +382,7 @@ public class Phase1AdminAndSubscriptionTests
                 center.Id,
                 dept.Id,
                 docUser.Id,
-                docUser.FullName,
+                docUser.FullName!,
                 "InternalMedicine",
                 slotStart.AddHours(2),
                 slotStart.AddHours(3),
@@ -392,6 +399,8 @@ public class Phase1AdminAndSubscriptionTests
 
         var readBookingsRes = await taClient.GetAsync($"/api/hospital-bookings/bookings?hospitalCenterId={center.Id}&pageNumber=1&pageSize=10");
         Assert.Equal(HttpStatusCode.OK, readBookingsRes.StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await taClient.PostAsync($"/api/hospital-bookings/bookings/{paidBooking.Id}/check-in", null)).StatusCode);
 
         var completeVisitRes = await docClient.PostAsJsonAsync(
             $"/api/hospital-bookings/bookings/{paidBooking.Id}/visit",
@@ -425,7 +434,8 @@ public class Phase1AdminAndSubscriptionTests
                 SubscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(30),
                 Bio: "Senior Cardiology Consultant",
                 AutoApprove: true,
-                Reason: "Initial consultant subscription"),
+                Reason: "Initial consultant subscription",
+                CommissionPercent: 10m),
             TestAuthHelper.JsonOptions);
 
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
@@ -482,7 +492,7 @@ public class Phase1AdminAndSubscriptionTests
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, payRes.StatusCode);
 
-        // 2. Expire consultant subscription manually via SuperAdmin
+        // 2. The deprecated subscription adapter maps Expired to a suspended account (consultants have no subscription since task 12)
         var expireRes = await saClient.PatchAsJsonAsync(
             $"/api/admin/consultants/{consultant.Id}/subscription",
             new AdminConsultantEndpoints.UpdateConsultantSubscriptionRequest(
@@ -491,28 +501,33 @@ public class Phase1AdminAndSubscriptionTests
                 "Subscription term ended"),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, expireRes.StatusCode);
+        var expired = (await expireRes.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions))!;
+        Assert.Equal("Suspended", expired.AccountStatus);
+        Assert.Equal("Suspended", expired.SubscriptionStatus);
+        Assert.Null(expired.SubscriptionExpiresAtUtc);
 
-        // 3. New bookings (direct & slot-held) and publishing new slots are blocked with 403 SUBSCRIPTION_INACTIVE
+        // 3. New bookings (direct & slot-held) answer the patient with the generic CONSULTANT_UNAVAILABLE (owner
+        // decision, task 15b); publishing new slots is blocked for the consultant with 403 CONSULTANT_SUSPENDED
         var blockedDirectRes = await patientClient.PostAsJsonAsync(
             "/api/consultations",
             new ConsultationEndpoints.CreateConsultationRequest(consultant.Id, "Chest discomfort", true),
             TestAuthHelper.JsonOptions);
-        Assert.Equal(HttpStatusCode.Forbidden, blockedDirectRes.StatusCode);
-        Assert.Equal("SUBSCRIPTION_INACTIVE", (await blockedDirectRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+        Assert.Equal(HttpStatusCode.BadRequest, blockedDirectRes.StatusCode);
+        Assert.Equal("CONSULTANT_UNAVAILABLE", (await blockedDirectRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
 
         var blockedSlotBookRes = await patientClient.PostAsJsonAsync(
             "/api/consultations",
             new ConsultationEndpoints.CreateConsultationRequest(consultant.Id, "Slot hold test", true, AvailabilitySlotId: slots[1].Id),
             TestAuthHelper.JsonOptions);
-        Assert.Equal(HttpStatusCode.Forbidden, blockedSlotBookRes.StatusCode);
-        Assert.Equal("SUBSCRIPTION_INACTIVE", (await blockedSlotBookRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+        Assert.Equal(HttpStatusCode.BadRequest, blockedSlotBookRes.StatusCode);
+        Assert.Equal("CONSULTANT_UNAVAILABLE", (await blockedSlotBookRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
 
         var blockedCreateSlotsRes = await consultantClient.PostAsJsonAsync(
             "/api/consultations/consultants/me/slots",
             new ConsultantEndpoints.CreateSlotsRequest(slotStart.AddHours(3), slotStart.AddHours(4), 30),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.Forbidden, blockedCreateSlotsRes.StatusCode);
-        Assert.Equal("SUBSCRIPTION_INACTIVE", (await blockedCreateSlotsRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+        Assert.Equal("CONSULTANT_SUSPENDED", (await blockedCreateSlotsRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
 
         // 4. Login, reading history, and completing the already-paid consultation remain allowed
         var reLogin = await TestAuthHelper.LoginAsync(rootClient, consultantEmail);

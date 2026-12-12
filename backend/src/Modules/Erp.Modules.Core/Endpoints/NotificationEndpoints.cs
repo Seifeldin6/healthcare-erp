@@ -28,6 +28,7 @@ public static class NotificationEndpoints
 
         group.MapPatch("/{id:guid}/read", MarkAsRead)
             .WithName("MarkNotificationAsRead")
+            .WithErrorCodes("NOTIFICATION_NOT_FOUND")
             .Produces<NotificationResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
@@ -39,6 +40,7 @@ public static class NotificationEndpoints
 
         group.MapDelete("/{id:guid}", DeleteNotification)
             .WithName("DeleteNotification")
+            .WithErrorCodes("NOTIFICATION_NOT_FOUND")
             .Produces<DeleteNotificationResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);

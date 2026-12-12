@@ -1,4 +1,5 @@
 using Erp.Modules.HospitalBookings.Entities;
+using Erp.SharedKernel.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,8 @@ public class DepartmentConfiguration : IEntityTypeConfiguration<Department>
         builder.ToTable("departments", "hospital_bookings");
 
         builder.HasKey(d => d.Id);
+
+        builder.IsSyncTracked("hospital_bookings");
         builder.Property(d => d.Id).ValueGeneratedNever();
 
         builder.Property(d => d.HospitalCenterId).IsRequired();

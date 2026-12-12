@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -7,4 +7,4 @@ public sealed record PaymentRefundedIntegrationEvent(
     string ReferenceModule,
     Guid ReferenceEntityId,
     string RefundReferenceId,
-    DateTimeOffset RefundedAtUtc) : INotification;
+    DateTimeOffset RefundedAtUtc) : IntegrationEvent;

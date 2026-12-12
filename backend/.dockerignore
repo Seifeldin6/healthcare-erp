@@ -10,4 +10,5 @@ App_Data
 .git
 .gitignore
 Dockerfile
+Dockerfile.mediaworker
 .dockerignore

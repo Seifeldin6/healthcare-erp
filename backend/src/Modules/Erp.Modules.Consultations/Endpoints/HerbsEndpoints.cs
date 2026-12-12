@@ -1,5 +1,8 @@
+using System.Text.Json;
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Entities;
+using Erp.SharedKernel.Constants;
+using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -24,12 +27,14 @@ public static class HerbsEndpoints
         group.MapGet("/{id:guid}", GetHerbById)
             .RequireAuthorization()
             .WithName("GetHerbById")
+            .WithErrorCodes("HERB_NOT_FOUND")
             .Produces<HerbResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
+        // The herbs catalog is platform-wide prescription reference data: only the platform owner adds entries.
         group.MapPost("/", CreateHerb)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.SuperAdmin)
             .WithName("CreateHerb")
             .Produces<HerbResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
@@ -105,17 +110,12 @@ public static class HerbsEndpoints
 
     private static async Task<IResult> CreateHerb(
         CreateHerbRequest request,
+        ICurrentUserService currentUser,
         ConsultationsDbContext db,
+        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.ScientificName) ||
-            string.IsNullOrWhiteSpace(request.EnglishCommonName) ||
-            string.IsNullOrWhiteSpace(request.ArabicCommonName))
-        {
-            return Results.BadRequest(ErrorResponse.BadRequest("Please provide the scientific name, English common name, and Arabic common name.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
-        }
-
         var contraindications = string.IsNullOrWhiteSpace(request.ContraindicationsJson) ? "[]" : request.ContraindicationsJson;
 
         var herb = HerbsCatalog.Create(
@@ -129,6 +129,18 @@ public static class HerbsEndpoints
 
         db.HerbsCatalog.Add(herb);
         await db.SaveChangesAsync(ct);
+
+        await auditLogService.LogAsync(
+            currentUser.UserId,
+            null,
+            ModuleNames.Consultations,
+            nameof(HerbsCatalog),
+            herb.Id.ToString(),
+            "CreateHerb",
+            null,
+            JsonSerializer.Serialize(new { herb.ScientificName, herb.EnglishCommonName, herb.IsApprovedForPrescription }),
+            null,
+            ct);
 
         var response = new HerbResponse(
             herb.Id,

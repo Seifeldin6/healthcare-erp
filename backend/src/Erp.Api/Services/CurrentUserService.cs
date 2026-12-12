@@ -47,4 +47,13 @@ public sealed class CurrentUserService : ICurrentUserService
     }
 
     public string? Role => Principal?.FindFirstValue(ClaimTypes.Role) ?? Principal?.FindFirstValue("role");
+
+    public Guid? BranchId => GuidClaim("branch_id");
+
+    // The sid claim may arrive mapped to the long Sid claim type, depending on the token handler.
+    public Guid? SessionId => GuidClaim("sid") ?? GuidClaim(ClaimTypes.Sid);
+
+    public Guid? DeviceId => GuidClaim("did");
+
+    private Guid? GuidClaim(string type) => Guid.TryParse(Principal?.FindFirstValue(type), out var id) ? id : null;
 }

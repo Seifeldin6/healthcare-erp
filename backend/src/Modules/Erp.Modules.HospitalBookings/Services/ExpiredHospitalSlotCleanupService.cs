@@ -1,5 +1,12 @@
 using Erp.Modules.HospitalBookings.Data;
+using Erp.Modules.HospitalBookings.Entities;
 using Erp.Modules.HospitalBookings.Enums;
+using Erp.Modules.HospitalBookings.Endpoints;
+using Erp.SharedKernel.Constants;
+using Erp.SharedKernel.Events;
+using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Payments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,6 +37,7 @@ public sealed class ExpiredHospitalSlotCleanupService : BackgroundService
             try
             {
                 await ReleaseExpiredHoldsAsync(stoppingToken);
+                await CancelStalePendingChargesAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -47,49 +55,158 @@ public sealed class ExpiredHospitalSlotCleanupService : BackgroundService
 
     internal async Task<int> ReleaseExpiredHoldsAsync(CancellationToken ct)
     {
+        using var collector = IntegrationEventCollector.BeginScope();
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HospitalBookingsDbContext>();
         var now = DateTimeOffset.UtcNow;
 
-        var expiredSlotIds = await db.ScheduleSlots
-            .AsNoTracking()
-            .Where(s => !s.IsDeleted &&
-                        s.Status == HospitalSlotStatus.Held &&
-                        s.HeldUntilUtc != null &&
-                        s.HeldUntilUtc <= now)
-            .Select(s => s.Id)
-            .ToListAsync(ct);
+        List<HospitalBooking> cancelled;
+        int releasedCount;
+        List<Guid> releasedFutureSlotIds;
 
-        if (expiredSlotIds.Count == 0)
-            return 0;
-
-        var releasedCount = await db.ScheduleSlots
-            .Where(s => expiredSlotIds.Contains(s.Id) &&
-                        !s.IsDeleted &&
-                        s.Status == HospitalSlotStatus.Held &&
-                        s.HeldUntilUtc != null &&
-                        s.HeldUntilUtc <= now)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(s => s.Status, HospitalSlotStatus.Available)
-                .SetProperty(s => s.HeldUntilUtc, (DateTimeOffset?)null)
-                .SetProperty(s => s.HeldByPatientId, (Guid?)null)
-                .SetProperty(s => s.UpdatedAt, now), ct);
-
-        if (releasedCount > 0)
+        // Slot release, booking cancellation and the system history rows commit together or not at all.
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            await db.Bookings
+            var expiredSlots = await db.ScheduleSlots
+                .Where(s => !s.IsDeleted &&
+                            s.Status == HospitalSlotStatus.Held &&
+                            s.HeldUntilUtc != null &&
+                            s.HeldUntilUtc <= now)
+                .ToListAsync(ct);
+
+            if (expiredSlots.Count == 0)
+                return 0;
+
+            var expiredSlotIds = expiredSlots.Select(s => s.Id).ToArray();
+            cancelled = await db.Bookings
                 .Where(b => b.ScheduleSlotId != null &&
                             expiredSlotIds.Contains(b.ScheduleSlotId.Value) &&
                             !b.IsDeleted &&
                             b.Status == BookingStatus.PendingPayment &&
                             b.PaymentStatus == BookingPaymentStatus.Pending)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(b => b.Status, BookingStatus.Cancelled)
-                    .SetProperty(b => b.CancelledAtUtc, now)
-                    .SetProperty(b => b.CancellationReason, "Slot hold expired prior to payment confirmation.")
-                    .SetProperty(b => b.UpdatedAt, now), ct);
+                .ToListAsync(ct);
+
+            foreach (var slot in expiredSlots)
+                slot.Release();
+
+            var centerIds = cancelled.Select(b => b.HospitalCenterId).Distinct().ToArray();
+            var tenantByCenter = await db.HospitalCenters
+                .AsNoTracking()
+                .Where(h => centerIds.Contains(h.Id))
+                .ToDictionaryAsync(h => h.Id, h => h.TenantId, ct);
+
+            foreach (var booking in cancelled)
+            {
+                booking.MarkCancelled(HoldExpiredReason, SystemActor.UserId);
+                db.BookingHistories.Add(BookingHistory.Create(
+                    booking.Id,
+                    BookingHistoryAction.Cancelled,
+                    SystemActor.UserId,
+                    SystemActor.Role,
+                    previousSlotId: booking.ScheduleSlotId,
+                    previousStartUtc: booking.ScheduledStartUtc,
+                    notes: HoldExpiredReason));
+                db.AddIntegrationEvent(new HospitalBookingCancelledIntegrationEvent(
+                    booking.Id,
+                    booking.PatientId,
+                    null,
+                    IsOnlinePayment: false,
+                    IsRefundEligible: false,
+                    SystemActor.Role,
+                    SystemActor.UserId,
+                    HoldExpiredReason,
+                    now,
+                    tenantByCenter.TryGetValue(booking.HospitalCenterId, out var tenantId) ? tenantId : null));
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent booking or payment touched one of these rows; the next run retries with fresh state.
+                await tx.RollbackAsync(ct);
+                return 0;
+            }
+
+            // An unpaid waitlist offer lapses with its hold; the slot then goes to the next waiting patient.
+            var cancelledIds = cancelled.Select(b => (Guid?)b.Id).ToArray();
+            if (cancelledIds.Length > 0)
+            {
+                await db.WaitlistEntries
+                    .Where(w => cancelledIds.Contains(w.OfferedBookingId) && w.Status == WaitlistStatus.Offered)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(w => w.Status, WaitlistStatus.Expired)
+                        .SetProperty(w => w.UpdatedAt, now), ct);
+            }
+
+            await tx.CommitAsync(ct);
+            releasedCount = expiredSlots.Count;
+            releasedFutureSlotIds = expiredSlots.Where(s => s.StartAtUtc > now).Select(s => s.Id).ToList();
         }
+
+        await scope.ServiceProvider.GetRequiredService<IIntegrationEventDispatcher>().FlushPendingAsync(ct);
+
+        var offers = scope.ServiceProvider.GetRequiredService<WaitlistOffers>();
+        foreach (var slotId in releasedFutureSlotIds)
+            await offers.TryOfferAsync(slotId, ct);
 
         return releasedCount;
     }
+
+    // An online booking stays PendingPayment on a claimed (Booked) slot only while its charge request runs; one still there
+    // after Payments:PendingChargeTimeoutMinutes lost that request mid-charge. The gateway outcome is unknown, so the
+    // booking is cancelled (System actor), the slot released, and Core records the payment for manual review.
+    internal async Task<int> CancelStalePendingChargesAsync(CancellationToken ct)
+    {
+        using var collector = IntegrationEventCollector.BeginScope();
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HospitalBookingsDbContext>();
+        var options = scope.ServiceProvider.GetRequiredService<PaymentOptions>();
+        var cutoff = DateTimeOffset.UtcNow.AddMinutes(-Math.Max(1, options.PendingChargeTimeoutMinutes));
+
+        var stale = await db.Bookings
+            .AsNoTracking()
+            .Where(b => !b.IsDeleted &&
+                        b.BookingType == BookingType.Online &&
+                        b.Status == BookingStatus.PendingPayment &&
+                        b.PaymentStatus == BookingPaymentStatus.Pending &&
+                        b.ScheduleSlotId != null &&
+                        db.ScheduleSlots.Any(s => s.Id == b.ScheduleSlotId &&
+                                                  s.Status == HospitalSlotStatus.Booked &&
+                                                  s.UpdatedAt < cutoff))
+            .Select(b => new
+            {
+                b.Id,
+                SlotId = b.ScheduleSlotId!.Value,
+                TenantId = db.HospitalCenters.Where(h => h.Id == b.HospitalCenterId).Select(h => h.TenantId).FirstOrDefault()
+            })
+            .ToListAsync(ct);
+
+        if (stale.Count == 0)
+            return 0;
+
+        var providerName = scope.ServiceProvider.GetService<IPaymentGateway>()?.ProviderName ?? string.Empty;
+        foreach (var booking in stale)
+        {
+            await BookingEndpoints.CancelAfterUnconfirmedChargeAsync(
+                db,
+                booking.Id,
+                booking.SlotId,
+                booking.TenantId,
+                transactionId: null,
+                paymentId: Guid.NewGuid(),
+                providerName,
+                StaleChargeReason,
+                SystemActor.UserId,
+                SystemActor.Role);
+        }
+
+        await scope.ServiceProvider.GetRequiredService<IIntegrationEventDispatcher>().FlushPendingAsync(ct);
+        return stale.Count;
+    }
+
+    private const string HoldExpiredReason = "Slot hold expired prior to payment confirmation.";
+    private const string StaleChargeReason = "The online payment never recorded an outcome; the booking was not confirmed.";
 }
