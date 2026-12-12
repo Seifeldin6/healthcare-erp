@@ -254,13 +254,14 @@ public static class BillingEndpoints
         [AsParameters] OptionalPaging paging,
         CoreDbContext db,
         IOptions<MediaOptions> media,
+        IOptions<ApiRateLimitOptions> rateLimits,
         CancellationToken ct)
     {
         var page = await db.TenantPlans.AsNoTracking()
             .OrderBy(p => p.Code)
             .ToPagedResultAsync(paging, ct);
         return Results.Ok(PagedResult<TenantPlanResponse>.Create(
-            page.Items.Select(p => MapPlan(p, media.Value)).ToList(), page.TotalCount, page.PageNumber, page.PageSize));
+            page.Items.Select(p => MapPlan(p, media.Value, rateLimits.Value)).ToList(), page.TotalCount, page.PageNumber, page.PageSize));
     }
 
     private static async Task<IResult> CreatePlan(
@@ -269,6 +270,7 @@ public static class BillingEndpoints
         CoreDbContext db,
         BillingCache cache,
         IOptions<MediaOptions> media,
+        IOptions<ApiRateLimitOptions> rateLimits,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -283,17 +285,17 @@ public static class BillingEndpoints
 
         var plan = TenantPlan.Create(Guid.NewGuid(), code, request.Name.Trim(), now);
         plan.Update(request.Name.Trim(), request.StorageQuotaBytes, request.UploadsPerMinutePerTenant, request.UploadsPerMinutePerUser,
-            request.MaxBranches, request.MaxActiveStaff, request.MaxBeds, now);
+            request.MaxBranches, request.MaxActiveStaff, request.MaxBeds, request.ApiRequestsPerMinute, now);
         plan.SetDefault(request.IsDefault, now);
         db.TenantPlans.Add(plan);
         db.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId, null, ModuleNames.Core, nameof(TenantPlan), plan.Id.ToString(), AuditActionType.CreateTenantPlan,
-            null, JsonSerializer.Serialize(MapPlan(plan, media.Value)), request.Reason?.Trim()));
+            null, JsonSerializer.Serialize(MapPlan(plan, media.Value, rateLimits.Value)), request.Reason?.Trim()));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         cache.EvictPlans();
 
-        return Results.Created($"/api/v1/admin/billing/plans/{plan.Id}", MapPlan(plan, media.Value));
+        return Results.Created($"/api/v1/admin/billing/plans/{plan.Id}", MapPlan(plan, media.Value, rateLimits.Value));
     }
 
     private static async Task<IResult> UpdatePlan(
@@ -303,6 +305,7 @@ public static class BillingEndpoints
         CoreDbContext db,
         BillingCache cache,
         IOptions<MediaOptions> media,
+        IOptions<ApiRateLimitOptions> rateLimits,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -311,22 +314,22 @@ public static class BillingEndpoints
             return PlanNotFound(httpContext);
 
         var now = DateTimeOffset.UtcNow;
-        var oldJson = JsonSerializer.Serialize(MapPlan(plan, media.Value));
+        var oldJson = JsonSerializer.Serialize(MapPlan(plan, media.Value, rateLimits.Value));
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (request.IsDefault && !plan.IsDefault)
             await ClearDefaultPlanAsync(db, now, ct);
 
         plan.Update(request.Name.Trim(), request.StorageQuotaBytes, request.UploadsPerMinutePerTenant, request.UploadsPerMinutePerUser,
-            request.MaxBranches, request.MaxActiveStaff, request.MaxBeds, now);
+            request.MaxBranches, request.MaxActiveStaff, request.MaxBeds, request.ApiRequestsPerMinute, now);
         plan.SetDefault(request.IsDefault, now);
         db.AuditLogs.Add(AuditLog.Create(
             currentUser.UserId, null, ModuleNames.Core, nameof(TenantPlan), plan.Id.ToString(), AuditActionType.UpdateTenantPlan,
-            oldJson, JsonSerializer.Serialize(MapPlan(plan, media.Value)), request.Reason?.Trim()));
+            oldJson, JsonSerializer.Serialize(MapPlan(plan, media.Value, rateLimits.Value)), request.Reason?.Trim()));
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         cache.EvictPlans();
 
-        return Results.Ok(MapPlan(plan, media.Value));
+        return Results.Ok(MapPlan(plan, media.Value, rateLimits.Value));
     }
 
     private static async Task ClearDefaultPlanAsync(CoreDbContext db, DateTimeOffset now, CancellationToken ct)
@@ -912,7 +915,7 @@ public static class BillingEndpoints
                 l.ModuleName, l.BillingPeriod.ToString(), l.PeriodsCount, l.ListAmount, l.DiscountAmount, l.AgreedAmount, l.CoversFromUtc, l.CoversToUtc))
             .ToList());
 
-    private static TenantPlanResponse MapPlan(TenantPlan p, MediaOptions media) => new(
+    private static TenantPlanResponse MapPlan(TenantPlan p, MediaOptions media, ApiRateLimitOptions rateLimits) => new(
         p.Id,
         p.Code,
         p.Name,
@@ -925,7 +928,9 @@ public static class BillingEndpoints
         p.IsDefault,
         p.StorageQuotaBytes ?? media.PartitionQuotaBytes,
         p.UploadsPerMinutePerTenant ?? media.UploadRequestsPerMinutePerPartition,
-        p.UploadsPerMinutePerUser ?? media.UploadRequestsPerMinutePerUser);
+        p.UploadsPerMinutePerUser ?? media.UploadRequestsPerMinutePerUser,
+        p.ApiRequestsPerMinute,
+        p.ApiRequestsPerMinute ?? rateLimits.TenantRequestsPerMinute);
 
     private static IResult TenantNotFound(HttpContext httpContext)
         => Results.NotFound(ErrorResponse.NotFound("Tenant could not be found.", code: "TENANT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
@@ -964,7 +969,9 @@ public static class BillingEndpoints
         bool IsDefault,
         long EffectiveStorageQuotaBytes,
         int EffectiveUploadsPerMinutePerTenant,
-        int EffectiveUploadsPerMinutePerUser);
+        int EffectiveUploadsPerMinutePerUser,
+        int? ApiRequestsPerMinute,
+        int EffectiveApiRequestsPerMinute);
 
     public sealed record CreateTenantPlanRequest(
         string Code,
@@ -976,7 +983,8 @@ public static class BillingEndpoints
         int? MaxActiveStaff = null,
         int? MaxBeds = null,
         bool IsDefault = false,
-        string? Reason = null);
+        string? Reason = null,
+        int? ApiRequestsPerMinute = null);
 
     public sealed record UpdateTenantPlanRequest(
         string Name,
@@ -987,7 +995,8 @@ public static class BillingEndpoints
         int? MaxActiveStaff = null,
         int? MaxBeds = null,
         bool IsDefault = false,
-        string? Reason = null);
+        string? Reason = null,
+        int? ApiRequestsPerMinute = null);
 
     public sealed record ChangeTenantPlanRequest(Guid PlanId, string Reason = "");
 

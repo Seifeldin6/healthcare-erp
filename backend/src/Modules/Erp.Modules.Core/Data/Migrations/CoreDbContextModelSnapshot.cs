@@ -1070,6 +1070,10 @@ namespace Erp.Modules.Core.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UpdatedAt")
+                        .HasDatabaseName("ix_notification_deliveries_retention")
+                        .HasFilter("\"Status\" IN ('Sent', 'Failed', 'Skipped')");
+
                     b.HasIndex("Channel", "Status");
 
                     b.HasIndex("NotificationId", "Channel")
@@ -2895,6 +2899,9 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("ApiRequestsPerMinute")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -3293,6 +3300,8 @@ namespace Erp.Modules.Core.Data.Migrations
 
                     b.HasKey("EventId", "Handler");
 
+                    b.HasIndex("ProcessedAtUtc");
+
                     b.ToTable("inbox_messages", "core");
                 });
 
@@ -3315,6 +3324,9 @@ namespace Erp.Modules.Core.Data.Migrations
                     b.Property<string>("LastError")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("LockedBy")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("LockedUntilUtc")
                         .HasColumnType("timestamptz");
@@ -3349,6 +3361,8 @@ namespace Erp.Modules.Core.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.HasIndex("Status", "ProcessedAtUtc");
 
                     b.ToTable("outbox_messages", "core");
                 });

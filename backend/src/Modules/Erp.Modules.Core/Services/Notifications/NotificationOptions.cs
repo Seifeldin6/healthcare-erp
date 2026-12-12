@@ -62,6 +62,12 @@ public sealed class NotificationOptions
     public int MaxConcurrencyPerChannel { get; set; } = 4;
     public string AppName { get; set; } = "Healthcare ERP";
 
+    // Finished deliveries (sent, failed, skipped) are deleted after this many days; the in-app notification stays.
+    public bool DeliveryRetentionEnabled { get; set; } = true;
+    public int DeliveryRetentionDays { get; set; } = 90;
+    public int DeliveryRetentionBatchSize { get; set; } = 1000;
+    public int DeliveryRetentionIntervalMinutes { get; set; } = 60;
+
     // Web page that receives the signed reminder links (confirmLink, cancelLink): "{base}?action=confirm&token=...". When
     // unset, reminders carry the tokens in the in-app notification only and the email links render empty.
     public string? BookingActionBaseUrl { get; set; }

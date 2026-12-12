@@ -7,6 +7,7 @@ using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Exceptions;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Media;
+using Erp.SharedKernel.Observability;
 using Erp.SharedKernel.Reporting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -355,12 +356,15 @@ public sealed class ReportingBackgroundService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var runner = scope.ServiceProvider.GetRequiredService<ReportJobRunner>();
-                var now = DateTimeOffset.UtcNow;
-                await runner.RunDueSchedulesAsync(now, stoppingToken);
-                await runner.ProcessExportsAsync(Math.Max(1, _options.ExportsPerPass), now, stoppingToken);
-                await runner.PurgeExpiredAsync(now, stoppingToken);
+                await ErpTelemetry.RunJobAsync("reporting", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    var runner = scope.ServiceProvider.GetRequiredService<ReportJobRunner>();
+                    var now = DateTimeOffset.UtcNow;
+                    await runner.RunDueSchedulesAsync(now, ct);
+                    await runner.ProcessExportsAsync(Math.Max(1, _options.ExportsPerPass), now, ct);
+                    await runner.PurgeExpiredAsync(now, ct);
+                }, stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

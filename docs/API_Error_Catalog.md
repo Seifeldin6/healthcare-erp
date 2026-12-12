@@ -286,6 +286,7 @@ A 409 means the request was understood but the resource is in a state that does 
 | `TOO_MANY_REQUESTS` | 429 | Rate limit reached; wait and retry. |
 | `LOGIN_LOCKED` | 429 | Too many failed sign-ins for this account; try again later. |
 | `UPLOAD_RATE_LIMITED` | 429 | Too many upload requests for this user or tenant in the last minute; wait for Retry-After. |
+| `TENANT_RATE_LIMITED` | 429 | The organization reached its API request rate for the last minute; wait for Retry-After. |
 | `INTERNAL_ERROR` | 500 | Unexpected server error; quote the traceId to support. |
 | `STORAGE_UNAVAILABLE` | 503 | File storage is temporarily unavailable; text chat and everything else keep working, retry the file later. |
 | `PAYMENTS_UNAVAILABLE` | 503 | No payment gateway is configured in this environment, so charges and refunds are unavailable. |

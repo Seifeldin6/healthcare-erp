@@ -81,6 +81,7 @@ public class ErpTestWebApplicationFactory : WebApplicationFactory<Program>, IAsy
                 // Tests deliver events through the immediate post-commit dispatch and drive retries explicitly, so
                 // several test hosts sharing one database never compete for the same outbox messages.
                 ["Outbox:BackgroundDispatchEnabled"] = "false",
+                ["Outbox:RetentionEnabled"] = "false",
                 ["Jwt:Key"] = JwtKey,
                 ["Video:ServerUrl"] = DefaultVideoServerUrl,
                 ["Jitsi:AppSecret"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
@@ -112,6 +113,10 @@ public class ErpTestWebApplicationFactory : WebApplicationFactory<Program>, IAsy
                 // Every test client shares one address; the limit itself is tested on a host with a small value.
                 ["RateLimiting:BookingLinkPermitLimit"] = "100000",
                 ["RateLimiting:QueueDisplayPermitLimit"] = "100000",
+                // The per-tenant API limit is tested with a plan of its own; scenario tenants keep this high default.
+                ["RateLimiting:TenantRequestsPerMinute"] = "1000000",
+                // Tests run the delivery retention themselves.
+                ["Notifications:DeliveryRetentionEnabled"] = "false",
                 // The shared database keeps the seeded legal placeholders as drafts, so tests of other features are not
                 // blocked by pending acceptances; LegalTestWebApplicationFactory publishes them on its own database.
                 ["Legal:PublishPlaceholdersInDevelopment"] = PublishLegalPlaceholders ? "true" : "false"

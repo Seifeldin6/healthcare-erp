@@ -75,7 +75,6 @@ public static class AdminConsultantEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserProvisioningService userProvisioning,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -131,6 +130,22 @@ public static class AdminConsultantEndpoints
         try
         {
             db.ConsultantProfiles.Add(profile);
+            db.AddAuditEntry(
+                currentUser.UserId,
+                request.TenantId,
+                ModuleNames.Consultations,
+                "ConsultantProfile",
+                profile.Id.ToString(),
+                "CreateConsultant",
+                null,
+                JsonSerializer.Serialize(new
+                {
+                    profile.UserId,
+                    Specialization = profile.Specialization.ToString(),
+                    AccountStatus = profile.AccountStatus.ToString(),
+                    request.CommissionPercent
+                }),
+                request.Reason);
             await db.SaveChangesAsync(ct);
         }
         catch
@@ -138,24 +153,6 @@ public static class AdminConsultantEndpoints
             await userProvisioning.CompensateDeleteUserAsync(provisioned.UserId.Value, ct);
             throw;
         }
-
-        await auditLogService.LogAsync(
-            currentUser.UserId,
-            request.TenantId,
-            ModuleNames.Consultations,
-            "ConsultantProfile",
-            profile.Id.ToString(),
-            "CreateConsultant",
-            null,
-            JsonSerializer.Serialize(new
-            {
-                profile.UserId,
-                Specialization = profile.Specialization.ToString(),
-                AccountStatus = profile.AccountStatus.ToString(),
-                request.CommissionPercent
-            }),
-            request.Reason,
-            ct);
 
         return Results.Created(
             $"/api/admin/consultants/{profile.Id}",
@@ -214,7 +211,6 @@ public static class AdminConsultantEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -241,9 +237,7 @@ public static class AdminConsultantEndpoints
             profile.SetAvailability(false);
         }
 
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             profile.TenantId,
             ModuleNames.Consultations,
@@ -256,8 +250,8 @@ public static class AdminConsultantEndpoints
                 VerificationStatus = profile.VerificationStatus.ToString(),
                 profile.IsAvailableForRequests
             }),
-            request.Reason.Trim(),
-            ct);
+            request.Reason.Trim());
+        await db.SaveChangesAsync(ct);
 
         var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);
         return Results.Ok(ConsultantEndpoints.MapProfile(profile, userNames.GetValueOrDefault(profile.UserId)));
@@ -269,11 +263,10 @@ public static class AdminConsultantEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
-        => ChangeStatusAsync(consultantId, request.Status, request.Reason.Trim(), currentUser, db, userLookup, auditLogService, events, httpContext, ct);
+        => ChangeStatusAsync(consultantId, request.Status, request.Reason.Trim(), currentUser, db, userLookup, events, httpContext, ct);
 
     private static Task<IResult> UpdateConsultantSubscription(
         Guid consultantId,
@@ -281,11 +274,10 @@ public static class AdminConsultantEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
-        => ChangeStatusAsync(consultantId, MapLegacyStatus(request.SubscriptionStatus), request.Reason.Trim(), currentUser, db, userLookup, auditLogService, events, httpContext, ct);
+        => ChangeStatusAsync(consultantId, MapLegacyStatus(request.SubscriptionStatus), request.Reason.Trim(), currentUser, db, userLookup, events, httpContext, ct);
 
     // The status, its outbox event and (through Core's handler) the consultant's notification are one change; the audit
     // row records the old and new status with the reason. Setting the current status again changes nothing.
@@ -296,7 +288,6 @@ public static class AdminConsultantEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -317,10 +308,7 @@ public static class AdminConsultantEndpoints
                 profile.AccountStatus.ToString(),
                 reason,
                 now));
-            await db.SaveChangesAsync(ct);
-            await events.FlushPendingAsync(ct);
-
-            await auditLogService.LogAsync(
+            db.AddAuditEntry(
                 currentUser.UserId,
                 profile.TenantId,
                 ModuleNames.Consultations,
@@ -329,8 +317,9 @@ public static class AdminConsultantEndpoints
                 "UpdateConsultantStatus",
                 JsonSerializer.Serialize(new { AccountStatus = oldStatus.ToString() }),
                 JsonSerializer.Serialize(new { AccountStatus = profile.AccountStatus.ToString() }),
-                reason,
-                ct);
+                reason);
+            await db.SaveChangesAsync(ct);
+            await events.FlushPendingAsync(ct);
         }
 
         var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);

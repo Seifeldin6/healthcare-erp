@@ -3,6 +3,7 @@ using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Entities;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -112,7 +113,6 @@ public static class HerbsEndpoints
         CreateHerbRequest request,
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -128,9 +128,7 @@ public static class HerbsEndpoints
             request.IsApprovedForPrescription);
 
         db.HerbsCatalog.Add(herb);
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             null,
             ModuleNames.Consultations,
@@ -139,8 +137,8 @@ public static class HerbsEndpoints
             "CreateHerb",
             null,
             JsonSerializer.Serialize(new { herb.ScientificName, herb.EnglishCommonName, herb.IsApprovedForPrescription }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         var response = new HerbResponse(
             herb.Id,

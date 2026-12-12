@@ -3,6 +3,7 @@ using System.Text.Json;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Observability;
 using Erp.SharedKernel.Payments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -375,8 +376,11 @@ public sealed class ConsultantPayoutService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var result = await scope.ServiceProvider.GetRequiredService<ConsultantPayoutRunner>().RunAsync(DateTimeOffset.UtcNow, stoppingToken);
+                var result = await ErpTelemetry.RunJobAsync("consultant-payouts", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<ConsultantPayoutRunner>().RunAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
                 if (!result.AlreadyCompleted)
                 {
                     _logger.LogInformation(

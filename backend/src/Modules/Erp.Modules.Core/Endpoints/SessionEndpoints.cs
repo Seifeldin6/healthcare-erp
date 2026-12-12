@@ -147,17 +147,25 @@ public static class SessionEndpoints
         if (target is null)
             return SessionNotFound(httpContext);
 
-        var ended = await sessions.EndAsync(sessionId, SessionEndReason.RemoteSignOut, revokeTokens: true, ct);
-        if (ended > 0)
+        // The session end and its audit entry commit together; the session cache and hub connections are invalidated only
+        // after the commit, because their revalidation reads committed data on another connection.
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            db.AuditLogs.Add(AuditLog.Create(
-                currentUser.UserId, tenantId, ModuleNames.Core, nameof(BranchSession), sessionId.ToString(),
-                AuditActionType.SignOutStaffSession,
-                JsonSerializer.Serialize(new { userId, target.BranchId, Open = true }),
-                JsonSerializer.Serialize(new { Open = false, EndReason = nameof(SessionEndReason.RemoteSignOut) })));
-            await db.SaveChangesAsync(ct);
+            var ended = await sessions.EndWithoutInvalidationAsync(sessionId, SessionEndReason.RemoteSignOut, revokeTokens: true, ct);
+            if (ended > 0)
+            {
+                db.AuditLogs.Add(AuditLog.Create(
+                    currentUser.UserId, tenantId, ModuleNames.Core, nameof(BranchSession), sessionId.ToString(),
+                    AuditActionType.SignOutStaffSession,
+                    JsonSerializer.Serialize(new { userId, target.BranchId, Open = true }),
+                    JsonSerializer.Serialize(new { Open = false, EndReason = nameof(SessionEndReason.RemoteSignOut) })));
+                await db.SaveChangesAsync(ct);
+            }
+
+            await tx.CommitAsync(ct);
         }
 
+        await sessions.InvalidateAsync(sessionId, CancellationToken.None);
         return Results.Ok(await LoadAsync(db, branches, sessionId, null, tenantId, ct));
     }
 

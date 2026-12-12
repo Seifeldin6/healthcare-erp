@@ -6,6 +6,7 @@ using Erp.Modules.Inpatient.Services;
 using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -56,19 +57,19 @@ public static class SetupEndpoints
             .WithErrorCodes("BED_NOT_FOUND", "BED_IN_USE", "CONCURRENCY_CONFLICT")
             .Produces<BedResponse>(StatusCodes.Status200OK).Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
-        group.MapPost("/beds/{bedId:guid}/mark-clean", (Guid bedId, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
-                => ChangeBedStatus(bedId, BedAction.MarkClean, request, guard, db, audit, http, ct))
+        group.MapPost("/beds/{bedId:guid}/mark-clean", (Guid bedId, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
+                => ChangeBedStatus(bedId, BedAction.MarkClean, request, guard, db, http, ct))
             .RequireAuthorization(Policies.InpatientBedStatusWrite).AllowWhenModuleReadOnly()
             .WithName("MarkInpatientBedClean").WithErrorCodes("BED_NOT_FOUND", "INVALID_STATUS_TRANSITION", "CONCURRENCY_CONFLICT")
             .Produces<BedResponse>(StatusCodes.Status200OK).Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
-        group.MapPost("/beds/{bedId:guid}/out-of-service", (Guid bedId, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
-                => ChangeBedStatus(bedId, BedAction.OutOfService, request, guard, db, audit, http, ct))
+        group.MapPost("/beds/{bedId:guid}/out-of-service", (Guid bedId, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
+                => ChangeBedStatus(bedId, BedAction.OutOfService, request, guard, db, http, ct))
             .RequireAuthorization(Policies.InpatientBedStatusWrite).AllowWhenModuleReadOnly()
             .WithName("TakeInpatientBedOutOfService").WithSummary("Takes a free or uncleaned bed out of service; a reason is required (audited).")
             .WithErrorCodes("BED_NOT_FOUND", "INVALID_STATUS_TRANSITION", "CONCURRENCY_CONFLICT")
             .Produces<BedResponse>(StatusCodes.Status200OK).Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
-        group.MapPost("/beds/{bedId:guid}/back-in-service", (Guid bedId, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
-                => ChangeBedStatus(bedId, BedAction.BackInService, request, guard, db, audit, http, ct))
+        group.MapPost("/beds/{bedId:guid}/back-in-service", (Guid bedId, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
+                => ChangeBedStatus(bedId, BedAction.BackInService, request, guard, db, http, ct))
             .RequireAuthorization(Policies.InpatientBedStatusWrite).AllowWhenModuleReadOnly()
             .WithName("ReturnInpatientBedToService").WithErrorCodes("BED_NOT_FOUND", "INVALID_STATUS_TRANSITION", "CONCURRENCY_CONFLICT")
             .Produces<BedResponse>(StatusCodes.Status200OK).Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
@@ -98,7 +99,7 @@ public static class SetupEndpoints
             .Select(r => new RoomTypeResponse(r.Id, r.Code, r.Name, r.ElectiveDepositAmount, r.IsActive)).ToListAsync(ct));
     }
 
-    private static async Task<IResult> CreateRoomType(CreateRoomTypeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> CreateRoomType(CreateRoomTypeRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -109,12 +110,12 @@ public static class SetupEndpoints
 
         var roomType = RoomType.Create(request.Id, tenantId, code, request.Name, request.ElectiveDepositAmount, guard.UserId!.Value.ToString());
         db.RoomTypes.Add(roomType);
+        AuditSetup(db, guard, tenantId, nameof(RoomType), roomType.Id, new { roomType.Code, roomType.Name, roomType.ElectiveDepositAmount });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(RoomType), roomType.Id, new { roomType.Code, roomType.Name, roomType.ElectiveDepositAmount }, ct);
         return Results.Created($"/api/v1/inpatient/room-types/{roomType.Id}", ToResponse(roomType));
     }
 
-    private static async Task<IResult> UpdateRoomType(Guid roomTypeId, UpdateRoomTypeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> UpdateRoomType(Guid roomTypeId, UpdateRoomTypeRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -122,8 +123,8 @@ public static class SetupEndpoints
         if (roomType is null)
             return InpatientAccessGuard.NotFound(http, "The room type could not be found.", "ROOM_TYPE_NOT_FOUND");
         roomType.Update(request.Name, request.ElectiveDepositAmount, request.IsActive, guard.UserId!.Value.ToString());
+        AuditSetup(db, guard, tenantId, nameof(RoomType), roomType.Id, new { roomType.Name, roomType.ElectiveDepositAmount, roomType.IsActive });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(RoomType), roomType.Id, new { roomType.Name, roomType.ElectiveDepositAmount, roomType.IsActive }, ct);
         return Results.Ok(ToResponse(roomType));
     }
 
@@ -137,7 +138,7 @@ public static class SetupEndpoints
         return Results.Ok(await query.OrderBy(w => w.Code).Select(w => ToResponse(w)).ToListAsync(ct));
     }
 
-    private static async Task<IResult> CreateWard(CreateWardRequest request, InpatientAccessGuard guard, InpatientDbContext db, IBranchDirectory branches, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> CreateWard(CreateWardRequest request, InpatientAccessGuard guard, InpatientDbContext db, IBranchDirectory branches, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -151,12 +152,12 @@ public static class SetupEndpoints
 
         var ward = Ward.Create(request.Id, tenantId, branch.Id, code, request.Name, request.WardType, request.GenderPolicy, guard.UserId!.Value.ToString());
         db.Wards.Add(ward);
+        AuditSetup(db, guard, tenantId, nameof(Ward), ward.Id, new { ward.BranchId, ward.Code, ward.Name, WardType = ward.WardType.ToString(), GenderPolicy = ward.GenderPolicy.ToString() });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(Ward), ward.Id, new { ward.BranchId, ward.Code, ward.Name, WardType = ward.WardType.ToString(), GenderPolicy = ward.GenderPolicy.ToString() }, ct);
         return Results.Created($"/api/v1/inpatient/wards/{ward.Id}", ToResponse(ward));
     }
 
-    private static async Task<IResult> UpdateWard(Guid wardId, UpdateWardRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> UpdateWard(Guid wardId, UpdateWardRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -164,12 +165,12 @@ public static class SetupEndpoints
         if (ward is null)
             return InpatientAccessGuard.NotFound(http, "The ward could not be found.", "WARD_NOT_FOUND");
         ward.Update(request.Name, request.WardType, request.GenderPolicy, request.IsActive, guard.UserId!.Value.ToString());
+        AuditSetup(db, guard, tenantId, nameof(Ward), ward.Id, new { ward.Name, WardType = ward.WardType.ToString(), GenderPolicy = ward.GenderPolicy.ToString(), ward.IsActive });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(Ward), ward.Id, new { ward.Name, WardType = ward.WardType.ToString(), GenderPolicy = ward.GenderPolicy.ToString(), ward.IsActive }, ct);
         return Results.Ok(ToResponse(ward));
     }
 
-    private static async Task<IResult> CreateRoom(Guid wardId, CreateRoomRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> CreateRoom(Guid wardId, CreateRoomRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -183,12 +184,12 @@ public static class SetupEndpoints
 
         var room = Room.Create(request.Id, tenantId, wardId, request.RoomTypeId, code, guard.UserId!.Value.ToString());
         db.Rooms.Add(room);
+        AuditSetup(db, guard, tenantId, nameof(Room), room.Id, new { room.WardId, room.RoomTypeId, room.Code });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(Room), room.Id, new { room.WardId, room.RoomTypeId, room.Code }, ct);
         return Results.Created($"/api/v1/inpatient/rooms/{room.Id}", new RoomResponse(room.Id, room.WardId, room.RoomTypeId, room.Code, room.IsActive));
     }
 
-    private static async Task<IResult> CreateBed(Guid roomId, CreateBedRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> CreateBed(Guid roomId, CreateBedRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -200,12 +201,12 @@ public static class SetupEndpoints
 
         var bed = Bed.Create(request.Id, tenantId, roomId, label, guard.UserId!.Value.ToString(), DateTimeOffset.UtcNow);
         db.Beds.Add(bed);
+        AuditSetup(db, guard, tenantId, nameof(Bed), bed.Id, new { bed.RoomId, bed.Label });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(Bed), bed.Id, new { bed.RoomId, bed.Label }, ct);
         return Results.Created($"/api/v1/inpatient/beds/{bed.Id}", ToResponse(bed));
     }
 
-    private static async Task<IResult> UpdateBed(Guid bedId, UpdateBedRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> UpdateBed(Guid bedId, UpdateBedRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -216,12 +217,12 @@ public static class SetupEndpoints
         bed.Rename(request.Label, actor);
         if (bed.IsActive != request.IsActive)
             bed.SetActive(request.IsActive, actor);
+        AuditSetup(db, guard, tenantId, nameof(Bed), bed.Id, new { bed.Label, bed.IsActive });
         await db.SaveChangesAsync(ct);
-        await AuditSetupAsync(audit, guard, tenantId, nameof(Bed), bed.Id, new { bed.Label, bed.IsActive }, ct);
         return Results.Ok(ToResponse(bed));
     }
 
-    private static async Task<IResult> ChangeBedStatus(Guid bedId, BedAction action, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> ChangeBedStatus(Guid bedId, BedAction action, BedStatusChangeRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -241,9 +242,9 @@ public static class SetupEndpoints
             _ => bed.ReturnToService(userId, now)
         };
         db.BedStatusHistory.Add(history);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Bed), bed.Id.ToString(), "ChangeBedStatus",
+            JsonSerializer.Serialize(new { Status = from.ToString() }), JsonSerializer.Serialize(new { Status = bed.Status.ToString() }), request.Reason);
         await db.SaveChangesAsync(ct);
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Bed), bed.Id.ToString(), "ChangeBedStatus",
-            JsonSerializer.Serialize(new { Status = from.ToString() }), JsonSerializer.Serialize(new { Status = bed.Status.ToString() }), request.Reason, ct);
         return Results.Ok(ToResponse(bed));
     }
 
@@ -254,7 +255,7 @@ public static class SetupEndpoints
         return Results.Ok(ToResponse(await LoadSettingsAsync(db, tenantId, ct), options.Value));
     }
 
-    private static async Task<IResult> UpdateSettings(UpdateInpatientSettingsRequest request, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> UpdateSettings(UpdateInpatientSettingsRequest request, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId)
             return InpatientAccessGuard.NoTenant(http);
@@ -267,18 +268,18 @@ public static class SetupEndpoints
 
         var before = ToResponse(settings, options.Value);
         settings.Update(TimeOnly.ParseExact(request.CensusLocalTime, "HH:mm", CultureInfo.InvariantCulture), request.MinimumChargedDays, request.RequireElectiveDeposit, guard.UserId!.Value, DateTimeOffset.UtcNow);
-        await db.SaveChangesAsync(ct);
         var after = ToResponse(settings, options.Value);
-        await audit.LogAsync(guard.UserId, tenantId, ModuleNames.Inpatient, nameof(InpatientSettings), tenantId.ToString(), "ChangeInpatientSettings",
-            JsonSerializer.Serialize(before), JsonSerializer.Serialize(after), null, ct);
+        db.AddAuditEntry(guard.UserId, tenantId, ModuleNames.Inpatient, nameof(InpatientSettings), tenantId.ToString(), "ChangeInpatientSettings",
+            JsonSerializer.Serialize(before), JsonSerializer.Serialize(after), null);
+        await db.SaveChangesAsync(ct);
         return Results.Ok(after);
     }
 
     public static async Task<InpatientSettings> LoadSettingsAsync(InpatientDbContext db, Guid tenantId, CancellationToken ct)
         => await db.Settings.AsNoTracking().FirstOrDefaultAsync(s => s.TenantId == tenantId, ct) ?? InpatientSettings.Defaults(tenantId);
 
-    private static Task AuditSetupAsync(IAuditLogService audit, InpatientAccessGuard guard, Guid tenantId, string entity, Guid id, object values, CancellationToken ct)
-        => audit.LogAsync(guard.UserId, tenantId, ModuleNames.Inpatient, entity, id.ToString(), "ChangeInpatientSetup", null, JsonSerializer.Serialize(values), null, ct);
+    private static void AuditSetup(InpatientDbContext db, InpatientAccessGuard guard, Guid tenantId, string entity, Guid id, object values)
+        => db.AddAuditEntry(guard.UserId, tenantId, ModuleNames.Inpatient, entity, id.ToString(), "ChangeInpatientSetup", null, JsonSerializer.Serialize(values), null);
 
     private static InpatientSettingsResponse ToResponse(InpatientSettings s, InpatientOptions options)
         => new(s.CensusLocalTime.ToString("HH:mm", CultureInfo.InvariantCulture), s.MinimumChargedDays, s.RequireElectiveDeposit, options.TimeZone);

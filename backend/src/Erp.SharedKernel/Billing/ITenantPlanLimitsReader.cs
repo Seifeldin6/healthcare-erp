@@ -9,4 +9,8 @@ public sealed record StorageLimits(long QuotaBytes, int UploadsPerMinutePerParti
 public interface ITenantPlanLimitsReader
 {
     Task<StorageLimits> GetStorageLimitsAsync(StoragePartition partition, CancellationToken ct);
+
+    // API requests per minute for the whole tenant (per API instance): the plan's value, or the platform default
+    // RateLimiting:TenantRequestsPerMinute when the plan leaves it empty. Cached with the plan limits.
+    Task<int> GetApiRequestsPerMinuteAsync(Guid tenantId, CancellationToken ct);
 }

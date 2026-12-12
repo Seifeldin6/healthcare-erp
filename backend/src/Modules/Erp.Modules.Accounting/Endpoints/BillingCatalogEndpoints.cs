@@ -4,6 +4,7 @@ using Erp.Modules.Accounting.Entities;
 using Erp.Modules.Accounting.Services;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -115,7 +116,6 @@ public static class BillingCatalogEndpoints
         AccountingAccessGuard guard,
         AccountingDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -140,11 +140,10 @@ public static class BillingCatalogEndpoints
         var service = BillableService.Create(request.Id, tenantId, request.ServiceType, code, request.Name, request.NameAr, request.Unit,
             request.DoctorUserId, request.DepartmentId, request.TaxCategory, userId);
         db.BillableServices.Add(service);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(BillableService), service.Id.ToString(), "CreateBillableService",
+            null, JsonSerializer.Serialize(new { service.ServiceType, service.Code, service.Name, Unit = service.Unit.ToString(), service.DoctorUserId, service.DepartmentId }), null);
         await db.SaveChangesAsync(ct);
         priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(BillableService), service.Id.ToString(), "CreateBillableService",
-            null, JsonSerializer.Serialize(new { service.ServiceType, service.Code, service.Name, Unit = service.Unit.ToString(), service.DoctorUserId, service.DepartmentId }), null, ct);
 
         return Results.Created($"/api/billing/services/{service.Id}", Map(service));
     }
@@ -154,7 +153,6 @@ public static class BillingCatalogEndpoints
         UpdateBillableServiceRequest request,
         AccountingAccessGuard guard,
         AccountingDbContext db,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -168,12 +166,11 @@ public static class BillingCatalogEndpoints
 
         var before = new { service.Name, service.NameAr, Unit = service.Unit.ToString(), service.TaxCategory, service.IsActive };
         service.Update(request.Name, request.NameAr, request.Unit, request.TaxCategory, request.IsActive, userId, DateTimeOffset.UtcNow);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(BillableService), service.Id.ToString(), "UpdateBillableService",
+            JsonSerializer.Serialize(before),
+            JsonSerializer.Serialize(new { service.Name, service.NameAr, Unit = service.Unit.ToString(), service.TaxCategory, service.IsActive }), null);
         await db.SaveChangesAsync(ct);
         priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(BillableService), service.Id.ToString(), "UpdateBillableService",
-            JsonSerializer.Serialize(before),
-            JsonSerializer.Serialize(new { service.Name, service.NameAr, Unit = service.Unit.ToString(), service.TaxCategory, service.IsActive }), null, ct);
 
         return Results.Ok(Map(service));
     }
@@ -204,7 +201,6 @@ public static class BillingCatalogEndpoints
         CreatePayerRequest request,
         AccountingAccessGuard guard,
         AccountingDbContext db,
-        IAuditLogService audit,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -216,10 +212,9 @@ public static class BillingCatalogEndpoints
 
         var payer = Payer.Create(request.Id, tenantId, request.Name, request.PayerType, userId);
         db.Payers.Add(payer);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(Payer), payer.Id.ToString(), "CreatePayer",
+            null, JsonSerializer.Serialize(new { payer.Name, PayerType = payer.PayerType.ToString() }), null);
         await db.SaveChangesAsync(ct);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(Payer), payer.Id.ToString(), "CreatePayer",
-            null, JsonSerializer.Serialize(new { payer.Name, PayerType = payer.PayerType.ToString() }), null, ct);
 
         return Results.Created($"/api/billing/payers/{payer.Id}", MapPayer(payer));
     }
@@ -229,7 +224,6 @@ public static class BillingCatalogEndpoints
         UpdatePayerRequest request,
         AccountingAccessGuard guard,
         AccountingDbContext db,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -243,11 +237,10 @@ public static class BillingCatalogEndpoints
 
         var before = new { payer.Name, PayerType = payer.PayerType.ToString(), payer.IsActive };
         payer.Update(request.Name, request.PayerType, request.IsActive, userId, DateTimeOffset.UtcNow);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(Payer), payer.Id.ToString(), "UpdatePayer",
+            JsonSerializer.Serialize(before), JsonSerializer.Serialize(new { payer.Name, PayerType = payer.PayerType.ToString(), payer.IsActive }), null);
         await db.SaveChangesAsync(ct);
         priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(Payer), payer.Id.ToString(), "UpdatePayer",
-            JsonSerializer.Serialize(before), JsonSerializer.Serialize(new { payer.Name, PayerType = payer.PayerType.ToString(), payer.IsActive }), null, ct);
 
         return Results.Ok(MapPayer(payer));
     }

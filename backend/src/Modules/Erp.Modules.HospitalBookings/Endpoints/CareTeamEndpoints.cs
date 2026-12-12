@@ -6,6 +6,7 @@ using Erp.Modules.HospitalBookings.Services;
 using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -54,7 +55,6 @@ public static class CareTeamEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -86,9 +86,7 @@ public static class CareTeamEndpoints
                 actorId,
                 currentUser.Role ?? SystemActor.UnknownRole,
                 notes: $"Nurse {nurse.FullName} assigned to the care team."));
-            await db.SaveChangesAsync(ct);
-
-            await auditLogService.LogAsync(
+            db.AddAuditEntry(
                 actorId,
                 guard.StaffTenantId,
                 ModuleNames.HospitalBookings,
@@ -97,8 +95,8 @@ public static class CareTeamEndpoints
                 "AssignCareTeamNurse",
                 null,
                 JsonSerializer.Serialize(new { BookingId = booking.Id, booking.PatientId, assignment.NurseUserId, assignment.AssignedAtUtc }),
-                null,
-                ct);
+                null);
+            await db.SaveChangesAsync(ct);
         }
 
         var enriched = await BookingEndpoints.EnrichBookingsAsync([booking], db, userLookup, ct, includePatientNotes: guard.IsDoctor);
@@ -112,7 +110,6 @@ public static class CareTeamEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -129,9 +126,7 @@ public static class CareTeamEndpoints
             actorId,
             currentUser.Role ?? SystemActor.UnknownRole,
             notes: $"Nurse {names.GetValueOrDefault(assignment.NurseUserId) ?? assignment.NurseUserId.ToString()} removed from the care team."));
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             actorId,
             guard.StaffTenantId,
             ModuleNames.HospitalBookings,
@@ -140,8 +135,8 @@ public static class CareTeamEndpoints
             "UnassignCareTeamNurse",
             JsonSerializer.Serialize(new { BookingId = booking.Id, assignment.NurseUserId, Open = true }),
             JsonSerializer.Serialize(new { BookingId = booking.Id, assignment.NurseUserId, Open = false, assignment.UnassignedAtUtc }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         var enriched = await BookingEndpoints.EnrichBookingsAsync([booking], db, userLookup, ct, includePatientNotes: guard.IsDoctor);
         return Results.Ok(enriched[0]);

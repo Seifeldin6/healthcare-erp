@@ -2259,6 +2259,8 @@ namespace Erp.Modules.Inpatient.Data.Migrations
 
                     b.HasKey("EventId", "Handler");
 
+                    b.HasIndex("ProcessedAtUtc");
+
                     b.ToTable("inbox_messages", "inpatient");
                 });
 
@@ -2281,6 +2283,9 @@ namespace Erp.Modules.Inpatient.Data.Migrations
                     b.Property<string>("LastError")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("LockedBy")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("LockedUntilUtc")
                         .HasColumnType("timestamptz");
@@ -2315,6 +2320,8 @@ namespace Erp.Modules.Inpatient.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.HasIndex("Status", "ProcessedAtUtc");
 
                     b.ToTable("outbox_messages", "inpatient");
                 });

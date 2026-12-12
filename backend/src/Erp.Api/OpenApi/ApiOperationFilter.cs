@@ -85,6 +85,7 @@ public sealed class ApiOperationFilter : IOperationFilter
         {
             Add(401, "SESSION_EXPIRED", "SESSION_REVOKED", "TENANT_DEACTIVATED");
             Add(403, "FORBIDDEN");
+            Add(429, TenantRateLimitMiddleware.ErrorCode);
         }
 
         if (hasInput)

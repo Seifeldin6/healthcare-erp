@@ -1,6 +1,7 @@
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -107,8 +108,11 @@ public sealed class TenantUsageSnapshotService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var days = await scope.ServiceProvider.GetRequiredService<TenantUsageSnapshotRunner>().RunOnceAsync(DateTimeOffset.UtcNow, stoppingToken);
+                var days = await ErpTelemetry.RunJobAsync("tenant-usage-snapshot", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<TenantUsageSnapshotRunner>().RunOnceAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
                 if (days > 0)
                     _logger.LogInformation("Tenant usage snapshot computed {Days} days.", days);
             }

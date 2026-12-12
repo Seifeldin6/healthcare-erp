@@ -42,6 +42,7 @@ public sealed class CreateTenantPlanRequestValidator : AbstractValidator<Billing
         RuleFor(r => r.MaxBranches).GreaterThanOrEqualTo(0).When(r => r.MaxBranches.HasValue).WithMessage("Max branches cannot be negative.");
         RuleFor(r => r.MaxActiveStaff).GreaterThanOrEqualTo(0).When(r => r.MaxActiveStaff.HasValue).WithMessage("Max active staff cannot be negative.");
         RuleFor(r => r.MaxBeds).GreaterThanOrEqualTo(0).When(r => r.MaxBeds.HasValue).WithMessage("Max beds cannot be negative.");
+        RuleFor(r => r.ApiRequestsPerMinute).InclusiveBetween(1, 1_000_000).When(r => r.ApiRequestsPerMinute.HasValue).WithMessage("API requests per minute must be between 1 and 1000000.");
         RuleFor(r => r.Reason).OptionalReason();
     }
 }
@@ -57,6 +58,7 @@ public sealed class UpdateTenantPlanRequestValidator : AbstractValidator<Billing
         RuleFor(r => r.MaxBranches).GreaterThanOrEqualTo(0).When(r => r.MaxBranches.HasValue).WithMessage("Max branches cannot be negative.");
         RuleFor(r => r.MaxActiveStaff).GreaterThanOrEqualTo(0).When(r => r.MaxActiveStaff.HasValue).WithMessage("Max active staff cannot be negative.");
         RuleFor(r => r.MaxBeds).GreaterThanOrEqualTo(0).When(r => r.MaxBeds.HasValue).WithMessage("Max beds cannot be negative.");
+        RuleFor(r => r.ApiRequestsPerMinute).InclusiveBetween(1, 1_000_000).When(r => r.ApiRequestsPerMinute.HasValue).WithMessage("API requests per minute must be between 1 and 1000000.");
         RuleFor(r => r.Reason).OptionalReason();
     }
 }

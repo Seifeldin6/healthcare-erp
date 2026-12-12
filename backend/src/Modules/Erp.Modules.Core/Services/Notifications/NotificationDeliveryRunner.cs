@@ -2,6 +2,7 @@ using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -275,9 +276,12 @@ public sealed class NotificationDeliveryService : BackgroundService
         {
             try
             {
-                while (await _runner.RunOnceAsync(stoppingToken) >= Math.Max(1, _options.BatchSize))
+                await ErpTelemetry.RunJobAsync("notification-delivery", async ct =>
                 {
-                }
+                    while (await _runner.RunOnceAsync(ct) >= Math.Max(1, _options.BatchSize))
+                    {
+                    }
+                }, stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

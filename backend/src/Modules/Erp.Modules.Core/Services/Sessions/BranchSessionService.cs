@@ -3,6 +3,7 @@ using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Observability;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -119,7 +120,12 @@ public sealed class BranchSessionService
     public Task<int> EndAsync(Guid sessionId, SessionEndReason reason, bool revokeTokens, CancellationToken ct)
         => EndWhereAsync(s => s.Id == sessionId, reason, revokeTokens, ct);
 
-    private async Task<int> EndWhereAsync(Expression<Func<BranchSession, bool>> filter, SessionEndReason reason, bool revokeTokens, CancellationToken ct)
+    // For a caller that ends the session inside its own transaction: the session cache and hub revalidation read
+    // committed data on another connection, so the caller calls InvalidateAsync only after its commit.
+    public Task<int> EndWithoutInvalidationAsync(Guid sessionId, SessionEndReason reason, bool revokeTokens, CancellationToken ct)
+        => EndWhereAsync(s => s.Id == sessionId, reason, revokeTokens, ct, invalidate: false);
+
+    private async Task<int> EndWhereAsync(Expression<Func<BranchSession, bool>> filter, SessionEndReason reason, bool revokeTokens, CancellationToken ct, bool invalidate = true)
     {
         var open = await _db.BranchSessions.AsNoTracking()
             .Where(filter)
@@ -148,8 +154,11 @@ public sealed class BranchSessionService
                     .SetProperty(rt => rt.UpdatedAt, now), ct);
         }
 
-        foreach (var id in ids)
-            await _validator.InvalidateSessionAsync(id, ct);
+        if (invalidate)
+        {
+            foreach (var id in ids)
+                await _validator.InvalidateSessionAsync(id, ct);
+        }
 
         return ended;
     }
@@ -220,8 +229,11 @@ public sealed class BranchSessionSweepService : BackgroundService
         {
             try
             {
-                using var scope = _services.CreateScope();
-                var ended = await scope.ServiceProvider.GetRequiredService<BranchSessionSweeper>().SweepAsync(DateTimeOffset.UtcNow, stoppingToken);
+                var ended = await ErpTelemetry.RunJobAsync("idle-session-sweep", async ct =>
+                {
+                    using var scope = _services.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<BranchSessionSweeper>().SweepAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
                 if (ended > 0)
                     _logger.LogInformation("Ended {Count} idle sessions.", ended);
             }

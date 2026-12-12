@@ -1,6 +1,7 @@
 using Erp.Modules.Core.Data;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Media;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -101,8 +102,11 @@ public sealed class HiddenDocumentPurgeService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var purged = await scope.ServiceProvider.GetRequiredService<HiddenDocumentPurger>().PurgeDueAsync(DateTimeOffset.UtcNow, stoppingToken);
+                var purged = await ErpTelemetry.RunJobAsync("hidden-document-purge", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<HiddenDocumentPurger>().PurgeDueAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
                 if (purged > 0)
                     _logger.LogInformation("Purged the files of {Count} hidden patient documents.", purged);
             }

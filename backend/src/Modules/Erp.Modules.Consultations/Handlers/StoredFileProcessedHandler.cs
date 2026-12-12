@@ -6,6 +6,7 @@ using Erp.SharedKernel.Messaging;
 using MediatR;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Erp.Modules.Consultations.Handlers;
 
@@ -15,11 +16,13 @@ public sealed class StoredFileProcessedHandler : INotificationHandler<StoredFile
 {
     private readonly ConsultationsDbContext _db;
     private readonly IHubContext<ConsultationHub> _hub;
+    private readonly ILogger<StoredFileProcessedHandler> _logger;
 
-    public StoredFileProcessedHandler(ConsultationsDbContext db, IHubContext<ConsultationHub> hub)
+    public StoredFileProcessedHandler(ConsultationsDbContext db, IHubContext<ConsultationHub> hub, ILogger<StoredFileProcessedHandler> logger)
     {
         _db = db;
         _hub = hub;
+        _logger = logger;
     }
 
     public Task Handle(StoredFileProcessedIntegrationEvent notification, CancellationToken ct)
@@ -36,7 +39,7 @@ public sealed class StoredFileProcessedHandler : INotificationHandler<StoredFile
             if (roomId is null)
                 return;
 
-            await _hub.Clients.Group(roomId.Value.ToString()).SendAsync("AttachmentStatusChanged", new
+            await AfterCommit.PushAsync(() => _hub.Clients.Group(roomId.Value.ToString()).SendAsync("AttachmentStatusChanged", new
             {
                 ConsultationId = notification.ScopeId,
                 ChatRoomId = roomId.Value,
@@ -44,7 +47,7 @@ public sealed class StoredFileProcessedHandler : INotificationHandler<StoredFile
                 notification.Status,
                 notification.RejectionCode,
                 notification.ProcessedAtUtc
-            }, token);
+            }, CancellationToken.None), _logger);
         }, ct);
     }
 }

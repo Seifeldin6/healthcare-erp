@@ -4,6 +4,7 @@ using Erp.Modules.HospitalBookings.Enums;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Observability;
 using Erp.SharedKernel.Payments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -232,9 +233,12 @@ public sealed class BookingReminderService : BackgroundService
         {
             try
             {
-                using var collector = IntegrationEventCollector.BeginScope();
-                using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<BookingReminderRunner>().RunOnceAsync(DateTimeOffset.UtcNow, stoppingToken);
+                await ErpTelemetry.RunJobAsync("booking-reminders", async ct =>
+                {
+                    using var collector = IntegrationEventCollector.BeginScope();
+                    using var scope = _scopeFactory.CreateScope();
+                    await scope.ServiceProvider.GetRequiredService<BookingReminderRunner>().RunOnceAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

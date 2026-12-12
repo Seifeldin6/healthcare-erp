@@ -5,6 +5,7 @@ using Erp.Modules.Accounting.Services;
 using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Payments;
 using Erp.SharedKernel.Responses;
@@ -162,7 +163,6 @@ public static class PriceListEndpoints
         AccountingDbContext db,
         IBranchDirectory branches,
         PaymentOptions paymentOptions,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -198,12 +198,11 @@ public static class PriceListEndpoints
         }
 
         db.PriceLists.Add(list);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(PriceList), list.Id.ToString(), "CreatePriceList",
+            null, JsonSerializer.Serialize(new { list.Name, Kind = list.Kind.ToString(), list.PayerId, list.BranchId, list.Currency, list.IsDefault, PreviousDefaultId = previousDefaultId }), null);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(PriceList), list.Id.ToString(), "CreatePriceList",
-            null, JsonSerializer.Serialize(new { list.Name, Kind = list.Kind.ToString(), list.PayerId, list.BranchId, list.Currency, list.IsDefault, PreviousDefaultId = previousDefaultId }), null, ct);
 
         return Results.Created($"/api/billing/price-lists/{list.Id}", Map(list));
     }
@@ -212,7 +211,6 @@ public static class PriceListEndpoints
         Guid priceListId,
         AccountingAccessGuard guard,
         AccountingDbContext db,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -232,12 +230,11 @@ public static class PriceListEndpoints
         var now = DateTimeOffset.UtcNow;
         var previousDefaultId = await ClearDefaultOfScopeAsync(db, list, userId, now, ct);
         list.MakeDefault(userId, now);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(PriceList), list.Id.ToString(), "MakeDefaultPriceList",
+            JsonSerializer.Serialize(new { PreviousDefaultId = previousDefaultId }), JsonSerializer.Serialize(new { DefaultId = list.Id }), null);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(PriceList), list.Id.ToString(), "MakeDefaultPriceList",
-            JsonSerializer.Serialize(new { PreviousDefaultId = previousDefaultId }), JsonSerializer.Serialize(new { DefaultId = list.Id }), null, ct);
 
         return Results.Ok(Map(list));
     }
@@ -248,7 +245,6 @@ public static class PriceListEndpoints
         SetPriceRequest request,
         AccountingAccessGuard guard,
         AccountingDbContext db,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -271,13 +267,12 @@ public static class PriceListEndpoints
             return Results.Ok(ToItem(current!, service));
 
         db.PriceListItems.Add(next);
-        await db.SaveChangesAsync(ct);
-        priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(PriceListItem), next.Id.ToString(), "ChangePrice",
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(PriceListItem), next.Id.ToString(), "ChangePrice",
             JsonSerializer.Serialize(new { PriceListId = list.Id, ServiceId = service.Id, service.Code, UnitPrice = previousPrice, PreviousItemId = current?.Id }),
             JsonSerializer.Serialize(new { PriceListId = list.Id, ServiceId = service.Id, service.Code, next.UnitPrice, list.Currency, next.ValidFromUtc }),
-            next.ChangeReason, ct);
+            next.ChangeReason);
+        await db.SaveChangesAsync(ct);
+        priceCache.Evict(tenantId);
 
         return Results.Ok(ToItem(next, service));
     }
@@ -287,7 +282,6 @@ public static class PriceListEndpoints
         ArchivePriceListRequest request,
         AccountingAccessGuard guard,
         AccountingDbContext db,
-        IAuditLogService audit,
         PriceCache priceCache,
         HttpContext httpContext,
         CancellationToken ct)
@@ -300,11 +294,10 @@ public static class PriceListEndpoints
             return ListNotFound(httpContext);
 
         list.Archive(userId, request.Reason, DateTimeOffset.UtcNow);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Accounting, nameof(PriceList), list.Id.ToString(), "ArchivePriceList",
+            JsonSerializer.Serialize(new { Status = PriceListStatus.Active.ToString() }), JsonSerializer.Serialize(new { Status = list.Status.ToString() }), list.ArchiveReason);
         await db.SaveChangesAsync(ct);
         priceCache.Evict(tenantId);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Accounting, nameof(PriceList), list.Id.ToString(), "ArchivePriceList",
-            JsonSerializer.Serialize(new { Status = PriceListStatus.Active.ToString() }), JsonSerializer.Serialize(new { Status = list.Status.ToString() }), list.ArchiveReason, ct);
 
         return Results.Ok(Map(list));
     }

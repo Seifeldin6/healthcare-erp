@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Modules.HospitalBookings.Services;
 
@@ -38,7 +40,8 @@ public sealed class PatientActor
         => _currentUser.PatientId is { } own &&
            (own == patientId || await _guardianships.IsGuardianOfAsync(own, patientId, ct));
 
-    public Task AuditIfDependentAsync(Guid patientId, Guid? tenantId, string action, string entityName, string entityId, object? details, CancellationToken ct)
+    // A guardian's read of a dependent's record: written at once, before the data is returned.
+    public Task AuditReadIfDependentAsync(Guid patientId, Guid? tenantId, string entityName, string entityId, object? details, CancellationToken ct)
     {
         if (_currentUser.PatientId is not { } own || own == patientId)
             return Task.CompletedTask;
@@ -49,12 +52,33 @@ public sealed class PatientActor
             ModuleNames.HospitalBookings,
             entityName,
             entityId,
-            action,
+            DependentAuditActions.ReadDependentRecord,
             null,
-            JsonSerializer.Serialize(new { GuardianPatientId = own, DependentPatientId = patientId, Details = details }),
+            Details(own, patientId, details),
             null,
             ct);
     }
+
+    // A guardian's action for a dependent: staged before SaveChanges, so it commits with the action.
+    public void StageActionIfDependent(DbContext db, Guid patientId, Guid? tenantId, string entityName, string entityId, object? details)
+    {
+        if (_currentUser.PatientId is not { } own || own == patientId)
+            return;
+
+        db.AddAuditEntry(
+            _currentUser.UserId,
+            tenantId,
+            ModuleNames.HospitalBookings,
+            entityName,
+            entityId,
+            DependentAuditActions.ActForDependent,
+            null,
+            Details(own, patientId, details),
+            null);
+    }
+
+    private static string Details(Guid guardianPatientId, Guid dependentPatientId, object? details)
+        => JsonSerializer.Serialize(new { GuardianPatientId = guardianPatientId, DependentPatientId = dependentPatientId, Details = details });
 
     public static IResult NotLinked(HttpContext httpContext)
         => Results.Json(

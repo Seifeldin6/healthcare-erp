@@ -3,6 +3,7 @@ using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
 using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -109,8 +110,11 @@ public sealed class SubscriptionLifecycleService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var changed = await scope.ServiceProvider.GetRequiredService<SubscriptionLifecycleRunner>().RunOnceAsync(DateTimeOffset.UtcNow, stoppingToken);
+                var changed = await ErpTelemetry.RunJobAsync("subscription-lifecycle", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<SubscriptionLifecycleRunner>().RunOnceAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
                 if (changed > 0)
                     _logger.LogInformation("Subscription lifecycle updated {Count} tenants.", changed);
             }

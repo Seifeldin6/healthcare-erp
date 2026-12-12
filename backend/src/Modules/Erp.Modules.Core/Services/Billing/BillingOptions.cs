@@ -1,5 +1,13 @@
 namespace Erp.Modules.Core.Services.Billing;
 
+// The platform default of a tenant's API request rate (RateLimiting:TenantRequestsPerMinute); a plan may override it.
+public sealed class ApiRateLimitOptions
+{
+    public const string SectionName = "RateLimiting";
+
+    public int TenantRequestsPerMinute { get; set; } = 3000;
+}
+
 public sealed class BillingOptions
 {
     public const string SectionName = "Billing";

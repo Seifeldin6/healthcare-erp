@@ -24,6 +24,7 @@ public static class MessagingModelBuilderExtensions
             builder.Property(m => m.DeadLetteredAtUtc).HasColumnType("timestamptz");
             builder.Property(m => m.LastError).HasMaxLength(2000);
             builder.HasIndex(m => new { m.Status, m.NextAttemptAtUtc });
+            builder.HasIndex(m => new { m.Status, m.ProcessedAtUtc });
             builder.HasIndex(m => m.Sequence).IsUnique();
         });
 
@@ -33,6 +34,7 @@ public static class MessagingModelBuilderExtensions
             builder.HasKey(m => new { m.EventId, m.Handler });
             builder.Property(m => m.Handler).HasMaxLength(200);
             builder.Property(m => m.ProcessedAtUtc).IsRequired().HasColumnType("timestamptz");
+            builder.HasIndex(m => m.ProcessedAtUtc);
         });
 
         return modelBuilder;

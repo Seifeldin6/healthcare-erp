@@ -113,7 +113,6 @@ public static class AdmissionEndpoints
         InpatientCharges charges,
         PaymentOptions payments,
         ICashDrawerDirectory cashDrawers,
-        IAuditLogService audit,
         IIntegrationEventDispatcher dispatcher,
         HttpContext http,
         CancellationToken ct)
@@ -206,6 +205,16 @@ public static class AdmissionEndpoints
                 admission.Id, admission.AdmissionNumber, tenantId, admission.BranchId, patientId, admission.CurrentWardId, attendingId, userId,
                 [attendingId], now));
 
+            db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "AdmitPatient", null,
+                JsonSerializer.Serialize(new { admission.AdmissionNumber, admission.PatientId, admission.CurrentBedId, admission.AttendingDoctorUserId, AdmissionType = admission.AdmissionType.ToString(), admission.AdmissionRequestId, admission.PayerId }), null);
+            if (!place.Ward.Admits(patient.Gender))
+            {
+                db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "OverrideWardGenderPolicy", null,
+                    JsonSerializer.Serialize(new { place.Ward.Id, GenderPolicy = place.Ward.GenderPolicy.ToString() }), request.OverrideReason);
+            }
+            if (deposit is not null)
+                DepositEndpoints.AuditDeposit(db, deposit);
+
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -224,15 +233,6 @@ public static class AdmissionEndpoints
         }
 
         await dispatcher.FlushPendingAsync(ct);
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "AdmitPatient", null,
-            JsonSerializer.Serialize(new { admission.AdmissionNumber, admission.PatientId, admission.CurrentBedId, admission.AttendingDoctorUserId, AdmissionType = admission.AdmissionType.ToString(), admission.AdmissionRequestId, admission.PayerId }), null, ct);
-        if (!place.Ward.Admits(patient.Gender))
-        {
-            await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "OverrideWardGenderPolicy", null,
-                JsonSerializer.Serialize(new { place.Ward.Id, GenderPolicy = place.Ward.GenderPolicy.ToString() }), request.OverrideReason, ct);
-        }
-        if (deposit is not null)
-            await DepositEndpoints.AuditDepositAsync(audit, deposit, ct);
 
         var response = await AdmissionViews.ToResponseAsync(db, users, admission, ct);
         return Results.Created($"/api/v1/inpatient/admissions/{admission.Id}", response with { InitialDeposit = deposit is null ? null : DepositEndpoints.ToResponse(deposit) });
@@ -282,7 +282,7 @@ public static class AdmissionEndpoints
 
     private static async Task<IResult> Transfer(
         Guid admissionId, TransferPatientRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -306,17 +306,17 @@ public static class AdmissionEndpoints
         db.BedStatusHistory.Add(fromBed.Vacate(true, userId, "Transfer", now));
         db.BedStatusHistory.Add(place.Bed.Occupy(admission.Id, null, userId, now));
         db.AddRange(admission.NewRecords);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "TransferPatient",
+            JsonSerializer.Serialize(new { BedId = fromBedId }), JsonSerializer.Serialize(new { BedId = place.Bed.Id, WardId = place.Ward.Id }), request.Reason);
         if (await SaveAsync(db, http, ct) is { } error)
             return error;
 
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "TransferPatient",
-            JsonSerializer.Serialize(new { BedId = fromBedId }), JsonSerializer.Serialize(new { BedId = place.Bed.Id, WardId = place.Ward.Id }), request.Reason, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 
     private static async Task<IResult> ChangeAttending(
         Guid admissionId, ChangeAttendingDoctorRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -331,16 +331,16 @@ public static class AdmissionEndpoints
         var previous = admission.AttendingDoctorUserId;
         admission.ChangeAttending(request.DoctorUserId, userId, guard.Role, DateTimeOffset.UtcNow);
         db.AddRange(admission.NewRecords);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "ChangeAttendingDoctor",
+            JsonSerializer.Serialize(new { AttendingDoctorUserId = previous }), JsonSerializer.Serialize(new { AttendingDoctorUserId = request.DoctorUserId }), request.Reason);
         if (await SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "ChangeAttendingDoctor",
-            JsonSerializer.Serialize(new { AttendingDoctorUserId = previous }), JsonSerializer.Serialize(new { AttendingDoctorUserId = request.DoctorUserId }), request.Reason, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 
     private static async Task<IResult> AddCareTeamMember(
         Guid admissionId, AddCareTeamMemberRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -363,10 +363,10 @@ public static class AdmissionEndpoints
         if (admission.NewRecords.Count > 0)
         {
             db.AddRange(admission.NewRecords);
+            db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionCareTeamMember), member.Id.ToString(), "ChangeAdmissionCareTeam", null,
+                JsonSerializer.Serialize(new { AdmissionId = admission.Id, admission.PatientId, member.UserId, Role = member.Role.ToString(), Change = "Added" }), null);
             if (await SaveAsync(db, http, ct) is { } error)
                 return error;
-            await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionCareTeamMember), member.Id.ToString(), "ChangeAdmissionCareTeam", null,
-                JsonSerializer.Serialize(new { AdmissionId = admission.Id, admission.PatientId, member.UserId, Role = member.Role.ToString(), Change = "Added" }), null, ct);
         }
 
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
@@ -374,7 +374,7 @@ public static class AdmissionEndpoints
 
     private static async Task<IResult> RemoveCareTeamMember(
         Guid admissionId, Guid memberId, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -387,16 +387,16 @@ public static class AdmissionEndpoints
 
         var member = admission.RemoveCareTeamMember(memberId, userId, guard.Role, DateTimeOffset.UtcNow);
         db.AddRange(admission.NewRecords);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionCareTeamMember), member.Id.ToString(), "ChangeAdmissionCareTeam", null,
+            JsonSerializer.Serialize(new { AdmissionId = admission.Id, admission.PatientId, member.UserId, Role = member.Role.ToString(), Change = "Removed" }), null);
         if (await SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionCareTeamMember), member.Id.ToString(), "ChangeAdmissionCareTeam", null,
-            JsonSerializer.Serialize(new { AdmissionId = admission.Id, admission.PatientId, member.UserId, Role = member.Role.ToString(), Change = "Removed" }), null, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 
     private static async Task<IResult> OrderDischarge(
         Guid admissionId, OrderDischargeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -412,17 +412,17 @@ public static class AdmissionEndpoints
         admission.WriteSummary(version + 1, Content(request.Summary), userId, now);
         db.AddRange(admission.NewRecords);
         db.AddIntegrationEvent(new DischargeOrderedIntegrationEvent(admission.Id, admission.AdmissionNumber, tenantId, admission.BranchId, now));
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "OrderDischarge", null,
+            JsonSerializer.Serialize(new { DischargeType = request.DischargeType.ToString(), SummaryVersion = version + 1 }), null);
         if (await SaveAsync(db, http, ct) is { } error)
             return error;
         await dispatcher.FlushPendingAsync(ct);
 
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "OrderDischarge", null,
-            JsonSerializer.Serialize(new { DischargeType = request.DischargeType.ToString(), SummaryVersion = version + 1 }), null, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 
     private static async Task<IResult> WithdrawDischargeOrder(
-        Guid admissionId, string? reason, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users, IAuditLogService audit, HttpContext http, CancellationToken ct)
+        Guid admissionId, string? reason, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -434,9 +434,9 @@ public static class AdmissionEndpoints
 
         admission.WithdrawDischargeOrder(userId, guard.Role, reason, DateTimeOffset.UtcNow);
         db.AddRange(admission.NewRecords);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "WithdrawDischargeOrder", null, null, reason);
         if (await SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "WithdrawDischargeOrder", null, null, reason, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 
@@ -465,7 +465,7 @@ public static class AdmissionEndpoints
 
     private static async Task<IResult> Discharge(
         Guid admissionId, DischargePatientRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        InpatientCharges charges, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        InpatientCharges charges, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -500,6 +500,8 @@ public static class AdmissionEndpoints
             db.AddIntegrationEvent(new InpatientDischargedIntegrationEvent(
                 admission.Id, admission.AdmissionNumber, tenantId, admission.BranchId, admission.PatientId, admission.DischargeType!.Value.ToString(),
                 NotifyPatient: !death, admission.SummaryPending, admission.AttendingDoctorUserId, [admission.AttendingDoctorUserId], admission.DischargedAtUtc.Value));
+            db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "DischargePatient", null,
+                JsonSerializer.Serialize(new { DischargeType = admission.DischargeType.ToString(), admission.DischargedAtUtc, admission.SummaryPending }), null);
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -510,14 +512,12 @@ public static class AdmissionEndpoints
         }
 
         await dispatcher.FlushPendingAsync(ct);
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "DischargePatient", null,
-            JsonSerializer.Serialize(new { DischargeType = admission.DischargeType.ToString(), admission.DischargedAtUtc, admission.SummaryPending }), null, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 
     private static async Task<IResult> CancelAdmission(
         Guid admissionId, ReasonRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
-        IOptions<InpatientOptions> options, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        IOptions<InpatientOptions> options, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -544,6 +544,8 @@ public static class AdmissionEndpoints
             db.AddRange(admission.NewRecords);
             var days = await db.StayChargeDays.Where(d => d.AdmissionId == admissionId && d.VoidedAtUtc == null).ToListAsync(ct);
             InpatientCharges.StageVoids(db, admission, days, userId, now);
+            db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "CancelAdmission", null,
+                JsonSerializer.Serialize(new { admission.AdmissionNumber, admission.PatientId }), request.Reason);
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -554,8 +556,6 @@ public static class AdmissionEndpoints
         }
 
         await dispatcher.FlushPendingAsync(ct);
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(Admission), admission.Id.ToString(), "CancelAdmission", null,
-            JsonSerializer.Serialize(new { admission.AdmissionNumber, admission.PatientId }), request.Reason, ct);
         return Results.Ok(await AdmissionViews.ToResponseAsync(db, users, admission, ct));
     }
 

@@ -234,6 +234,7 @@ public static class ErrorCatalog
         E("TOO_MANY_REQUESTS", 429, "Rate limit reached; wait and retry."),
         E("LOGIN_LOCKED", 429, "Too many failed sign-ins for this account; try again later."),
         E("UPLOAD_RATE_LIMITED", 429, "Too many upload requests for this user or tenant in the last minute; wait for Retry-After."),
+        E("TENANT_RATE_LIMITED", 429, "The organization reached its API request rate for the last minute; wait for Retry-After."),
 
         E("INTERNAL_ERROR", 500, "Unexpected server error; quote the traceId to support."),
         E("STORAGE_UNAVAILABLE", 503, "File storage is temporarily unavailable; text chat and everything else keep working, retry the file later.")

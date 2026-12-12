@@ -2,6 +2,21 @@
 
 ## 2026-12-12
 
+Observability, rate limits and retention
+- OpenTelemetry traces and metrics (HTTP, database, SignalR, outbox messages, background jobs) exported over OTLP when `Telemetry__OtlpEndpoint` is set; spans carry route templates and no identifiers. Console logs are JSON with the trace id outside Development.
+- `GET /health/ready`: database, Redis when it is the cache provider, object storage (storage down answers `200 Degraded`). `GET /health` stays the database liveness check.
+- Per-tenant API rate limit: `RateLimiting__TenantRequestsPerMinute` (3000) or the plan's new `apiRequestsPerMinute`; over it `429 TENANT_RATE_LIMITED` with `Retry-After`.
+- Finished notification deliveries are deleted after `Notifications__DeliveryRetentionDays` (90).
+- With Redis as the cache provider, billing changes evict the module access and plan cache on every API instance at once.
+- New migration: Core `TenantApiRateLimitAndDeliveryRetention` (`tenant_plans.ApiRequestsPerMinute`, retention index on `notification_deliveries`).
+
+Messaging and audit reliability
+- The audit entry of a mutation in Accounting, Inpatient, HospitalBookings and Consultations is staged in the module's outbox with the change (`db.AddAuditEntry`), so it commits or rolls back with it; Core writes the `AuditLog` row once, with the time of the change. Reads of protected data still audit at once. Remote staff sign-out ends the session and audits it in one transaction.
+- A retention job deletes processed outbox messages after 7 days and inbox records after 30 days (`Outbox__ProcessedRetentionDays`, `Outbox__InboxRetentionDays`, `Outbox__RetentionBatchSize`, `Outbox__RetentionIntervalMinutes`, `Outbox__RetentionEnabled`); dead letters are kept. An event with no handler is dead-lettered at once.
+- Real-time pushes sent by an event handler are held until its commit and dropped on rollback.
+- The outbox lease is renewed before each message of a batch and every outcome is recorded only by the dispatcher that holds the claim (`outbox_messages.LockedBy`).
+- New migrations (all `OutboxLeaseOwnerAndRetentionIndexes`): Core, HospitalBookings, Consultations, Inpatient, Accounting; they add `outbox_messages.LockedBy` and the retention indexes.
+
 Payments and privacy
 - A pending online booking whose card charge is running cannot be cancelled (`409 PAYMENT_IN_PROGRESS`).
 - A charge captured after its booking ended is recorded for review with its transaction id.

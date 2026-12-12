@@ -1,6 +1,7 @@
 using Erp.Modules.Inpatient.Data;
 using Erp.Modules.Inpatient.Endpoints;
 using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -78,8 +79,11 @@ public sealed class StayCensusService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<StayCensusRunner>().RunAsync(DateTimeOffset.UtcNow, stoppingToken);
+                await ErpTelemetry.RunJobAsync("inpatient-census", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    await scope.ServiceProvider.GetRequiredService<StayCensusRunner>().RunAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

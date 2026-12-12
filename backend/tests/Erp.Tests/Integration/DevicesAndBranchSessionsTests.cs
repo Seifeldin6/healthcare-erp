@@ -302,9 +302,22 @@ public class DevicesAndBranchSessionsTests
         await ScenarioHelper.AssertErrorAsync(await tenant.Doctor.Client.PostAsync(
             $"/api/tenant/staff/{tenant.Doctor.UserId}/sessions/{first.SessionId}/sign-out", null), HttpStatusCode.Forbidden, "FORBIDDEN");
 
+        // The first session has an open hub connection and a stale last-seen time, so its revalidation would also write
+        // the session row; the remote sign-out must still close the connection and refuse the token at once.
+        var firstConnection = await ConnectAsync(filter, first.AccessToken);
+        using (var staleScope = _factory.Services.CreateScope())
+        {
+            var staleDb = staleScope.ServiceProvider.GetRequiredService<CoreDbContext>();
+            await staleDb.BranchSessions.Where(x => x.Id == first.SessionId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAtUtc, DateTimeOffset.UtcNow.AddMinutes(-10)));
+        }
+
         Assert.Equal(HttpStatusCode.OK, (await tenant.TenantAdmin.Client.PostAsync(
             $"/api/tenant/staff/{tenant.Doctor.UserId}/sessions/{first.SessionId}/sign-out", null)).StatusCode);
+        Assert.True(firstConnection.Aborted);
         await ScenarioHelper.AssertErrorAsync(await firstClient.GetAsync(ReadPath), HttpStatusCode.Unauthorized, "SESSION_REVOKED");
+        await ScenarioHelper.AssertErrorAsync(await s.Root.PostAsJsonAsync(
+            "/api/core/auth/refresh", new AuthEndpoints.RefreshRequest(first.RefreshToken), TestAuthHelper.JsonOptions), HttpStatusCode.Unauthorized, "INVALID_REFRESH_TOKEN");
 
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CoreDbContext>();

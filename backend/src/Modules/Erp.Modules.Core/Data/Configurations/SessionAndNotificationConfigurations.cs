@@ -149,6 +149,10 @@ public class NotificationDeliveryConfiguration : IEntityTypeConfiguration<Notifi
             .HasFilter("\"Status\" IN ('Queued', 'Sending')")
             .HasDatabaseName("ix_notification_deliveries_pending");
         builder.HasIndex(d => new { d.Channel, d.Status });
+        // The retention job deletes finished deliveries oldest first.
+        builder.HasIndex(d => d.UpdatedAt)
+            .HasFilter("\"Status\" IN ('Sent', 'Failed', 'Skipped')")
+            .HasDatabaseName("ix_notification_deliveries_retention");
 
         builder.HasOne<Notification>()
             .WithMany()

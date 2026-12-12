@@ -7,6 +7,7 @@ using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Idempotency;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -224,9 +225,6 @@ public static class QueueEndpoints
             return HospitalAccessGuard.NotFound(httpContext, "Booking could not be found.", "BOOKING_NOT_FOUND");
         if (!await patientActor.CanActForAsync(booking.PatientId, ct))
             return HospitalAccessGuard.Forbidden(httpContext);
-        await patientActor.AuditIfDependentAsync(booking.PatientId, null, DependentAuditActions.ActForDependent, nameof(HospitalBooking), booking.Id.ToString(),
-            new { Action = "IssueCheckInCode" }, ct);
-
         var now = DateTimeOffset.UtcNow;
         var opensAt = booking.ScheduledStartUtc.AddMinutes(-Math.Max(0, options.Value.CheckInOpensMinutesBefore));
         if (booking.Status != BookingStatus.Confirmed || now < opensAt || now > booking.ScheduledEndUtc)
@@ -240,6 +238,10 @@ public static class QueueEndpoints
         var expires = now.AddMinutes(Math.Clamp(options.Value.CheckInTokenMinutes, 1, 30));
         if (expires > booking.ScheduledEndUtc)
             expires = booking.ScheduledEndUtc;
+
+        // A guardian's code for a dependent is audited before it is handed out.
+        patientActor.StageActionIfDependent(db, booking.PatientId, null, nameof(HospitalBooking), booking.Id.ToString(), new { Action = "IssueCheckInCode" });
+        await db.SaveChangesAsync(ct);
         return Results.Ok(new CheckInTokenResponse(booking.Id, tokens.Issue(BookingActionPurposes.CheckIn, booking.Id, expires), expires));
     }
 
@@ -250,7 +252,6 @@ public static class QueueEndpoints
         HospitalBookingsDbContext db,
         BookingActionTokens tokens,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -272,6 +273,11 @@ public static class QueueEndpoints
             currentUser.UserId!.Value,
             currentUser.Role ?? Roles.Reception,
             notes: "QR self check-in."));
+        db.AddAuditEntry(
+            currentUser.UserId, currentUser.TenantId, ModuleNames.HospitalBookings, nameof(HospitalBooking), booking.Id.ToString(), "QrCheckIn",
+            JsonSerializer.Serialize(new { Status = BookingStatus.Confirmed.ToString() }),
+            JsonSerializer.Serialize(new { Status = booking.Status.ToString(), booking.ArrivedAtUtc, DeviceId = currentUser.DeviceId }),
+            null);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -280,12 +286,6 @@ public static class QueueEndpoints
         {
             return Results.Conflict(ErrorResponse.Conflict("The booking was changed by another request. Reload it and try again.", code: "CONCURRENCY_CONFLICT", traceId: httpContext.TraceIdentifier));
         }
-
-        await auditLogService.LogAsync(
-            currentUser.UserId, currentUser.TenantId, ModuleNames.HospitalBookings, nameof(HospitalBooking), booking.Id.ToString(), "QrCheckIn",
-            JsonSerializer.Serialize(new { Status = BookingStatus.Confirmed.ToString() }),
-            JsonSerializer.Serialize(new { Status = booking.Status.ToString(), booking.ArrivedAtUtc, DeviceId = currentUser.DeviceId }),
-            null, ct);
 
         var enriched = await BookingEndpoints.EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Ok(enriched[0]);

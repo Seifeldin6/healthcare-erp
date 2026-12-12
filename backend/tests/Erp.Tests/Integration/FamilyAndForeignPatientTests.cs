@@ -187,6 +187,15 @@ public class FamilyAndForeignPatientTests : IClassFixture<LegalTestWebApplicatio
         Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
         var booking = (await booked.Content.ReadFromJsonAsync<BookingResponse>(Json))!;
         Assert.Equal(childId, booking.PatientId);
+
+        // Confirming attendance again changes nothing but still returns the child's booking, so both calls are audited
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var attendance = await guardian.Client.PostAsync($"/api/v1/hospital-bookings/bookings/{booking.Id}/confirm-attendance", null);
+            Assert.Equal(HttpStatusCode.OK, attendance.StatusCode);
+            Assert.NotNull((await attendance.Content.ReadFromJsonAsync<BookingResponse>(Json))!.AttendanceConfirmedAtUtc);
+        }
+
         // Another doctor: the child already has this doctor's slot today (one per doctor per day, task 26).
         var secondDoctorSlot = (await ScenarioHelper.CreateSlotsAsync(tenant.TenantAdmin.Client, tenant, tenant.SecondDoctor.UserId, 1, slots[1].StartAtUtc))[0];
         Assert.Equal(HttpStatusCode.OK, (await guardian.Client.PostAsync($"/api/v1/hospital-bookings/schedules/slots/{secondDoctorSlot.Id}/hold?dependentPatientId={childId}", null)).StatusCode);
@@ -234,6 +243,8 @@ public class FamilyAndForeignPatientTests : IClassFixture<LegalTestWebApplicatio
         Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == childLink.Id.ToString() && a.ActionType == AuditActionType.EndDependentLink));
         var guardianAudits = await db.AuditLogs.AsNoTracking().Where(a => a.UserId == guardian.UserId).ToListAsync();
         Assert.Contains(guardianAudits, a => a.ActionType == AuditActionType.ActForDependent && a.EntityId == booking.Id.ToString());
+        Assert.Equal(2, guardianAudits.Count(a => a.ActionType == AuditActionType.ActForDependent && a.EntityId == booking.Id.ToString() &&
+                                                  a.NewValuesJson!.Contains("ConfirmAttendance")));
         Assert.Contains(guardianAudits, a => a.ActionType == AuditActionType.ReadDependentRecord && a.NewValuesJson!.Contains("Visits"));
         Assert.All(guardianAudits.Where(a => a.ActionType is AuditActionType.ActForDependent or AuditActionType.ReadDependentRecord),
             a => Assert.Contains(childId.ToString(), a.NewValuesJson!));

@@ -6,6 +6,7 @@ using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Observability;
 using Erp.SharedKernel.Payments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -36,8 +37,11 @@ public sealed class ExpiredHospitalSlotCleanupService : BackgroundService
         {
             try
             {
-                await ReleaseExpiredHoldsAsync(stoppingToken);
-                await CancelStalePendingChargesAsync(stoppingToken);
+                await ErpTelemetry.RunJobAsync("booking-hold-expiry", async ct =>
+                {
+                    await ReleaseExpiredHoldsAsync(ct);
+                    await CancelStalePendingChargesAsync(ct);
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

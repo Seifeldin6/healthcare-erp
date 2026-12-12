@@ -3,6 +3,7 @@ using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
 using Erp.SharedKernel.Constants;
+using Erp.SharedKernel.Observability;
 using Erp.SharedKernel.Payments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -146,8 +147,11 @@ public sealed class StuckRefundSweeperService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var swept = await scope.ServiceProvider.GetRequiredService<StuckRefundSweeper>().SweepAsync(stoppingToken);
+                var swept = await ErpTelemetry.RunJobAsync("stuck-payment-sweep", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<StuckRefundSweeper>().SweepAsync(ct);
+                }, stoppingToken);
                 if (swept > 0)
                     _logger.LogWarning("Moved {Count} stuck refunds to manual review.", swept);
             }

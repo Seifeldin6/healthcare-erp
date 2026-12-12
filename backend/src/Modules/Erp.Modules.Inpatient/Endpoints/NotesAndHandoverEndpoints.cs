@@ -104,7 +104,7 @@ public static class NotesAndHandoverEndpoints
 
     private static async Task<IResult> WriteNote(
         Guid admissionId, WriteClinicalNoteRequest request, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         var (admission, userId, denied) = await ClinicalEndpoints.LoadForWriteAsync(admissionId, request.CorrectsRecordId is not null, guard, db, options.Value, http, ct);
         if (denied is not null)
@@ -120,11 +120,11 @@ public static class NotesAndHandoverEndpoints
         var note = ClinicalNote.Write(request.Id, admission!, request.Kind, request.Text, userId, guard.Role, guard.DeviceId, request.RecordedOnDeviceAtUtc,
             request.CorrectsRecordId, request.CorrectionKind, request.CorrectionReason, DateTimeOffset.UtcNow);
         db.ClinicalNotes.Add(note);
+        db.AddAuditEntry(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(ClinicalNote), note.Id.ToString(),
+            note.CorrectsRecordId is null ? "WriteClinicalNote" : "CorrectClinicalNote", null,
+            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id, Kind = note.Kind.ToString(), note.CorrectsRecordId }), note.CorrectionReason);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(ClinicalNote), note.Id.ToString(),
-            note.CorrectsRecordId is null ? "WriteClinicalNote" : "CorrectClinicalNote", null,
-            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id, Kind = note.Kind.ToString(), note.CorrectsRecordId }), note.CorrectionReason, ct);
         return Results.Created($"/api/v1/inpatient/admissions/{admissionId}/notes", ToResponse(note, false));
     }
 
@@ -201,7 +201,7 @@ public static class NotesAndHandoverEndpoints
     }
 
     private static async Task<IResult> Start(
-        StartHandoverRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users, IAuditLogService audit,
+        StartHandoverRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users,
         HttpContext http, CancellationToken ct)
     {
         if (NurseContext(guard, http) is { } refused)
@@ -227,10 +227,10 @@ public static class NotesAndHandoverEndpoints
         var session = HandoverSession.Start(request.Id, tenantId, ward.BranchId, ward.Id, request.ShiftDate, request.ShiftCode, userId, request.ReceivingNurseUserId, now);
         session.ReplaceEntries(entries, userId, now);
         db.HandoverSessions.Add(session);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "StartHandover", null,
+            JsonSerializer.Serialize(new { session.WardId, session.ShiftDate, session.ShiftCode, session.ReceivingNurseUserId, Entries = session.Entries.Count }), null);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "StartHandover", null,
-            JsonSerializer.Serialize(new { session.WardId, session.ShiftDate, session.ShiftCode, session.ReceivingNurseUserId, Entries = session.Entries.Count }), null, ct);
         return Results.Created($"/api/v1/inpatient/handovers/{session.Id}", ToResponse(session));
     }
 
@@ -260,7 +260,7 @@ public static class NotesAndHandoverEndpoints
     }
 
     private static async Task<IResult> ReplaceEntries(
-        Guid handoverId, ReplaceHandoverEntriesRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+        Guid handoverId, ReplaceHandoverEntriesRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (NurseContext(guard, http) is { } refused)
             return refused;
@@ -276,15 +276,15 @@ public static class NotesAndHandoverEndpoints
         var fresh = session.ReplaceEntries(entries, guard.UserId!.Value, DateTimeOffset.UtcNow);
         db.HandoverEntries.RemoveRange(old);
         db.HandoverEntries.AddRange(fresh);
+        db.AddAuditEntry(guard.UserId, tenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "EditHandover", null,
+            JsonSerializer.Serialize(new { Entries = fresh.Count }), null);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(guard.UserId, tenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "EditHandover", null,
-            JsonSerializer.Serialize(new { Entries = fresh.Count }), null, ct);
         return Results.Ok(ToResponse(session));
     }
 
     private static async Task<IResult> Give(
-        Guid handoverId, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        Guid handoverId, InpatientAccessGuard guard, InpatientDbContext db, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (NurseContext(guard, http) is { } refused)
             return refused;
@@ -295,15 +295,15 @@ public static class NotesAndHandoverEndpoints
         var now = DateTimeOffset.UtcNow;
         session.Give(guard.UserId!.Value, now);
         db.AddIntegrationEvent(new HandoverPendingIntegrationEvent(session.Id, session.TenantId, session.WardId, session.ReceivingNurseUserId, now));
+        db.AddAuditEntry(guard.UserId, session.TenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "GiveHandover", null, null, null);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
         await dispatcher.FlushPendingAsync(ct);
-        await audit.LogAsync(guard.UserId, session.TenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "GiveHandover", null, null, null, ct);
         return Results.Ok(ToResponse(session));
     }
 
     private static async Task<IResult> Acknowledge(
-        Guid handoverId, AcknowledgeHandoverRequest request, InpatientAccessGuard guard, InpatientDbContext db, IAuditLogService audit, HttpContext http, CancellationToken ct)
+        Guid handoverId, AcknowledgeHandoverRequest request, InpatientAccessGuard guard, InpatientDbContext db, HttpContext http, CancellationToken ct)
     {
         if (NurseContext(guard, http) is { } refused)
             return refused;
@@ -313,10 +313,10 @@ public static class NotesAndHandoverEndpoints
 
         var now = DateTimeOffset.UtcNow;
         session.Acknowledge(guard.UserId!.Value, request.Note, now);
+        db.AddAuditEntry(guard.UserId, session.TenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "AcknowledgeHandover", null,
+            JsonSerializer.Serialize(new { MinutesToAcknowledge = session.GivenAtUtc is { } given ? (int)(now - given).TotalMinutes : (int?)null }), null);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(guard.UserId, session.TenantId, ModuleNames.Inpatient, nameof(HandoverSession), session.Id.ToString(), "AcknowledgeHandover", null,
-            JsonSerializer.Serialize(new { MinutesToAcknowledge = session.GivenAtUtc is { } given ? (int)(now - given).TotalMinutes : (int?)null }), null, ct);
         return Results.Ok(ToResponse(session));
     }
 
