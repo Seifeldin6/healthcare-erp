@@ -70,7 +70,7 @@ Tenant isolation hides other tenants' data: a resource of another tenant answers
 | `EXPORT_TOO_LARGE` | 400 | The export has more rows than allowed (Console:MaxExportRows for console exports; Reporting:MaxExportRows, or Reporting:MaxPdfRows for PDF, for report exports, where it is the export's failure code); narrow the filters. |
 | `PUSH_TOKEN_INVALID` | 400 | The push token is malformed (too short or contains whitespace). |
 | `REPORT_QUERY_INVALID` | 400 | The report query names an unknown or disallowed dimension, measure, filter, sort or comparison, has too many groups, or asks for a drill-down the report does not offer. |
-| `REPORT_RECIPIENT_NOT_ALLOWED` | 400 | A schedule recipient is not an active user of the owner's organization, or their role may not run the report. |
+| `REPORT_RECIPIENT_NOT_ALLOWED` | 400 | A schedule recipient is not an active user of the scheduling user's organization, or their role may not run the report. |
 | `NATIONAL_ID_INVALID` | 400 | The national id is not a valid 14-digit Egyptian national number (century digit, birth date and governorate), or its embedded birth date differs from the date of birth. |
 | `ACTION_TOKEN_INVALID` | 400 | The signed booking link or check-in code is malformed, expired, for another purpose, or no longer usable for its booking. |
 | `PHOTO_NOT_SUPPORTED` | 400 | Profile photos are available to tenant staff and patients only. |
@@ -101,7 +101,7 @@ Tenant isolation hides other tenants' data: a resource of another tenant answers
 | `DEVICE_NOT_FOR_SIGN_IN` | 403 | The device key belongs to a queue display, which only reads its branch's queue feed; nobody signs in with it. |
 | `DEPENDENT_NOT_LINKED` | 403 | The caller has no open family link to the named dependent (or the link was ended). The same answer whether or not the dependent exists. |
 | `SUBSCRIPTION_INACTIVE` | 403 | The tenant's module is read-only (pending, expired after the grace period, suspended or removed); new activity is blocked. |
-| `CONSULTANT_SUSPENDED` | 403 | The consultant's own account is suspended by the platform owner; it cannot accept requests, become available or publish slots. Patients never receive this code: a request to a suspended consultant answers `CONSULTANT_UNAVAILABLE`, exactly like an unavailable one. |
+| `CONSULTANT_SUSPENDED` | 403 | The consultant's own account is suspended by a SuperAdmin; it cannot accept requests, become available or publish slots. Patients never receive this code: a request to a suspended consultant answers `CONSULTANT_UNAVAILABLE`, exactly like an unavailable one. |
 | `MODULE_NOT_ENABLED` | 403 | The caller's tenant (or the target's tenant, for patient actions) never subscribed to this module. |
 | `REFUND_APPROVAL_NOT_PERMITTED` | 403 | The tenant's refund approval mode does not let this role approve the refund. |
 | `APPROVAL_CODE_LOCKED` | 403 | The approval code is locked after too many failed attempts. |
@@ -238,7 +238,7 @@ A 409 means the request was understood but the resource is in a state that does 
 | `MODULE_NOT_AVAILABLE` | 409 | The module is not sold to this type of tenant. |
 | `MODULE_PRICE_NOT_SET` | 409 | No current price exists for this module and billing period; set one first. |
 | `PAYMENT_ALREADY_VOIDED` | 409 | The subscription payment is already voided. |
-| `COMMISSION_RATE_NOT_SET` | 409 | The consultant has no commission rate yet, so the consultation cannot be paid through the app; the platform owner sets one first. |
+| `COMMISSION_RATE_NOT_SET` | 409 | The consultant has no commission rate yet, so the consultation cannot be paid through the app; a SuperAdmin sets one first. |
 | `PAYOUT_NOT_RESOLVABLE` | 409 | Only a payout in RequiresManualReview can be resolved. |
 | `BRANCH_SWITCH_NOT_ALLOWED` | 409 | A registered device is fixed to its branch; the TenantAdmin moves the device instead. |
 | `REPORT_EXPORT_NOT_READY` | 409 | The export is queued, running, failed or expired, so no download link exists. |

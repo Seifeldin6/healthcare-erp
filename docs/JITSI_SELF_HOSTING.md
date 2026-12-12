@@ -1,6 +1,6 @@
 # Self-Hosting Jitsi Meet for Consultations
 
-Step-by-step setup of a self-hosted Jitsi Meet server (docker-jitsi-meet) that accepts only the video tokens issued by the Healthcare ERP API, with a TURN server for patients behind strict networks. This is the setup required before real patients use video consultations (rules.md VIDEO; Product Vision section 8). For demos and testing, JaaS needs no server: see `docs/DOCKER_DEPLOYMENT_GUIDE.md` section 5.
+Step-by-step setup of a self-hosted Jitsi Meet server (docker-jitsi-meet) that accepts only the video tokens issued by the Healthcare ERP API, with a TURN server for patients behind strict networks. This is the setup required before real patients use video consultations. For demos and testing, JaaS needs no server: see `docs/DOCKER_DEPLOYMENT_GUIDE.md` section 5.
 
 ## 1. How the API and Jitsi work together
 
