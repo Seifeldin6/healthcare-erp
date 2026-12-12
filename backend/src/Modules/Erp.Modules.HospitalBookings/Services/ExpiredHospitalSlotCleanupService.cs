@@ -187,24 +187,36 @@ public sealed class ExpiredHospitalSlotCleanupService : BackgroundService
         if (stale.Count == 0)
             return 0;
 
+        // One booking that fails (a concurrent change, a database error) is logged and retried at the next pass; it never
+        // stops the sweep of the others.
         var providerName = scope.ServiceProvider.GetService<IPaymentGateway>()?.ProviderName ?? string.Empty;
+        var swept = 0;
         foreach (var booking in stale)
         {
-            await BookingEndpoints.CancelAfterUnconfirmedChargeAsync(
-                db,
-                booking.Id,
-                booking.SlotId,
-                booking.TenantId,
-                transactionId: null,
-                paymentId: Guid.NewGuid(),
-                providerName,
-                StaleChargeReason,
-                SystemActor.UserId,
-                SystemActor.Role);
+            try
+            {
+                await BookingEndpoints.CancelAfterUnconfirmedChargeAsync(
+                    db,
+                    booking.Id,
+                    booking.SlotId,
+                    booking.TenantId,
+                    transactionId: null,
+                    paymentId: Guid.NewGuid(),
+                    providerName,
+                    StaleChargeReason,
+                    SystemActor.UserId,
+                    SystemActor.Role);
+                swept++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Stale online charge of booking {BookingId} could not be swept; it is retried at the next pass.", booking.Id);
+                db.ChangeTracker.Clear();
+            }
         }
 
         await scope.ServiceProvider.GetRequiredService<IIntegrationEventDispatcher>().FlushPendingAsync(ct);
-        return stale.Count;
+        return swept;
     }
 
     private const string HoldExpiredReason = "Slot hold expired prior to payment confirmation.";

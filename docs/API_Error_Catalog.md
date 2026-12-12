@@ -233,6 +233,7 @@ A 409 means the request was understood but the resource is in a state that does 
 | `UPLOAD_EXPIRED` | 409 | The upload was not confirmed in time; request a new upload link. |
 | `LEGAL_VERSION_OUTDATED` | 409 | The legal version is neither the one in force nor the upcoming one; reload the documents and accept the current version. |
 | `LEGAL_VERSION_NOT_DRAFT` | 409 | Only a draft legal version can be edited or published. |
+| `LEGAL_PLACEHOLDER_NOT_PUBLISHABLE` | 409 | The version still holds the seeded placeholder text; outside Development only lawyer-drafted text can be published. Edit the draft first. |
 | `ATTACHMENT_NOT_READY` | 409 | The file is still being checked by the media worker, or it was rejected. |
 | `MODULE_DEPENDENCY_MISSING` | 409 | A module needs another module (for example Inpatient needs HospitalBookings) that is neither active through the covered period nor paid in the same payment. |
 | `MODULE_NOT_AVAILABLE` | 409 | The module is not sold to this type of tenant. |
@@ -245,6 +246,7 @@ A 409 means the request was understood but the resource is in a state that does 
 | `POSSIBLE_DUPLICATE_PATIENT` | 409 | A patient of this tenant has the same name and date of birth; `errors.candidatePatientIds` lists them. Search them first, or resend with `confirmNotDuplicate`. |
 | `PATIENT_MERGE_NOT_ALLOWED` | 409 | Only a desk-registered patient without an app account, registered by the caller's tenant and known to no other tenant, can be merged into another patient of the tenant. |
 | `PATIENT_ALREADY_MERGED` | 409 | The patient was already merged into another patient. |
+| `PATIENT_MERGED` | 409 | The patient record was merged into another record; new bookings use the surviving record. |
 | `GUARDIANSHIP_NOT_ELIGIBLE` | 409 | The family link is not allowed: the guardian is under 18, a Parent link names an adult, a child added in the app is 18 or older, the dependent is the guardian, or the dependent is already the guardian's guardian. |
 | `DEPENDENT_ALREADY_LINKED` | 409 | The dependent already has an open link to this guardian. |
 | `DEPENDENT_REQUIRES_DESK_VISIT` | 409 | The child a guardian adds in the app may already be registered (same identity document, or same name and date of birth); the guardian links the child at a front desk instead. The other record is never named. |

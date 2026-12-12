@@ -50,13 +50,19 @@ public sealed class SpyPaymentGateway : IPaymentGateway
         return true;
     }
 
-    public Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, string idempotencyKey, CancellationToken ct = default)
+    // Runs inside a refund call with the token the caller passed, before the refund succeeds or is declined (a slow
+    // gateway, a concurrent sweeper, a client that disconnects, a timeout thrown by the adapter).
+    public Func<CancellationToken, Task>? OnRefund { get; set; }
+
+    public async Task<RefundResult> RefundAsync(string providerTransactionId, decimal amount, string reason, string idempotencyKey, CancellationToken ct = default)
     {
         Interlocked.Increment(ref _refundCalls);
         RefundIdempotencyKeys.Enqueue(idempotencyKey);
+        if (OnRefund is not null)
+            await OnRefund(ct);
         if (FailRefunds)
-            return Task.FromResult(new RefundResult(false, null, "Declined by spy gateway"));
+            return new RefundResult(false, null, "Declined by spy gateway");
         var referenceId = _refundsByKey.GetOrAdd(idempotencyKey, _ => $"SPYREF-{Guid.NewGuid():N}"[..20]);
-        return Task.FromResult(new RefundResult(true, referenceId, null));
+        return new RefundResult(true, referenceId, null);
     }
 }

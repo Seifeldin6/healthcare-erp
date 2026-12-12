@@ -11,19 +11,22 @@ namespace Erp.Modules.Inpatient.Services;
 
 // The daily census: for every open admission, one stay day per local day whose census instant (the tenant's census time
 // in Inpatient:TimeZone) the patient spent in a bed. Each admission is handled in its own transaction under its advisory
-// lock, so a re-run, a missed night or a concurrent discharge never records a day twice. Never gated by the module: a
-// patient admitted while the module lapsed is still charged.
+// lock, so a re-run, a missed night or a concurrent discharge never records a day twice. One admission that fails is
+// logged and retried at the next run; it never stops the census of the others. Never gated by the module: a patient
+// admitted while the module lapsed is still charged.
 public sealed class StayCensusRunner
 {
     private readonly InpatientDbContext _db;
     private readonly InpatientCharges _charges;
     private readonly IIntegrationEventDispatcher _dispatcher;
+    private readonly ILogger<StayCensusRunner> _logger;
 
-    public StayCensusRunner(InpatientDbContext db, InpatientCharges charges, IIntegrationEventDispatcher dispatcher)
+    public StayCensusRunner(InpatientDbContext db, InpatientCharges charges, IIntegrationEventDispatcher dispatcher, ILogger<StayCensusRunner> logger)
     {
         _db = db;
         _charges = charges;
         _dispatcher = dispatcher;
+        _logger = logger;
     }
 
     public async Task<int> RunAsync(DateTimeOffset now, CancellationToken ct)
@@ -31,27 +34,45 @@ public sealed class StayCensusRunner
         using var collector = IntegrationEventCollector.BeginScope();
         var openIds = await _db.Admissions.AsNoTracking()
             .Where(a => a.Status == Entities.AdmissionStatus.Admitted || a.Status == Entities.AdmissionStatus.DischargeOrdered)
+            .OrderBy(a => a.AdmittedAtUtc)
+            .ThenBy(a => a.Id)
             .Select(a => a.Id)
             .ToListAsync(ct);
 
         var recorded = 0;
         foreach (var admissionId in openIds)
         {
-            _db.ChangeTracker.Clear();
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-            await InpatientLocks.LockAdmissionAsync(_db, admissionId, ct);
-            var admission = await _db.Admissions.Include(a => a.Stays).FirstAsync(a => a.Id == admissionId, ct);
-            if (!admission.IsOpen)
-                continue;
-
-            var settings = await SetupEndpoints.LoadSettingsAsync(_db, admission.TenantId, ct);
-            recorded += (await _charges.RecordStayDaysAsync(_db, admission, settings, now, 0, ct)).Count;
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+            try
+            {
+                recorded += await RecordAdmissionAsync(admissionId, now, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Census of admission {AdmissionId} failed; it is retried at the next run.", admissionId);
+            }
+            finally
+            {
+                _db.ChangeTracker.Clear();
+            }
         }
 
         await _dispatcher.FlushPendingAsync(ct);
         return recorded;
+    }
+
+    private async Task<int> RecordAdmissionAsync(Guid admissionId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        await InpatientLocks.LockAdmissionAsync(_db, admissionId, ct);
+        var admission = await _db.Admissions.Include(a => a.Stays).FirstAsync(a => a.Id == admissionId, ct);
+        if (!admission.IsOpen)
+            return 0;
+
+        var settings = await SetupEndpoints.LoadSettingsAsync(_db, admission.TenantId, ct);
+        var count = (await _charges.RecordStayDaysAsync(_db, admission, settings, now, 0, ct)).Count;
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return count;
     }
 }
 

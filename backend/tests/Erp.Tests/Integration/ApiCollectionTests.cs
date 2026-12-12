@@ -150,6 +150,7 @@ public partial class ApiCollectionTests
                      "POST /api/core/auth/login", "POST /api/core/auth/refresh", "POST /api/hospital-bookings/bookings/online",
                      "POST /api/hospital-bookings/bookings/walk-in", "POST /api/hospital-bookings/schedules/slots/{slotId:guid}/hold",
                      "POST /api/hospital-bookings/bookings/{id:guid}/cancel", "POST /api/hospital-bookings/bookings/{id:guid}/desk-refund",
+                     "POST /api/hospital-bookings/bookings/{id:guid}/desk-refund/approval-codes",
                      "POST /api/tenant/payments/{paymentId:guid}/approve-refund", "POST /api/tenant/payments/{paymentId:guid}/approval-codes",
                      "POST /api/consultations", "POST /api/consultations/{id:guid}/accept", "POST /api/consultations/{id:guid}/approve-fee",
                      "POST /api/core/payments/checkout", "POST /api/consultations/{id:guid}/start-video", "POST /api/consultations/{id:guid}/join-video", "POST /api/consultations/{id:guid}/prescriptions",

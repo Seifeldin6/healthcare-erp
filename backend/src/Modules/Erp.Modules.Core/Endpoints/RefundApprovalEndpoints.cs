@@ -188,7 +188,7 @@ public static class RefundApprovalEndpoints
         if (payment.Status is not (PaymentStatus.RefundPending or PaymentStatus.RequiresManualReview))
             return Results.Conflict(ErrorResponse.Conflict($"Payment cannot be refunded from status '{payment.Status}'.", code: "INVALID_PAYMENT_STATE", traceId: traceId));
 
-        var issued = await approvalCodes.IssueAsync(payment, tenantId, issuer, ct);
+        var issued = await approvalCodes.IssueAsync(tenantId, new RefundApprovalTarget(RefundApprovalTargets.GatewayPayment, payment.Id), issuer, ct);
         return Results.Created(
             $"/api/tenant/payments/{paymentId}/approval-codes/{issued.CodeId}",
             new RefundApprovalCodeResponse(issued.CodeId, paymentId, issued.Code, issued.ExpiresAtUtc));

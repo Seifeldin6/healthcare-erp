@@ -251,6 +251,8 @@ public sealed class NotificationEventHandlers :
             reason = notification.CancellationReason
         });
 
+        // The free-text reason reaches only the guardian who sent a dependent's request; other linked guardians are told
+        // without it.
         await _patients.DispatchConsultationAsync(
             notification.ConsultationId,
             notification.PatientId,
@@ -259,7 +261,15 @@ public sealed class NotificationEventHandlers :
             $"Your consultation was cancelled. Reason: {notification.CancellationReason}",
             name => $"The consultation for {name} was cancelled. Reason: {notification.CancellationReason}",
             metadata,
-            ct);
+            ct,
+            name => $"The consultation for {name} was cancelled.",
+            JsonSerializer.Serialize(new
+            {
+                consultationId = notification.ConsultationId,
+                tenantId = notification.TenantId,
+                isRefundEligible = notification.IsRefundEligible,
+                cancelledByRole = notification.CancelledByRole
+            }));
 
         if (notification.ConsultantUserId.HasValue && notification.ConsultantUserId.Value != Guid.Empty)
         {
@@ -458,7 +468,9 @@ public sealed class NotificationEventHandlers :
             $"Your consultation request was cancelled by the system. Reason: {notification.Reason}",
             name => $"The consultation request for {name} was cancelled by the system. Reason: {notification.Reason}",
             metadata,
-            ct);
+            ct,
+            name => $"The consultation request for {name} was cancelled by the system.",
+            JsonSerializer.Serialize(new { consultationId = notification.ConsultationId }));
 
         if (notification.ConsultantUserId.HasValue && notification.ConsultantUserId.Value != Guid.Empty)
         {

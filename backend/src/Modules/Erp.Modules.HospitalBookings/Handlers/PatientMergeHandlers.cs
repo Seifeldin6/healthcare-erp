@@ -3,6 +3,7 @@ using Erp.Modules.HospitalBookings.Entities;
 using Erp.Modules.HospitalBookings.Enums;
 using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Patients;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,6 +34,11 @@ public sealed class PatientMergeHandlers :
             var centers = _db.HospitalCenters.IgnoreQueryFilters().Where(h => h.TenantId == notification.TenantId).Select(h => h.Id);
             var source = notification.SourcePatientId;
             var target = notification.TargetPatientId;
+
+            // A merge retried after the TenantAdmin undid it finds the undo's marker and moves nothing.
+            await PatientRecordMoves.LockMergeAsync(_db, notification.MergeId, token);
+            if (await IsUndoneAsync(notification.MergeId, token))
+                return;
 
             var bookingIds = await _db.Bookings.IgnoreQueryFilters()
                 .Where(b => b.PatientId == source && centers.Contains(b.HospitalCenterId))
@@ -68,6 +74,15 @@ public sealed class PatientMergeHandlers :
         => _db.HandleOnceAsync(notification, nameof(PatientMergeHandlers), async token =>
         {
             var now = DateTimeOffset.UtcNow;
+            await PatientRecordMoves.LockMergeAsync(_db, notification.MergeId, token);
+            if (!await IsUndoneAsync(notification.MergeId, token))
+            {
+                var marker = PatientMergeMove.Record(notification.MergeId, PatientRecordMoves.MergeUndoneMarker, notification.MergeId,
+                    notification.SourcePatientId, notification.TargetPatientId, now);
+                marker.Revert(now);
+                _db.PatientMergeMoves.Add(marker);
+            }
+
             var moves = await _db.PatientMergeMoves.Where(m => m.MergeId == notification.MergeId && m.RevertedAtUtc == null).ToListAsync(token);
             if (moves.Count == 0)
                 return;
@@ -94,4 +109,7 @@ public sealed class PatientMergeHandlers :
                     notes: $"Patient merge {notification.MergeId} undone; the booking moved back to the original patient record."));
             }
         }, ct);
+
+    private Task<bool> IsUndoneAsync(Guid mergeId, CancellationToken ct)
+        => _db.PatientMergeMoves.AnyAsync(m => m.MergeId == mergeId && m.EntityType == PatientRecordMoves.MergeUndoneMarker, ct);
 }

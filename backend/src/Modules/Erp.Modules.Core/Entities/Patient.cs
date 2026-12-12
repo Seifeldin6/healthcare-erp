@@ -8,10 +8,6 @@ public class Patient : BaseEntity
 {
     public Guid UserId { get; private set; }
 
-    // The plaintext national ID of rows written before task 15b. The startup backfill encrypts and hashes it and then
-    // clears it; nothing writes it any more.
-    public string? LegacyNationalId { get; private set; }
-
     // Identity numbers are stored encrypted (IFieldEncryptor) with a keyed lookup hash for exact search and uniqueness, and
     // the last four characters for masked display. An Egyptian has a national ID; a foreigner a passport number with its
     // nationality; a child registered as a dependent may have neither.
@@ -105,23 +101,6 @@ public class Patient : BaseEntity
         PassportNumberKeyId = passportNumber.KeyId;
         PassportNumberHash = passportNumber.LookupHash;
         PassportNumberLast4 = passportNumber.Last4;
-        UpdatedAt = DateTimeOffset.UtcNow;
-    }
-
-    // Backfill of a legacy row. A legacy number whose hash another patient already holds (two spellings of one number
-    // written before normalization) keeps its ciphertext without a lookup hash, so the unique index holds; the backfill
-    // logs it for review.
-    public void ReplaceLegacyNationalId(ProtectedIdentifier? nationalId, bool keepLookupHash)
-    {
-        if (nationalId is not null)
-        {
-            NationalIdCiphertext = nationalId.Ciphertext;
-            NationalIdKeyId = nationalId.KeyId;
-            NationalIdHash = keepLookupHash ? nationalId.LookupHash : null;
-            NationalIdLast4 = nationalId.Last4;
-        }
-
-        LegacyNationalId = null;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 

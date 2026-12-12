@@ -87,4 +87,7 @@ public sealed class UserLookupService : IUserLookupService
 
         return rows.ToDictionary(r => r.Id, r => new PatientBasicInfo(r.Id, r.FullName, r.Gender.ToString(), r.DateOfBirth, r.FileNumber));
     }
+
+    public Task<bool> IsPatientMergedAsync(Guid patientId, CancellationToken ct = default)
+        => _db.Patients.AsNoTracking().AnyAsync(p => p.Id == patientId && p.MergedIntoPatientId != null, ct);
 }

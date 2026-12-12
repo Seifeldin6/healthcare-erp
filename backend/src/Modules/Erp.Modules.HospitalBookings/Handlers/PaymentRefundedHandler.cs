@@ -32,6 +32,7 @@ public sealed class PaymentRefundedHandler : INotificationHandler<PaymentRefunde
                         b.PaymentStatus == BookingPaymentStatus.RefundPending)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(b => b.PaymentStatus, BookingPaymentStatus.Refunded)
+                .SetProperty(b => b.RefundedAtUtc, notification.RefundedAtUtc)
                 .SetProperty(b => b.UpdatedAt, notification.RefundedAtUtc), ct);
         if (refunded == 0)
             return;

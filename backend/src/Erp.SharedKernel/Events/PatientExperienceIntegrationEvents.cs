@@ -2,15 +2,19 @@ using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
-// Core to HospitalBookings: the source patient's records at the merging tenant now belong to the target patient. The
-// receiving module records every row it moves, so the undo event moves exactly those rows back.
+// Core to every module holding patient records: the source patient's records at the merging tenant now belong to the
+// target patient. The receiving module records every row it moves, so the undo event moves exactly those rows back.
+// KeptSourceAdmissionIds are the source's open admissions when the target also had one at merge time: Inpatient leaves
+// them on the source and Accounting leaves their charges and account entries there too (null on messages written before
+// the field existed).
 public sealed record PatientsMergedIntegrationEvent(
     Guid MergeId,
     Guid TenantId,
     Guid SourcePatientId,
     Guid TargetPatientId,
     Guid MergedByUserId,
-    DateTimeOffset MergedAtUtc) : IntegrationEvent;
+    DateTimeOffset MergedAtUtc,
+    IReadOnlyList<Guid>? KeptSourceAdmissionIds = null) : IntegrationEvent;
 
 public sealed record PatientMergeUndoneIntegrationEvent(
     Guid MergeId,
@@ -28,6 +32,15 @@ public sealed record OnlineBookingConfirmedIntegrationEvent(
     Guid TenantId,
     Guid? BookedByUserId,
     DateTimeOffset ConfirmedAtUtc) : IntegrationEvent;
+
+// HospitalBookings to Core: the desk recorded a walk-in. When the patient has not approved the tenant for cross-tenant
+// history, Core tells the patient (and linked guardians) in the app how to approve it.
+public sealed record WalkInBookingRecordedIntegrationEvent(
+    Guid BookingId,
+    Guid PatientId,
+    Guid TenantId,
+    Guid HospitalCenterId,
+    DateTimeOffset RecordedAtUtc) : IntegrationEvent;
 
 // HospitalBookings to Core: a reminder is due for a confirmed booking. The tokens are signed, single-purpose links bound
 // to this booking (confirm attendance, cancel under the normal refund rules) that expire at the scheduled start.

@@ -109,6 +109,8 @@ public class ErpTestWebApplicationFactory : WebApplicationFactory<Program>, IAsy
                 ["Reporting:BackgroundEnabled"] = "false",
                 // Tests run the appointment reminder sweep themselves.
                 ["HospitalBookings:RemindersBackgroundEnabled"] = "false",
+                // Tests run the legal version notifier themselves.
+                ["Legal:NotificationsBackgroundEnabled"] = "false",
                 // Every test client shares one address; the limit itself is tested on a host with a small value.
                 ["RateLimiting:BookingLinkPermitLimit"] = "100000",
                 ["RateLimiting:QueueDisplayPermitLimit"] = "100000",

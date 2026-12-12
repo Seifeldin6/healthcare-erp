@@ -71,9 +71,36 @@ public static class LegalDocumentSeeder
             .Where(v => documentsWithoutPublication.Contains(v.LegalDocumentId) && v.Status == LegalVersionStatus.Draft && v.IsPlaceholder && v.VersionNumber == 1)
             .ToListAsync(ct);
         foreach (var draft in drafts)
-            draft.Publish(SystemActor.UserId, "Development placeholder published at startup.", null, requiresReacceptance: true, now);
+            draft.Publish(SystemActor.UserId, "Development placeholder published at startup.", null, requiresReacceptance: true, now, notifyUsers: false);
 
         await db.SaveChangesAsync(ct);
+    }
+
+    // Placeholder versions in force or upcoming. Outside Development startup refuses to run with any, so users are never
+    // asked to accept a text that has no legal effect; the operator either publishes lawyer-drafted versions first (in a
+    // Development copy) or starts once with Legal:RetirePublishedPlaceholders=true, which retires them (audited).
+    public static Task<int> PublishedPlaceholderCountAsync(CoreDbContext db, CancellationToken ct = default)
+        => db.LegalDocumentVersions.AsNoTracking().CountAsync(v => v.IsPlaceholder && v.Status == LegalVersionStatus.Published, ct);
+
+    public static async Task<int> RetirePublishedPlaceholdersAsync(CoreDbContext db, CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var published = await db.LegalDocumentVersions
+            .Where(v => v.IsPlaceholder && v.Status == LegalVersionStatus.Published)
+            .ToListAsync(ct);
+        foreach (var version in published)
+        {
+            version.Retire(now);
+            db.AuditLogs.Add(AuditLog.Create(
+                SystemActor.UserId, null, ModuleNames.Core, nameof(LegalDocumentVersion), version.Id.ToString(),
+                AuditActionType.RetireLegalPlaceholder,
+                System.Text.Json.JsonSerializer.Serialize(new { Status = nameof(LegalVersionStatus.Published) }),
+                System.Text.Json.JsonSerializer.Serialize(new { Status = nameof(LegalVersionStatus.Retired), version.LegalDocumentId, version.VersionNumber }),
+                "Placeholder legal text retired at startup outside Development (Legal:RetirePublishedPlaceholders)."));
+        }
+
+        await db.SaveChangesAsync(ct);
+        return published.Count;
     }
 
     // Audiences that accept documents but have no version in force yet; logged as a startup warning outside Development.

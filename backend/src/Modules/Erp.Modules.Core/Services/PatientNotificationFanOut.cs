@@ -26,7 +26,9 @@ public sealed class PatientNotificationFanOut
     }
 
     // Consultation notifications fan out only for a consultation a guardian requested for a dependent; an adult's own
-    // consultation (even one with a guardian link) stays private to the patient.
+    // consultation (even one with a guardian link) stays private to the patient. Free text written in the consultation (a
+    // cancellation or expiry reason) goes only to the acting guardian: when otherGuardianMessage is given, every other
+    // linked guardian gets that text and otherGuardianMetadataJson instead.
     public async Task DispatchConsultationAsync(
         Guid consultationId,
         Guid patientId,
@@ -35,12 +37,15 @@ public sealed class PatientNotificationFanOut
         string message,
         Func<string, string> guardianMessage,
         string metadataJson,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<string, string>? otherGuardianMessage = null,
+        string? otherGuardianMetadataJson = null)
     {
         var target = await _consultations.GetConsultationPaymentTargetAsync(consultationId, ct);
-        if (target?.ActingGuardianPatientId is not null)
+        if (target?.ActingGuardianPatientId is { } actingGuardianPatientId)
         {
-            await DispatchAsync(patientId, type, title, message, guardianMessage, metadataJson, ct);
+            await DispatchAsync(patientId, type, title, message, guardianMessage, metadataJson, ct,
+                otherGuardianMessage is null ? null : actingGuardianPatientId, otherGuardianMessage, otherGuardianMetadataJson);
             return;
         }
 
@@ -55,6 +60,8 @@ public sealed class PatientNotificationFanOut
             await _dispatcher.DispatchAsync(userId.Value, type, title, message, metadataJson, ct);
     }
 
+    // With fullTextGuardianPatientId set, only that guardian gets guardianMessage and metadataJson; every other linked
+    // guardian gets otherGuardianMessage and otherGuardianMetadataJson.
     public async Task DispatchAsync(
         Guid patientId,
         string type,
@@ -62,7 +69,10 @@ public sealed class PatientNotificationFanOut
         string message,
         Func<string, string> guardianMessage,
         string metadataJson,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? fullTextGuardianPatientId = null,
+        Func<string, string>? otherGuardianMessage = null,
+        string? otherGuardianMetadataJson = null)
     {
         if (patientId == Guid.Empty)
             return;
@@ -77,19 +87,26 @@ public sealed class PatientNotificationFanOut
 
         await _dispatcher.DispatchAsync(patient.UserId, type, title, message, metadataJson, ct);
 
-        var guardianUserIds = await (from g in _db.PatientGuardianships.AsNoTracking()
-                                     join p in _db.Patients.AsNoTracking() on g.GuardianPatientId equals p.Id
-                                     where g.DependentPatientId == patientId && g.EndedAtUtc == null && !p.IsDeleted && p.UserId != patient.UserId
-                                     select p.UserId)
+        var guardians = await (from g in _db.PatientGuardianships.AsNoTracking()
+                               join p in _db.Patients.AsNoTracking() on g.GuardianPatientId equals p.Id
+                               where g.DependentPatientId == patientId && g.EndedAtUtc == null && !p.IsDeleted && p.UserId != patient.UserId
+                               select new { PatientId = p.Id, p.UserId })
             .Distinct()
             .ToListAsync(ct);
-        if (guardianUserIds.Count == 0)
+        if (guardians.Count == 0)
             return;
 
-        var guardianText = guardianMessage(FirstName(patient.FullName));
+        var firstName = FirstName(patient.FullName);
+        var guardianText = guardianMessage(firstName);
         var guardianMetadata = WithDependent(metadataJson, patientId);
-        foreach (var guardianUserId in guardianUserIds)
-            await _dispatcher.DispatchAsync(guardianUserId, type, title, guardianText, guardianMetadata, ct);
+        var redact = fullTextGuardianPatientId is not null && otherGuardianMessage is not null;
+        var otherText = redact ? otherGuardianMessage!(firstName) : guardianText;
+        var otherMetadata = redact ? WithDependent(otherGuardianMetadataJson ?? "{}", patientId) : guardianMetadata;
+        foreach (var userId in guardians.GroupBy(g => g.UserId).Select(g => g.Key))
+        {
+            var fullText = !redact || guardians.Any(g => g.UserId == userId && g.PatientId == fullTextGuardianPatientId);
+            await _dispatcher.DispatchAsync(userId, type, title, fullText ? guardianText : otherText, fullText ? guardianMetadata : otherMetadata, ct);
+        }
     }
 
     public static Guid? DependentOf(string? metadataJson)

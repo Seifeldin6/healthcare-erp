@@ -98,7 +98,7 @@ public sealed class MediaFileService : IMediaFileService
             return Fail<MediaUploadTicket>(StorageUnavailable());
         }
 
-        return MediaResult<MediaUploadTicket>.Ok(new MediaUploadTicket(file.Id, link.Url, link.Method, link.Headers, link.ExpiresAtUtc, request.SizeBytes, ToInfo(file)));
+        return MediaResult<MediaUploadTicket>.Ok(new MediaUploadTicket(file.Id, link.Url, link.Method, link.Headers, link.ExpiresAtUtc, request.SizeBytes, ToInfo(file), request.SizeBytes));
     }
 
     public async Task<MediaResult<MediaFileInfo>> ConfirmUploadAsync(MediaScope scope, Guid fileId, Guid userId, CancellationToken ct)

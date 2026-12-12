@@ -37,20 +37,37 @@ public sealed class PatientMergeHandlers :
         {
             var now = DateTimeOffset.UtcNow;
             var (merge, source, target) = (notification.MergeId, notification.SourcePatientId, notification.TargetPatientId);
+            if (!await PatientRecordMoves.MayApplyMergeAsync(_db, merge, token))
+                return;
 
-            // One open admission per patient: when both records are in hospital at once, the source's open admission (and
-            // its records) stays on the source until the desk discharges or cancels one of them.
+            // One open admission per patient: when both records were in hospital at merge time, the source's open admissions
+            // (and their records) stay on the source until the desk discharges or cancels one of them. The set fixed by Core
+            // is the one Accounting also keeps; an admission of the target recorded after the merge decision still keeps the
+            // source's open admission here, so the target never ends up with two.
+            var kept = new HashSet<Guid>(notification.KeptSourceAdmissionIds ?? []);
             var targetIsAdmitted = await _db.Admissions.AnyAsync(a => a.TenantId == notification.TenantId && a.PatientId == target &&
                                                                      (a.Status == AdmissionStatus.Admitted || a.Status == AdmissionStatus.DischargeOrdered), token);
-            var admissionIds = await _db.Admissions
-                .Where(a => a.TenantId == notification.TenantId && a.PatientId == source &&
-                            !(targetIsAdmitted && (a.Status == AdmissionStatus.Admitted || a.Status == AdmissionStatus.DischargeOrdered)))
-                .Select(a => a.Id).ToArrayAsync(token);
-            if (targetIsAdmitted && await _db.Admissions.AnyAsync(a => a.TenantId == notification.TenantId && a.PatientId == source &&
-                                                                      (a.Status == AdmissionStatus.Admitted || a.Status == AdmissionStatus.DischargeOrdered), token))
+            if (targetIsAdmitted)
             {
-                _logger.LogWarning("Patient merge {MergeId}: both patients have an open admission; the source's open admission was not moved.", merge);
+                var openOnSource = await _db.Admissions
+                    .Where(a => a.TenantId == notification.TenantId && a.PatientId == source &&
+                                (a.Status == AdmissionStatus.Admitted || a.Status == AdmissionStatus.DischargeOrdered))
+                    .Select(a => a.Id).ToListAsync(token);
+                foreach (var id in openOnSource.Where(id => !kept.Contains(id)))
+                {
+                    kept.Add(id);
+                    if (notification.KeptSourceAdmissionIds is not null)
+                        _logger.LogWarning("Patient merge {MergeId}: the target was admitted after the merge decision; admission {AdmissionId} stays on the source while its charges moved.", merge, id);
+                }
             }
+
+            if (kept.Count > 0)
+                _logger.LogWarning("Patient merge {MergeId}: both patients have an open admission; the source's open admission was not moved.", merge);
+
+            var keptIds = kept.ToArray();
+            var admissionIds = await _db.Admissions
+                .Where(a => a.TenantId == notification.TenantId && a.PatientId == source && !keptIds.Contains(a.Id))
+                .Select(a => a.Id).ToArrayAsync(token);
 
             var requestIds = await _db.AdmissionRequests
                 .Where(r => r.TenantId == notification.TenantId && r.PatientId == source && (r.AdmissionId == null || admissionIds.Contains(r.AdmissionId.Value)))
@@ -74,5 +91,5 @@ public sealed class PatientMergeHandlers :
 
     public Task Handle(PatientMergeUndoneIntegrationEvent notification, CancellationToken ct)
         => _db.HandleOnceAsync(notification, nameof(PatientMergeHandlers),
-            token => PatientRecordMoves.RevertAsync(_db, notification.MergeId, MovedTypes, DateTimeOffset.UtcNow, token), ct);
+            token => PatientRecordMoves.RevertAsync(_db, notification.MergeId, notification.SourcePatientId, notification.TargetPatientId, MovedTypes, DateTimeOffset.UtcNow, token), ct);
 }

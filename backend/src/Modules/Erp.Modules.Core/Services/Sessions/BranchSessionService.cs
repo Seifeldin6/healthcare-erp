@@ -165,12 +165,14 @@ public sealed class BranchSessionSweeper
     private readonly CoreDbContext _db;
     private readonly SessionValidator _validator;
     private readonly SessionOptions _options;
+    private readonly ILogger<BranchSessionSweeper> _logger;
 
-    public BranchSessionSweeper(CoreDbContext db, SessionValidator validator, IOptions<SessionOptions> options)
+    public BranchSessionSweeper(CoreDbContext db, SessionValidator validator, IOptions<SessionOptions> options, ILogger<BranchSessionSweeper> logger)
     {
         _db = db;
         _validator = validator;
         _options = options.Value;
+        _logger = logger;
     }
 
     public async Task<int> SweepAsync(DateTimeOffset utcNow, CancellationToken ct)
@@ -191,8 +193,20 @@ public sealed class BranchSessionSweeper
                 .SetProperty(s => s.EndReason, SessionEndReason.Expired)
                 .SetProperty(s => s.UpdatedAt, utcNow), ct);
 
+        // The sessions already ended in the database; a cache that cannot be cleared for one of them is logged and never
+        // stops the others (the cached state expires on its own).
         foreach (var id in idle)
-            await _validator.InvalidateSessionAsync(id, ct);
+        {
+            try
+            {
+                await _validator.InvalidateSessionAsync(id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "The cached state of ended session {SessionId} could not be cleared.", id);
+            }
+        }
+
         return ended;
     }
 }

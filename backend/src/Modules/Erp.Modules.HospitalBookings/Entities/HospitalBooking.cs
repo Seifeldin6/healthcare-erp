@@ -52,6 +52,9 @@ public class HospitalBooking : BaseEntity
     public Guid? RefundCashDrawerShiftId { get; private set; }
     public DateTimeOffset? DeskRefundedAtUtc { get; private set; }
 
+    // When the refund was completed: at the gateway (the refund event from Core) or handed out at the desk.
+    public DateTimeOffset? RefundedAtUtc { get; private set; }
+
     public bool IsFreeFollowUp { get; private set; }
     public Guid? FollowUpOfBookingId { get; private set; }
     public uint RowVersion { get; private set; }
@@ -258,18 +261,14 @@ public class HospitalBooking : BaseEntity
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    public void MarkRefunded()
-    {
-        PaymentStatus = BookingPaymentStatus.Refunded;
-        UpdatedAt = DateTimeOffset.UtcNow;
-    }
-
     public void MarkRefundedAtDesk(Guid? cashDrawerShiftId = null)
     {
+        var now = DateTimeOffset.UtcNow;
         PaymentStatus = BookingPaymentStatus.RefundedAtDesk;
         RefundCashDrawerShiftId = cashDrawerShiftId;
-        DeskRefundedAtUtc = DateTimeOffset.UtcNow;
-        UpdatedAt = DateTimeOffset.UtcNow;
+        DeskRefundedAtUtc = now;
+        RefundedAtUtc = now;
+        UpdatedAt = now;
     }
 
     public void AssignReceipt(long sequence, string? provisionalReference)

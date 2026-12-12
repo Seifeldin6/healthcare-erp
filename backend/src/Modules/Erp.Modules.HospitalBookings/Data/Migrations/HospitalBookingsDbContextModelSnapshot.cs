@@ -668,6 +668,9 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.Property<Guid?>("RefundCashDrawerShiftId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("RefundedAtUtc")
+                        .HasColumnType("timestamptz");
+
                     b.Property<DateTimeOffset?>("ReminderSentAtUtc")
                         .HasColumnType("timestamptz");
 

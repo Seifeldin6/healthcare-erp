@@ -56,6 +56,7 @@ public class HospitalBookingConfiguration : IEntityTypeConfiguration<HospitalBoo
         builder.Property(b => b.ReceiptNumber).HasMaxLength(32);
         builder.Property(b => b.ProvisionalReceiptReference).HasMaxLength(64);
         builder.Property(b => b.DeskRefundedAtUtc).HasColumnType("timestamptz");
+        builder.Property(b => b.RefundedAtUtc).HasColumnType("timestamptz");
         builder.Property(b => b.IsFreeFollowUp).IsRequired().HasDefaultValue(false);
         builder.Property(b => b.RowVersion).IsRowVersion();
         builder.Property(b => b.IsDeleted).IsRequired();

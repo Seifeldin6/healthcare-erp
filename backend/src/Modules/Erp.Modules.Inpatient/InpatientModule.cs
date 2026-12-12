@@ -29,6 +29,7 @@ public static class InpatientModule
         services.AddScoped<InpatientCharges>();
         services.AddScoped<StayCensusRunner>();
         services.AddScoped<Erp.SharedKernel.Interfaces.ICashDrawerCollectionSource, InpatientCashDrawerSource>();
+        services.AddScoped<Erp.SharedKernel.Interfaces.IOpenAdmissionReader, OpenAdmissionReader>();
         services.AddHostedService<StayCensusService>();
         services.AddOutboxStore<InpatientDbContext>(ModuleNames.Inpatient);
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(InpatientModule).Assembly));

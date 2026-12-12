@@ -2,14 +2,17 @@ using Erp.SharedKernel.Entities;
 
 namespace Erp.Modules.Core.Entities;
 
-// A short-lived, single-use code that lets Reception approve one specific refund. Only the hash is stored.
+// A short-lived, single-use code that lets Reception approve one specific refund: a gateway payment, a desk refund of a
+// booking, or a deposit refund of an exact amount (RefundApprovalTargets). Only the hash is stored.
 public class RefundApprovalCode : BaseEntity
 {
     public const int LifetimeMinutes = 5;
     public const int MaxFailedAttempts = 5;
 
     public Guid TenantId { get; private set; }
-    public Guid PaymentId { get; private set; }
+    public string TargetType { get; private set; } = string.Empty;
+    public Guid TargetId { get; private set; }
+    public decimal? Amount { get; private set; }
     public string CodeHash { get; private set; } = string.Empty;
     public Guid IssuedByUserId { get; private set; }
     public DateTimeOffset ExpiresAtUtc { get; private set; }
@@ -22,7 +25,9 @@ public class RefundApprovalCode : BaseEntity
 
     public static RefundApprovalCode Create(
         Guid tenantId,
-        Guid paymentId,
+        string targetType,
+        Guid targetId,
+        decimal? amount,
         string codeHash,
         Guid issuedByUserId,
         DateTimeOffset issuedAtUtc)
@@ -30,7 +35,9 @@ public class RefundApprovalCode : BaseEntity
         return new RefundApprovalCode
         {
             TenantId = tenantId,
-            PaymentId = paymentId,
+            TargetType = targetType,
+            TargetId = targetId,
+            Amount = amount,
             CodeHash = codeHash,
             IssuedByUserId = issuedByUserId,
             ExpiresAtUtc = issuedAtUtc.AddMinutes(LifetimeMinutes),

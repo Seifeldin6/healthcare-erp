@@ -76,25 +76,49 @@ public sealed class ReportJobRunner
         _logger = logger;
     }
 
+    // Each due schedule is claimed and run in its own transaction. One that fails is logged, skipped for the rest of this
+    // pass and retried at the next one (it stays due); it never stops the other schedules.
     public async Task<int> RunDueSchedulesAsync(DateTimeOffset now, CancellationToken ct)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
-        var due = await _db.ReportSchedules
-            .FromSql($"""
-                SELECT * FROM core.report_schedules
-                WHERE "IsActive" AND NOT "IsDeleted" AND "NextRunAtUtc" <= {now}
-                ORDER BY "NextRunAtUtc"
-                LIMIT {Math.Max(1, _options.SchedulesPerPass)}
-                FOR UPDATE SKIP LOCKED
-                """)
-            .ToListAsync(ct);
+        var failed = new List<Guid>();
+        var ran = 0;
+        for (var i = 0; i < Math.Max(1, _options.SchedulesPerPass); i++)
+        {
+            Guid? scheduleId = null;
+            try
+            {
+                await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+                var excluded = failed.ToArray();
+                var schedule = (await _db.ReportSchedules
+                    .FromSql($"""
+                        SELECT * FROM core.report_schedules
+                        WHERE "IsActive" AND NOT "IsDeleted" AND "NextRunAtUtc" <= {now} AND NOT ("Id" = ANY({excluded}))
+                        ORDER BY "NextRunAtUtc", "Id"
+                        LIMIT 1
+                        FOR UPDATE SKIP LOCKED
+                        """)
+                    .ToListAsync(ct)).FirstOrDefault();
+                if (schedule is null)
+                    break;
 
-        foreach (var schedule in due)
-            await RunScheduleAsync(schedule, now, ct);
+                scheduleId = schedule.Id;
+                await RunScheduleAsync(schedule, now, ct);
+                await _db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+                ran++;
+            }
+            catch (Exception ex) when (scheduleId is { } id && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+            {
+                _logger.LogError(ex, "Report schedule {ScheduleId} failed; it is retried at the next pass.", id);
+                failed.Add(id);
+            }
+            finally
+            {
+                _db.ChangeTracker.Clear();
+            }
+        }
 
-        await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
-        return due.Count;
+        return ran;
     }
 
     private async Task RunScheduleAsync(ReportSchedule schedule, DateTimeOffset now, CancellationToken ct)

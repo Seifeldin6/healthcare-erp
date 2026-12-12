@@ -120,7 +120,9 @@ public sealed class ExpiredSlotCleanupService : BackgroundService
     }
 
     // A request that was never answered, never approved or never paid within its window (1 to 72 hours, ExpiresAtUtc) is
-    // expired here, so it stops granting clinical-summary access and can no longer be paid.
+    // expired here, so it stops granting clinical-summary access and can no longer be paid. Each request is expired in its
+    // own transaction: one that fails (a concurrent accept, payment or cancellation, or a database error) is logged and
+    // retried at the next run, and never stops the others.
     internal async Task<int> ExpireUnansweredRequestsAsync(CancellationToken ct)
     {
         using var collector = IntegrationEventCollector.BeginScope();
@@ -128,58 +130,79 @@ public sealed class ExpiredSlotCleanupService : BackgroundService
         var db = scope.ServiceProvider.GetRequiredService<ConsultationsDbContext>();
         var now = DateTimeOffset.UtcNow;
 
-        var expired = await db.Consultations
-            .Where(c => !c.IsDeleted &&
-                        c.ExpiresAtUtc <= now &&
-                        (c.Status == ConsultationStatus.Pending ||
-                         c.Status == ConsultationStatus.PendingApproval ||
-                         c.Status == ConsultationStatus.AwaitingFeeApproval ||
-                         c.Status == ConsultationStatus.AcceptedAwaitingPayment))
+        var dueIds = await db.Consultations.AsNoTracking()
+            .Where(c => !c.IsDeleted && c.ExpiresAtUtc <= now && ExpirableStatuses.Contains(c.Status))
             .OrderBy(c => c.ExpiresAtUtc)
+            .ThenBy(c => c.Id)
             .Take(500)
+            .Select(c => c.Id)
             .ToListAsync(ct);
 
-        if (expired.Count == 0)
-            return 0;
-
-        var profileIds = expired.Select(c => c.ConsultantProfileId).Distinct().ToArray();
-        var consultantUsers = await db.ConsultantProfiles
-            .AsNoTracking()
-            .Where(p => profileIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => p.UserId, ct);
-
-        var consultationIds = expired.Select(c => c.Id).ToArray();
-        var heldSlots = await db.AvailabilitySlots
-            .Where(s => !s.IsDeleted && s.ConsultationId != null && consultationIds.Contains(s.ConsultationId.Value) && s.Status == SlotStatus.Held)
-            .ToListAsync(ct);
-
-        foreach (var consultation in expired)
+        var expiredCount = 0;
+        foreach (var consultationId in dueIds)
         {
-            consultation.Expire();
-            await ConsultationEndpoints.CloseChatRoomAsync(db, consultation.Id, ct);
-            db.AddIntegrationEvent(new ConsultationExpiredIntegrationEvent(
-                consultation.Id,
-                consultation.PatientId,
-                consultantUsers.TryGetValue(consultation.ConsultantProfileId, out var userId) ? userId : null,
-                RequestExpiredReason,
-                now));
+            try
+            {
+                if (await ExpireRequestAsync(db, consultationId, now, ct))
+                    expiredCount++;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent accept, payment or cancellation touched the row; the next run retries with fresh state.
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogError(ex, "Consultation request {ConsultationId} could not be expired; it is retried at the next run.", consultationId);
+            }
+            finally
+            {
+                db.ChangeTracker.Clear();
+            }
         }
 
+        if (expiredCount > 0)
+            await scope.ServiceProvider.GetRequiredService<IIntegrationEventDispatcher>().FlushPendingAsync(ct);
+        return expiredCount;
+    }
+
+    private static readonly ConsultationStatus[] ExpirableStatuses =
+    [
+        ConsultationStatus.Pending,
+        ConsultationStatus.PendingApproval,
+        ConsultationStatus.AwaitingFeeApproval,
+        ConsultationStatus.AcceptedAwaitingPayment
+    ];
+
+    private static async Task<bool> ExpireRequestAsync(ConsultationsDbContext db, Guid consultationId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var consultation = await db.Consultations
+            .FirstOrDefaultAsync(c => c.Id == consultationId && !c.IsDeleted && c.ExpiresAtUtc <= now && ExpirableStatuses.Contains(c.Status), ct);
+        if (consultation is null)
+            return false;
+
+        var consultantUserId = await db.ConsultantProfiles.AsNoTracking()
+            .Where(p => p.Id == consultation.ConsultantProfileId)
+            .Select(p => (Guid?)p.UserId)
+            .FirstOrDefaultAsync(ct);
+        var heldSlots = await db.AvailabilitySlots
+            .Where(s => !s.IsDeleted && s.ConsultationId == consultationId && s.Status == SlotStatus.Held)
+            .ToListAsync(ct);
+
+        consultation.Expire();
+        await ConsultationEndpoints.CloseChatRoomAsync(db, consultation.Id, ct);
+        db.AddIntegrationEvent(new ConsultationExpiredIntegrationEvent(
+            consultation.Id,
+            consultation.PatientId,
+            consultantUserId,
+            RequestExpiredReason,
+            now));
         foreach (var slot in heldSlots)
             slot.Release();
 
-        try
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            // A concurrent accept, payment or cancellation touched one of these rows; the next run retries with fresh state.
-            return 0;
-        }
-
-        await scope.ServiceProvider.GetRequiredService<IIntegrationEventDispatcher>().FlushPendingAsync(ct);
-        return expired.Count;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return true;
     }
 
     private const string HoldExpiredReason = "The calendar slot hold expired before payment.";

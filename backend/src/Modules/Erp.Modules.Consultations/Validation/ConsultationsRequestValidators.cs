@@ -90,6 +90,8 @@ public sealed class CreateConsultationRequestValidator : AbstractValidator<Consu
             .InclusiveBetween(Consultation.MinDependentWeightKg, Consultation.MaxDependentWeightKg)
             .WithName("DependentWeightKg")
             .WithMessage($"The weight must be between {Consultation.MinDependentWeightKg} and {Consultation.MaxDependentWeightKg} kg.")
+            .Must(w => decimal.Round(w, 2) == w)
+            .WithMessage("The weight can have at most two decimals.")
             .When(r => r.DependentWeightKg.HasValue);
         RuleFor(r => r.DependentWeightKg)
             .Null().WithMessage("A weight is sent only with dependentPatientId.")

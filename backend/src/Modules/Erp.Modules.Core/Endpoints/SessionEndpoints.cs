@@ -2,6 +2,7 @@ using System.Text.Json;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Enums;
+using Erp.Modules.Core.Services;
 using Erp.Modules.Core.Services.Sessions;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
@@ -91,6 +92,7 @@ public static class SessionEndpoints
         CoreDbContext db,
         BranchSessionService sessions,
         IBranchDirectory branches,
+        NotificationDispatcher notifications,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -101,9 +103,24 @@ public static class SessionEndpoints
             return SessionNotFound(httpContext);
 
         var reason = currentUser.SessionId == sessionId ? SessionEndReason.SignOut : SessionEndReason.RemoteSignOut;
-        await sessions.EndAsync(sessionId, reason, revokeTokens: true, ct);
+        var ended = await sessions.EndAsync(sessionId, reason, revokeTokens: true, ct);
+        if (ended > 0 && reason == SessionEndReason.RemoteSignOut)
+            await NotifySignedOutRemotelyAsync(notifications, userId, sessionId, byTenantAdmin: false, ct);
         return Results.Ok(await LoadAsync(db, branches, sessionId, currentUser.SessionId, currentUser.TenantId, ct));
     }
+
+    // A security notice to the session's owner; it names who ended the session (the owner from another session, or the
+    // TenantAdmin), never the device key.
+    private static Task NotifySignedOutRemotelyAsync(NotificationDispatcher notifications, Guid ownerUserId, Guid sessionId, bool byTenantAdmin, CancellationToken ct)
+        => notifications.DispatchAsync(
+            ownerUserId,
+            Services.Notifications.NotificationTypeCatalog.SessionSignedOutRemotely,
+            "Session Signed Out",
+            byTenantAdmin
+                ? "Your administrator signed out one of your sessions. Sign in again on that device if you still need it."
+                : "One of your sessions was signed out from another device. If this was not you, change your password.",
+            JsonSerializer.Serialize(new { sessionId, signedOutBy = byTenantAdmin ? Roles.TenantAdmin : "Self" }),
+            ct);
 
     private static async Task<IResult> ListStaffSessions(
         Guid userId,
@@ -131,6 +148,7 @@ public static class SessionEndpoints
         CoreDbContext db,
         BranchSessionService sessions,
         IBranchDirectory branches,
+        NotificationDispatcher notifications,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -155,6 +173,9 @@ public static class SessionEndpoints
                 AuditActionType.SignOutStaffSession,
                 JsonSerializer.Serialize(new { userId, target.BranchId, Open = true }),
                 JsonSerializer.Serialize(new { Open = false, EndReason = nameof(SessionEndReason.RemoteSignOut) })));
+
+            // The notification and the audit row are saved together.
+            await NotifySignedOutRemotelyAsync(notifications, userId, sessionId, byTenantAdmin: userId != currentUser.UserId, ct);
             await db.SaveChangesAsync(ct);
         }
 

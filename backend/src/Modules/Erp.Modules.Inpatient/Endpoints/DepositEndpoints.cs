@@ -6,6 +6,7 @@ using Erp.Modules.Inpatient.Services;
 using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Events;
+using Erp.SharedKernel.Idempotency;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Payments;
@@ -19,7 +20,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Erp.Modules.Inpatient.Endpoints;
 
 // Desk deposits on an admission (TenantAdmin, Reception) with gapless per-branch receipt numbers, and deposit refunds
-// after discharge or cancellation, by the TenantAdmin or by Reception when the tenant's refund approval mode lets it.
+// after discharge or cancellation, by the TenantAdmin or by Reception when the tenant's refund approval mode lets it
+// (directly, or with an approval code bound to the admission and the amount).
 // Both are serialized per admission (advisory lock), audited, and stored in the Accounting running bill through events.
 public static class DepositEndpoints
 {
@@ -39,9 +41,19 @@ public static class DepositEndpoints
 
         group.MapPost("/admissions/{admissionId:guid}/deposit-refunds", Refund).RequireAuthorization(Policies.HospitalFrontDeskWrite).AllowWhenModuleReadOnly()
             .WithName("RefundAdmissionDeposit")
-            .WithSummary("Refunds deposit money after discharge or cancellation, at most the remaining balance minus the unpaid on-account charges of the running bill (overrideUnpaidCharges with a reason: TenantAdmin only, audited). TenantAdmin; Reception only in the ReceptionAllowed refund approval mode.")
-            .WithErrorCodes("ADMISSION_NOT_FOUND", "DEPOSIT_REFUND_NOT_ALLOWED", "DEPOSIT_REFUND_EXCEEDS_BALANCE", "DEPOSIT_REFUND_UNPAID_CHARGES", "INVALID_AMOUNT", "DUPLICATE_RESOURCE")
-            .Produces<DepositRefundResponse>(StatusCodes.Status201Created).Produces<ErrorResponse>(StatusCodes.Status403Forbidden).Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+            .WithSummary("Refunds deposit money after discharge or cancellation, at most the remaining balance minus the unpaid on-account charges of the running bill (overrideUnpaidCharges with a reason: TenantAdmin only, audited). TenantAdmin; Reception in the ReceptionAllowed refund approval mode, or in the ReceptionWithApprovalCode mode with an approval code issued for this admission and amount.")
+            .WithErrorCodes("ADMISSION_NOT_FOUND", "DEPOSIT_REFUND_NOT_ALLOWED", "DEPOSIT_REFUND_EXCEEDS_BALANCE", "DEPOSIT_REFUND_UNPAID_CHARGES", "INVALID_AMOUNT", "DUPLICATE_RESOURCE",
+                "APPROVAL_CODE_REQUIRED", "APPROVAL_CODE_LOCKED", "INVALID_APPROVAL_CODE")
+            .Produces<DepositRefundResponse>(StatusCodes.Status201Created).Produces<ErrorResponse>(StatusCodes.Status400BadRequest).Produces<ErrorResponse>(StatusCodes.Status403Forbidden).Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
+
+        group.MapPost("/admissions/{admissionId:guid}/deposit-refunds/approval-codes", IssueRefundApprovalCode).RequireAuthorization(Policies.RefundCodeIssuer).AllowWhenModuleReadOnly()
+            .WithName("IssueAdmissionDepositRefundApprovalCode")
+            .WithSummary("Issues a 6-digit approval code (5 minutes, single use) that lets Reception refund exactly this amount of the admission's deposits. TenantAdmin, or a doctor or nurse the TenantAdmin authorized.")
+            .WithErrorCodes("ADMISSION_NOT_FOUND", "DEPOSIT_REFUND_NOT_ALLOWED", "DEPOSIT_REFUND_EXCEEDS_BALANCE", "DEPOSIT_REFUND_UNPAID_CHARGES", "INVALID_AMOUNT", "APPROVAL_CODE_NOT_ENABLED")
+            // The response holds the plain approval code, which is stored only as a hash.
+            .WithoutIdempotency()
+            .Produces<DepositRefundApprovalCodeResponse>(StatusCodes.Status201Created).Produces<ErrorResponse>(StatusCodes.Status400BadRequest).Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .Produces<ErrorResponse>(StatusCodes.Status404NotFound).Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
         group.MapGet("/deposits/{depositId:guid}/receipt", Receipt).RequireAuthorization(Policies.HospitalFrontDeskWrite)
             .WithName("GetAdmissionDepositReceipt").WithErrorCodes("DEPOSIT_NOT_FOUND")
@@ -103,40 +115,43 @@ public static class DepositEndpoints
 
     private static async Task<IResult> Refund(
         Guid admissionId, RefundDepositRequest request, InpatientAccessGuard guard, InpatientDbContext db, PaymentOptions payments,
-        IRefundApprovalPolicyReader refundPolicy, IRunningBillReader runningBill, ICashDrawerDirectory cashDrawers, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        IRefundApprovalPolicyReader refundPolicy, IRefundApprovalCodes approvalCodes, IRunningBillReader runningBill, ICashDrawerDirectory cashDrawers, IAuditLogService audit,
+        IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
-        if (guard.IsReception && !await refundPolicy.CanReceptionRefundWithoutApprovalAsync(tenantId, ct))
-            return InpatientAccessGuard.Forbidden(http, "The tenant's refund approval mode lets only the TenantAdmin refund deposits.");
+
+        var needsCode = false;
+        if (guard.IsReception)
+        {
+            var rule = await refundPolicy.GetReceptionRefundRuleAsync(tenantId, ct);
+            if (rule == ReceptionRefundRule.TenantAdminOnly)
+                return InpatientAccessGuard.Forbidden(http, "The tenant's refund approval mode lets only the TenantAdmin refund deposits.");
+            needsCode = rule == ReceptionRefundRule.ApprovalCodeRequired;
+        }
+
         if (request.Id is { } clientId && await db.DepositRefunds.AnyAsync(r => r.Id == clientId, ct))
             return InpatientAccessGuard.Conflict(http, "A deposit refund with this id already exists.", "DUPLICATE_RESOURCE");
+        if (needsCode && string.IsNullOrWhiteSpace(request.ApprovalCode))
+            return InpatientAccessGuard.BadRequest(http, "An approval code is required to approve this refund.", "APPROVAL_CODE_REQUIRED");
 
         AdmissionDepositRefund refund;
-        var unpaidCharges = 0m;
+        RefundLimits limits;
         var overrode = false;
+        Guid? usedCodeId = null;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             await InpatientLocks.LockAdmissionAsync(db, admissionId, ct);
             var admission = await db.Admissions.AsNoTracking().FirstOrDefaultAsync(a => a.Id == admissionId && a.TenantId == tenantId, ct);
             if (admission is null)
                 return AdmissionEndpoints.AdmissionNotFound(http);
-            if (admission.Status is not (AdmissionStatus.Discharged or AdmissionStatus.Cancelled))
-                return InpatientAccessGuard.Conflict(http, "Deposits are refunded only after discharge or cancellation.", "DEPOSIT_REFUND_NOT_ALLOWED");
 
-            var deposited = await db.Deposits.Where(d => d.AdmissionId == admissionId).SumAsync(d => (decimal?)d.Amount, ct) ?? 0m;
-            var refunded = await db.DepositRefunds.Where(r => r.AdmissionId == admissionId).SumAsync(r => (decimal?)r.Amount, ct) ?? 0m;
-            if (request.Amount > deposited - refunded)
-                return InpatientAccessGuard.Conflict(http, $"The refund is larger than the remaining deposit balance ({deposited - refunded:0.00}).", "DEPOSIT_REFUND_EXCEEDS_BALANCE");
-
-            // The deposit is deducted from the final invoice: only what is left after the unpaid on-account charges goes
-            // back, unless the TenantAdmin overrides it with a reason (audited). Discharge itself is never blocked.
-            unpaidCharges = await runningBill.GetUnpaidOnAccountTotalAsync(tenantId, EncounterTypes.Inpatient, admissionId, ct);
-            var refundable = Math.Max(0m, deposited - refunded - unpaidCharges);
-            if (request.Amount > refundable)
+            limits = await RefundLimitsAsync(db, runningBill, tenantId, admissionId, ct);
+            var refusal = RefundRefusal(http, admission, limits, request.Amount, allowOverUnpaidCharges: request.OverrideUnpaidCharges);
+            if (refusal is not null)
+                return refusal;
+            if (request.Amount > limits.Refundable)
             {
-                if (!request.OverrideUnpaidCharges)
-                    return InpatientAccessGuard.Conflict(http, $"Unpaid charges ({unpaidCharges:0.00}) are on the running bill; at most {refundable:0.00} can be refunded.", "DEPOSIT_REFUND_UNPAID_CHARGES");
                 if (!guard.IsTenantAdmin)
                     return InpatientAccessGuard.Forbidden(http, "Only the TenantAdmin can refund a deposit over unpaid charges.");
                 overrode = true;
@@ -147,15 +162,118 @@ public static class DepositEndpoints
             db.DepositRefunds.Add(refund);
             db.AddIntegrationEvent(new PatientDepositRefundedIntegrationEvent(
                 refund.Id, refund.TenantId, refund.BranchId, refund.PatientId, refund.AdmissionId, refund.Amount, refund.Currency, refund.Method.ToString(), userId, refund.RefundedAtUtc));
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+
+            // Every rule above is checked before the code is used, so a refused refund never spends it. The code is used
+            // while the admission lock is held and given back when the refund it approved cannot be committed.
+            if (needsCode)
+            {
+                var use = await approvalCodes.UseAsync(tenantId, new RefundApprovalTarget(RefundApprovalTargets.DepositRefund, admissionId, request.Amount), request.ApprovalCode, userId, CancellationToken.None);
+                if (use.Result != RefundApprovalCodeCheck.Accepted)
+                    return ApprovalCodeRejection(http, use.Result);
+                usedCodeId = use.CodeId;
+            }
+
+            try
+            {
+                var commitToken = usedCodeId is null ? ct : CancellationToken.None;
+                await db.SaveChangesAsync(commitToken);
+                await tx.CommitAsync(commitToken);
+            }
+            catch (Exception) when (usedCodeId is not null)
+            {
+                await approvalCodes.RestoreAsync(usedCodeId.Value, userId, CancellationToken.None);
+                throw;
+            }
         }
 
-        await dispatcher.FlushPendingAsync(ct);
+        await dispatcher.FlushPendingAsync(CancellationToken.None);
         await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionDepositRefund), refund.Id.ToString(), "RefundAdmissionDeposit", null,
-            JsonSerializer.Serialize(new { refund.AdmissionId, refund.Amount, refund.Currency, Method = refund.Method.ToString(), UnpaidCharges = unpaidCharges, OverrideUnpaidCharges = overrode }), request.Reason, ct);
+            JsonSerializer.Serialize(new
+            {
+                refund.AdmissionId, refund.Amount, refund.Currency, Method = refund.Method.ToString(), UnpaidCharges = limits.UnpaidCharges, OverrideUnpaidCharges = overrode,
+                RefundedByRole = guard.Role, ApprovalCodeId = usedCodeId
+            }), request.Reason, CancellationToken.None);
         return Results.Created($"/api/v1/inpatient/admissions/{admissionId}/deposits", ToResponse(refund));
     }
+
+    private static async Task<IResult> IssueRefundApprovalCode(
+        Guid admissionId, IssueDepositRefundApprovalCodeRequest request, InpatientAccessGuard guard, InpatientDbContext db, IRunningBillReader runningBill,
+        IRefundApprovalCodes approvalCodes, HttpContext http, CancellationToken ct)
+    {
+        if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
+            return InpatientAccessGuard.NoTenant(http);
+
+        // The issuer and the mode are checked before the admission is read: the refusals below carry the deposit balance
+        // and the unpaid charges, which only a caller who may issue codes is allowed to see.
+        var issuerRejection = CodeIssueRejection(http, await approvalCodes.CheckIssuerAsync(tenantId, userId, ct));
+        if (issuerRejection is not null)
+            return issuerRejection;
+
+        var admission = await db.Admissions.AsNoTracking().FirstOrDefaultAsync(a => a.Id == admissionId && a.TenantId == tenantId, ct);
+        if (admission is null)
+            return AdmissionEndpoints.AdmissionNotFound(http);
+
+        // A code approves a refund Reception can actually record: Reception never overrides the unpaid charges.
+        var limits = await RefundLimitsAsync(db, runningBill, tenantId, admissionId, ct);
+        var refusal = RefundRefusal(http, admission, limits, request.Amount, allowOverUnpaidCharges: false);
+        if (refusal is not null)
+            return refusal;
+
+        var issued = await approvalCodes.IssueAsync(tenantId, new RefundApprovalTarget(RefundApprovalTargets.DepositRefund, admissionId, request.Amount), userId, ct);
+        issuerRejection = CodeIssueRejection(http, issued.Status);
+        if (issuerRejection is not null)
+            return issuerRejection;
+
+        return Results.Created(
+            $"/api/v1/inpatient/admissions/{admissionId}/deposit-refunds",
+            new DepositRefundApprovalCodeResponse(issued.CodeId!.Value, admissionId, request.Amount, issued.Code!, issued.ExpiresAtUtc!.Value));
+    }
+
+    private static IResult? CodeIssueRejection(HttpContext http, RefundApprovalCodeIssueStatus status)
+        => status switch
+        {
+            RefundApprovalCodeIssueStatus.IssuerNotAuthorized => InpatientAccessGuard.Forbidden(http, "You are not authorized to issue refund approval codes."),
+            RefundApprovalCodeIssueStatus.NotEnabled => InpatientAccessGuard.Conflict(http, "Approval codes are used only when the tenant's refund mode is ReceptionWithApprovalCode.", "APPROVAL_CODE_NOT_ENABLED"),
+            _ => null
+        };
+
+    private sealed record RefundLimits(decimal Balance, decimal UnpaidCharges)
+    {
+        public decimal Refundable => Math.Max(0m, Balance - UnpaidCharges);
+    }
+
+    private static async Task<RefundLimits> RefundLimitsAsync(InpatientDbContext db, IRunningBillReader runningBill, Guid tenantId, Guid admissionId, CancellationToken ct)
+    {
+        var deposited = await db.Deposits.Where(d => d.AdmissionId == admissionId).SumAsync(d => (decimal?)d.Amount, ct) ?? 0m;
+        var refunded = await db.DepositRefunds.Where(r => r.AdmissionId == admissionId).SumAsync(r => (decimal?)r.Amount, ct) ?? 0m;
+        var unpaidCharges = await runningBill.GetUnpaidOnAccountTotalAsync(tenantId, EncounterTypes.Inpatient, admissionId, ct);
+        return new RefundLimits(deposited - refunded, unpaidCharges);
+    }
+
+    // The deposit is deducted from the final invoice: only what is left after the unpaid on-account charges goes back,
+    // unless the TenantAdmin overrides it with a reason (audited). Discharge itself is never blocked.
+    private static IResult? RefundRefusal(HttpContext http, Admission admission, RefundLimits limits, decimal amount, bool allowOverUnpaidCharges)
+    {
+        if (admission.Status is not (AdmissionStatus.Discharged or AdmissionStatus.Cancelled))
+            return InpatientAccessGuard.Conflict(http, "Deposits are refunded only after discharge or cancellation.", "DEPOSIT_REFUND_NOT_ALLOWED");
+        if (amount > limits.Balance)
+            return InpatientAccessGuard.Conflict(http, $"The refund is larger than the remaining deposit balance ({limits.Balance:0.00}).", "DEPOSIT_REFUND_EXCEEDS_BALANCE");
+        if (amount > limits.Refundable && !allowOverUnpaidCharges)
+            return InpatientAccessGuard.Conflict(http, $"Unpaid charges ({limits.UnpaidCharges:0.00}) are on the running bill; at most {limits.Refundable:0.00} can be refunded.", "DEPOSIT_REFUND_UNPAID_CHARGES");
+        return null;
+    }
+
+    private static IResult ApprovalCodeRejection(HttpContext http, RefundApprovalCodeCheck result)
+        => result switch
+        {
+            RefundApprovalCodeCheck.Missing => InpatientAccessGuard.BadRequest(http, "An approval code is required to approve this refund.", "APPROVAL_CODE_REQUIRED"),
+            RefundApprovalCodeCheck.Locked => Results.Json(
+                ErrorResponse.Forbidden("This approval code is locked after too many failed attempts. Ask for a new code.", code: "APPROVAL_CODE_LOCKED", traceId: http.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden),
+            _ => Results.Json(
+                ErrorResponse.Forbidden("The approval code is invalid, expired, already used, or not issued for this refund.", code: "INVALID_APPROVAL_CODE", traceId: http.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden)
+        };
 
     private static async Task<IResult> Receipt(Guid depositId, int? columns, InpatientAccessGuard guard, InpatientDbContext db, IBranchDirectory branches, IUserLookupService users, HttpContext http, CancellationToken ct)
     {

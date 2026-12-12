@@ -33,6 +33,36 @@ public class PatientRecordMove
 
 public static class PatientRecordMoves
 {
+    // A row with this entity type records that the merge was undone in this module (EntityId is the merge id). A merge
+    // message retried after the undo finds it and moves nothing, so an undone merge is never applied again.
+    public const string MergeUndoneMarker = "MergeUndone";
+
+    // "MRGE": namespace of the per-merge lock shared by a module's merge and undo handlers.
+    private const int MergeLockNamespace = 0x4D52_4745;
+
+    // Serializes a module's merge and undo handlers of one merge (transaction-scoped), so the undo either sees the moves
+    // the merge committed or leaves its marker before the merge looks for it.
+    public static Task LockMergeAsync(DbContext db, Guid mergeId, CancellationToken ct)
+        => db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock({MergeLockNamespace}, {BitConverter.ToInt32(mergeId.ToByteArray(), 0)})", ct);
+
+    public static Task<bool> IsUndoneAsync(DbContext db, Guid mergeId, CancellationToken ct)
+        => db.Set<PatientRecordMove>().AnyAsync(m => m.MergeId == mergeId && m.EntityType == MergeUndoneMarker, ct);
+
+    // Called first by a module's merge handler: false when the merge was already undone here, so nothing may move.
+    public static async Task<bool> MayApplyMergeAsync(DbContext db, Guid mergeId, CancellationToken ct)
+    {
+        await LockMergeAsync(db, mergeId, ct);
+        return !await IsUndoneAsync(db, mergeId, ct);
+    }
+
+    public static PatientRecordMove UndoneMarker(Guid mergeId, Guid sourcePatientId, Guid targetPatientId, DateTimeOffset now)
+    {
+        var marker = PatientRecordMove.Record(mergeId, MergeUndoneMarker, mergeId, sourcePatientId, targetPatientId, now);
+        marker.Revert(now);
+        return marker;
+    }
+
     public static ModelBuilder ApplyPatientRecordMoves(this ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<PatientRecordMove>(builder =>
@@ -68,9 +98,15 @@ public static class PatientRecordMoves
         return moved;
     }
 
-    // Moves back exactly the rows a merge moved (and only while they still belong to the target), then marks the moves.
-    public static async Task RevertAsync(DbContext db, Guid mergeId, IReadOnlyCollection<Type> entityTypes, DateTimeOffset now, CancellationToken ct)
+    // Moves back exactly the rows a merge moved (and only while they still belong to the target), marks the moves, and
+    // leaves the undone marker for a merge message that has not been applied yet.
+    public static async Task RevertAsync(
+        DbContext db, Guid mergeId, Guid sourcePatientId, Guid targetPatientId, IReadOnlyCollection<Type> entityTypes, DateTimeOffset now, CancellationToken ct)
     {
+        await LockMergeAsync(db, mergeId, ct);
+        if (!await IsUndoneAsync(db, mergeId, ct))
+            db.Set<PatientRecordMove>().Add(UndoneMarker(mergeId, sourcePatientId, targetPatientId, now));
+
         var moves = await db.Set<PatientRecordMove>().Where(m => m.MergeId == mergeId && m.RevertedAtUtc == null).ToListAsync(ct);
         foreach (var group in moves.GroupBy(m => m.EntityType))
         {

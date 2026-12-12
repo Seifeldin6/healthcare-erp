@@ -21,15 +21,6 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
         builder.HasIndex(p => p.UserId)
             .IsUnique();
 
-        // The pre-15b plaintext column keeps its name until a later release drops it; the startup backfill empties it.
-        builder.Property(p => p.LegacyNationalId)
-            .HasColumnName("NationalId")
-            .HasMaxLength(64);
-
-        builder.HasIndex(p => p.LegacyNationalId)
-            .HasFilter("\"NationalId\" IS NOT NULL")
-            .HasDatabaseName("IX_patients_legacy_national_id_pending");
-
         builder.Property(p => p.NationalIdKeyId).HasMaxLength(32);
         builder.Property(p => p.NationalIdLast4).HasMaxLength(4);
         builder.HasIndex(p => p.NationalIdHash)

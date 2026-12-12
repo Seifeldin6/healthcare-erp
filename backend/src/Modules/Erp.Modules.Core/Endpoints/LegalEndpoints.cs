@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Hosting;
 
 namespace Erp.Modules.Core.Endpoints;
 
@@ -18,6 +19,8 @@ namespace Erp.Modules.Core.Endpoints;
 // publication flow. Reading the published texts is public; nothing here is blocked by a pending acceptance.
 public static class LegalEndpoints
 {
+    public const string PlaceholderNotPublishableCode = "LEGAL_PLACEHOLDER_NOT_PUBLISHABLE";
+
     public static IEndpointRouteBuilder MapLegalEndpoints(this IEndpointRouteBuilder app)
     {
         var publicGroup = app.MapGroup("/api/legal");
@@ -83,7 +86,7 @@ public static class LegalEndpoints
         admin.MapPost("/versions/{versionId:guid}/publish", PublishVersion)
             .WithName("PublishLegalDocumentVersion")
             .WithSummary("Publishes a draft (immutable from then on) and retires the previous published version; audited with the reason.")
-            .WithErrorCodes(LegalRecordService.DocumentNotFoundCode, LegalDocumentVersion.NotDraftCode)
+            .WithErrorCodes(LegalRecordService.DocumentNotFoundCode, LegalDocumentVersion.NotDraftCode, PlaceholderNotPublishableCode)
             .Produces<LegalVersionResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound)
@@ -269,6 +272,7 @@ public static class LegalEndpoints
         ICurrentUserService currentUser,
         CoreDbContext db,
         LegalComplianceService compliance,
+        IHostEnvironment environment,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -282,6 +286,15 @@ public static class LegalEndpoints
         if (version.Status != LegalVersionStatus.Draft)
             return Results.Conflict(ErrorResponse.Conflict("Only a draft version can be published.", code: "LEGAL_VERSION_NOT_DRAFT", traceId: httpContext.TraceIdentifier));
 
+        // The seeded placeholder has no legal effect; outside Development only an edited (lawyer-drafted) text is published.
+        if (version.IsPlaceholder && !environment.IsDevelopment())
+        {
+            return Results.Conflict(ErrorResponse.Conflict(
+                "This version still holds the placeholder text. Replace it with the lawyer-drafted text before publishing.",
+                code: PlaceholderNotPublishableCode,
+                traceId: httpContext.TraceIdentifier));
+        }
+
         var now = DateTimeOffset.UtcNow;
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
@@ -292,7 +305,12 @@ public static class LegalEndpoints
                 old.Retire(now);
             await db.SaveChangesAsync(ct);
 
-            version.Publish(userId, request.Reason.Trim(), request.EffectiveAtUtc, request.RequiresReacceptance, now);
+            // The users who must accept are told in the app by the background notifier: always for the first version of a
+            // document, otherwise only when earlier acceptances no longer count.
+            var firstVersion = !await db.LegalDocumentVersions.AnyAsync(
+                v => v.LegalDocumentId == version.LegalDocumentId && v.Id != version.Id && v.PublishedAtUtc != null, ct);
+            version.Publish(userId, request.Reason.Trim(), request.EffectiveAtUtc, request.RequiresReacceptance, now,
+                notifyUsers: firstVersion || request.RequiresReacceptance);
             db.AuditLogs.Add(AuditLog.Create(
                 userId, null, ModuleNames.Core, nameof(LegalDocumentVersion), version.Id.ToString(),
                 AuditActionType.PublishLegalDocument,

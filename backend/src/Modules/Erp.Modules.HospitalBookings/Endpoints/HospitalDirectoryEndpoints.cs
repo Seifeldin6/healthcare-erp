@@ -91,7 +91,7 @@ public static class HospitalDirectoryEndpoints
             .RequireLegalAcceptance()
             .WithName("HoldHospitalScheduleSlot")
             .WithSummary("Holds a free slot for the signed-in patient, or for a dependent linked to the patient's account (dependentPatientId query parameter), and creates the pending booking.")
-            .WithErrorCodes("SLOT_NOT_FOUND", "HOSPITAL_NOT_FOUND", "SUBSCRIPTION_INACTIVE", "MODULE_NOT_ENABLED", "SLOT_UNAVAILABLE", "HOLD_LIMIT_REACHED", PatientActor.NotLinkedCode)
+            .WithErrorCodes("SLOT_NOT_FOUND", "HOSPITAL_NOT_FOUND", "SUBSCRIPTION_INACTIVE", "MODULE_NOT_ENABLED", "SLOT_UNAVAILABLE", "HOLD_LIMIT_REACHED", PatientActor.NotLinkedCode, BookingEndpoints.PatientMergedCode)
             .Produces<ScheduleSlotResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
@@ -637,6 +637,7 @@ public static class HospitalDirectoryEndpoints
         HospitalBookingsDbContext db,
         ISubscriptionStatusChecker subscriptionChecker,
         ITenantModuleAccess moduleAccess,
+        IUserLookupService userLookup,
         PaymentOptions paymentOptions,
         IConfiguration configuration,
         IOptions<HospitalBookingsOptions> bookingOptions,
@@ -648,6 +649,8 @@ public static class HospitalDirectoryEndpoints
 
         if (await patientActor.ResolveAsync(dependentPatientId, ct) is not { } patientId)
             return PatientActor.NotLinked(httpContext);
+        if (await userLookup.IsPatientMergedAsync(patientId, ct))
+            return BookingEndpoints.PatientMerged(httpContext);
 
         var now = DateTimeOffset.UtcNow;
 

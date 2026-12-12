@@ -9,14 +9,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Modules.Core.Services;
 
-public enum ApprovalCodeCheck
-{
-    Accepted,
-    Missing,
-    Invalid,
-    Locked
-}
-
 public sealed record IssuedApprovalCode(Guid CodeId, string Code, DateTimeOffset ExpiresAtUtc);
 
 public sealed class RefundApprovalCodeService
@@ -38,19 +30,19 @@ public sealed class RefundApprovalCodeService
            (user.Role == UserRole.TenantAdmin ||
             (user.CanIssueRefundApprovalCodes && user.Role is UserRole.Doctor or UserRole.Nurse));
 
-    public async Task<IssuedApprovalCode> IssueAsync(Payment payment, Guid tenantId, User issuer, CancellationToken ct)
+    public async Task<IssuedApprovalCode> IssueAsync(Guid tenantId, RefundApprovalTarget target, User issuer, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
 
-        // Only one live code per payment: issuing a new one revokes the previous ones.
+        // Only one live code per target: issuing a new one revokes the previous ones.
         await _db.RefundApprovalCodes
-            .Where(c => c.PaymentId == payment.Id && c.UsedAtUtc == null && c.RevokedAtUtc == null)
+            .Where(c => c.TargetType == target.Type && c.TargetId == target.Id && c.UsedAtUtc == null && c.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(c => c.RevokedAtUtc, now)
                 .SetProperty(c => c.UpdatedAt, now), ct);
 
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        var entity = RefundApprovalCode.Create(tenantId, payment.Id, _hasher.Hash(code), issuer.Id, now);
+        var entity = RefundApprovalCode.Create(tenantId, target.Type, target.Id, target.Amount, _hasher.Hash(code), issuer.Id, now);
         _db.RefundApprovalCodes.Add(entity);
         _db.AuditLogs.Add(AuditLog.Create(
             issuer.Id,
@@ -60,26 +52,30 @@ public sealed class RefundApprovalCodeService
             entity.Id.ToString(),
             AuditActionType.IssueRefundApprovalCode,
             null,
-            JsonSerializer.Serialize(new { PaymentId = payment.Id, IssuedByRole = issuer.Role.ToString(), entity.ExpiresAtUtc })));
+            JsonSerializer.Serialize(new { TargetType = target.Type, TargetId = target.Id, target.Amount, IssuedByRole = issuer.Role.ToString(), entity.ExpiresAtUtc })));
         await _db.SaveChangesAsync(ct);
 
         return new IssuedApprovalCode(entity.Id, code, entity.ExpiresAtUtc);
     }
 
-    public async Task<(ApprovalCodeCheck Result, Guid? CodeId)> ConsumeAsync(
-        Payment payment,
+    // Writes in the caller's open transaction: the caller commits it when the code is refused (so failed attempts, the
+    // lockout counter and their audit rows persist), and commits or rolls it back together with its own refund claim when
+    // the code is accepted, so a claim that fails leaves the code unused.
+    public async Task<RefundApprovalCodeUse> UseInTransactionAsync(
         Guid tenantId,
+        RefundApprovalTarget target,
         string? submittedCode,
         Guid actorUserId,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(submittedCode))
-            return (ApprovalCodeCheck.Missing, null);
+            return new RefundApprovalCodeUse(RefundApprovalCodeCheck.Missing, null);
 
         var now = DateTimeOffset.UtcNow;
         var code = await _db.RefundApprovalCodes
             .AsNoTracking()
-            .Where(c => c.PaymentId == payment.Id &&
+            .Where(c => c.TargetType == target.Type &&
+                        c.TargetId == target.Id &&
                         c.TenantId == tenantId &&
                         c.UsedAtUtc == null &&
                         c.RevokedAtUtc == null &&
@@ -88,13 +84,17 @@ public sealed class RefundApprovalCodeService
             .FirstOrDefaultAsync(ct);
 
         if (code is null)
-            return await FailAsync(payment, tenantId, actorUserId, null, "NoActiveCode", ApprovalCodeCheck.Invalid);
+            return await FailAsync(target, tenantId, actorUserId, null, "NoActiveCode", RefundApprovalCodeCheck.Invalid, ct);
 
         if (code.ExpiresAtUtc <= now)
-            return await FailAsync(payment, tenantId, actorUserId, code, "Expired", ApprovalCodeCheck.Invalid);
+            return await FailAsync(target, tenantId, actorUserId, code, "Expired", RefundApprovalCodeCheck.Invalid, ct);
 
         if (code.FailedAttempts >= RefundApprovalCode.MaxFailedAttempts)
-            return await FailAsync(payment, tenantId, actorUserId, code, "AttemptLimitReached", ApprovalCodeCheck.Locked);
+            return await FailAsync(target, tenantId, actorUserId, code, "AttemptLimitReached", RefundApprovalCodeCheck.Locked, ct);
+
+        // A deposit refund code approves one exact amount.
+        if (code.Amount is { } approvedAmount && approvedAmount != target.Amount)
+            return await FailAsync(target, tenantId, actorUserId, code, "AmountMismatch", RefundApprovalCodeCheck.Invalid, ct);
 
         var issuer = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == code.IssuedByUserId, ct);
         if (issuer is null || !IsAuthorizedIssuer(issuer, tenantId))
@@ -104,23 +104,24 @@ public sealed class RefundApprovalCodeService
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(c => c.RevokedAtUtc, now)
                     .SetProperty(c => c.UpdatedAt, now), ct);
-            return await FailAsync(payment, tenantId, actorUserId, code, "IssuerNotAuthorized", ApprovalCodeCheck.Invalid);
+            return await FailAsync(target, tenantId, actorUserId, code, "IssuerNotAuthorized", RefundApprovalCodeCheck.Invalid, ct);
         }
 
         // Every verification first reserves one attempt atomically, so parallel guesses can never verify more than
-        // MaxFailedAttempts times; a correct code gives its reserved attempt back when it is consumed.
+        // MaxFailedAttempts times; a correct code gives its reserved attempt back when it is used. The reservation locks
+        // the code row until the caller's transaction ends.
         var reserved = await _db.RefundApprovalCodes
             .Where(c => c.Id == code.Id && c.FailedAttempts < RefundApprovalCode.MaxFailedAttempts)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(c => c.FailedAttempts, c => c.FailedAttempts + 1)
                 .SetProperty(c => c.UpdatedAt, now), ct);
         if (reserved == 0)
-            return await FailAsync(payment, tenantId, actorUserId, code, "AttemptLimitReached", ApprovalCodeCheck.Locked);
+            return await FailAsync(target, tenantId, actorUserId, code, "AttemptLimitReached", RefundApprovalCodeCheck.Locked, ct);
 
         if (!_hasher.Verify(submittedCode.Trim(), code.CodeHash))
-            return await FailAsync(payment, tenantId, actorUserId, code, "WrongCode", ApprovalCodeCheck.Invalid);
+            return await FailAsync(target, tenantId, actorUserId, code, "WrongCode", RefundApprovalCodeCheck.Invalid, ct);
 
-        // Conditional claim: two concurrent requests with the same code cannot both consume it.
+        // Conditional claim: two concurrent requests with the same code cannot both use it.
         var claimed = await _db.RefundApprovalCodes
             .Where(c => c.Id == code.Id &&
                         c.UsedAtUtc == null &&
@@ -133,7 +134,7 @@ public sealed class RefundApprovalCodeService
                 .SetProperty(c => c.UpdatedAt, now), ct);
 
         if (claimed == 0)
-            return await FailAsync(payment, tenantId, actorUserId, code, "AlreadyUsed", ApprovalCodeCheck.Invalid);
+            return await FailAsync(target, tenantId, actorUserId, code, "AlreadyUsed", RefundApprovalCodeCheck.Invalid, ct);
 
         _db.AuditLogs.Add(AuditLog.Create(
             actorUserId,
@@ -143,36 +144,71 @@ public sealed class RefundApprovalCodeService
             code.Id.ToString(),
             AuditActionType.UseRefundApprovalCode,
             null,
-            JsonSerializer.Serialize(new { PaymentId = payment.Id, IssuedByUserId = code.IssuedByUserId, UsedAtUtc = now })));
+            JsonSerializer.Serialize(new { TargetType = target.Type, TargetId = target.Id, target.Amount, code.IssuedByUserId, UsedAtUtc = now })));
         await _db.SaveChangesAsync(ct);
 
-        return (ApprovalCodeCheck.Accepted, code.Id);
+        return new RefundApprovalCodeUse(RefundApprovalCodeCheck.Accepted, code.Id);
+    }
+
+    // Gives a used code back after the refund it approved could not be committed; the code keeps its original expiry.
+    public async Task RestoreAsync(Guid codeId, Guid actorUserId, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var code = await _db.RefundApprovalCodes.AsNoTracking()
+            .Where(c => c.Id == codeId)
+            .Select(c => new { c.TenantId, c.TargetType, c.TargetId })
+            .FirstOrDefaultAsync(ct);
+        if (code is null)
+            return;
+
+        var restored = await _db.RefundApprovalCodes
+            .Where(c => c.Id == codeId && c.UsedAtUtc != null && c.RevokedAtUtc == null)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(c => c.UsedAtUtc, (DateTimeOffset?)null)
+                .SetProperty(c => c.UsedByUserId, (Guid?)null)
+                .SetProperty(c => c.UpdatedAt, now), ct);
+        if (restored == 0)
+            return;
+
+        _db.AuditLogs.Add(AuditLog.Create(
+            actorUserId,
+            code.TenantId,
+            ModuleNames.Core,
+            nameof(RefundApprovalCode),
+            codeId.ToString(),
+            AuditActionType.RestoreRefundApprovalCode,
+            null,
+            JsonSerializer.Serialize(new { code.TargetType, code.TargetId, RestoredAtUtc = now }),
+            "The refund approved with this code was not recorded."));
+        await _db.SaveChangesAsync(ct);
     }
 
     // The submitted value is never written to the audit trail.
-    private async Task<(ApprovalCodeCheck, Guid?)> FailAsync(
-        Payment payment,
+    private async Task<RefundApprovalCodeUse> FailAsync(
+        RefundApprovalTarget target,
         Guid tenantId,
         Guid actorUserId,
         RefundApprovalCode? code,
         string failure,
-        ApprovalCodeCheck result)
+        RefundApprovalCodeCheck result,
+        CancellationToken ct)
     {
         _db.AuditLogs.Add(AuditLog.Create(
             actorUserId,
             tenantId,
             ModuleNames.Core,
             nameof(RefundApprovalCode),
-            code?.Id.ToString() ?? payment.Id.ToString(),
+            code?.Id.ToString() ?? target.Id.ToString(),
             AuditActionType.FailedRefundApprovalCode,
             null,
             JsonSerializer.Serialize(new
             {
-                PaymentId = payment.Id,
+                TargetType = target.Type,
+                TargetId = target.Id,
                 Failure = failure,
                 FailedAttempts = code is null ? (int?)null : code.FailedAttempts + (failure == "WrongCode" ? 1 : 0)
             })));
-        await _db.SaveChangesAsync(CancellationToken.None);
-        return (result, null);
+        await _db.SaveChangesAsync(ct);
+        return new RefundApprovalCodeUse(result, null);
     }
 }
