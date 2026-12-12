@@ -130,7 +130,6 @@ public static class ScheduleRulesEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IOptions<HospitalBookingsOptions> options,
         HttpContext httpContext,
         CancellationToken ct)
@@ -150,13 +149,12 @@ public static class ScheduleRulesEndpoints
             row.SoftDelete(currentUser.UserId?.ToString());
         foreach (var day in request.Days)
             db.DoctorWorkingHours.Add(Entities.DoctorWorkingHours.Create(center!.TenantId, center.Id, doctorUserId, day.DayOfWeek, day.Start, day.End));
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId, center!.TenantId, ModuleNames.HospitalBookings, "DoctorWorkingHours", doctorUserId.ToString(), "SetDoctorWorkingHours",
             JsonSerializer.Serialize(new { HospitalCenterId = center.Id, Days = before }),
             JsonSerializer.Serialize(new { HospitalCenterId = center.Id, Days = request.Days.Select(d => new { Day = d.DayOfWeek.ToString(), d.Start, d.End }) }),
-            null, ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         return Results.Ok(await WorkingHoursResponseAsync(db, center.Id, doctorUserId, options.Value.TimeZone, ct));
     }
@@ -186,7 +184,6 @@ public static class ScheduleRulesEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -202,13 +199,12 @@ public static class ScheduleRulesEndpoints
         }
 
         policy.Set(request.FreeFollowUpDays, currentUser.UserId!.Value, DateTimeOffset.UtcNow);
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId, tenantId, ModuleNames.HospitalBookings, nameof(DoctorFollowUpPolicy), doctorUserId.ToString(), "SetFollowUpPolicy",
             JsonSerializer.Serialize(new { FreeFollowUpDays = before }),
             JsonSerializer.Serialize(new { request.FreeFollowUpDays }),
-            null, ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         return Results.Ok(new FollowUpPolicyResponse(doctorUserId, policy.FreeFollowUpDays));
     }
@@ -283,7 +279,6 @@ public static class ScheduleRulesEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -343,19 +338,19 @@ public static class ScheduleRulesEndpoints
                     block.Id, tenantId, block.HospitalCenterId, block.DoctorUserId, affectedBookingIds, block.StartUtc, block.EndUtc));
             }
 
+            db.AddAuditEntry(
+                userId, tenantId, ModuleNames.HospitalBookings, nameof(ScheduleBlock), block.Id.ToString(), "CreateScheduleBlock", null,
+                JsonSerializer.Serialize(new
+                {
+                    Kind = block.Kind.ToString(), block.HospitalCenterId, block.DoctorUserId, block.StartUtc, block.EndUtc,
+                    WithdrawnSlotIds = withdrawnSlotIds, AffectedBookingIds = affectedBookingIds
+                }),
+                block.Reason);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
 
         await events.FlushPendingAsync(ct);
-        await auditLogService.LogAsync(
-            userId, tenantId, ModuleNames.HospitalBookings, nameof(ScheduleBlock), block.Id.ToString(), "CreateScheduleBlock", null,
-            JsonSerializer.Serialize(new
-            {
-                Kind = block.Kind.ToString(), block.HospitalCenterId, block.DoctorUserId, block.StartUtc, block.EndUtc,
-                WithdrawnSlotIds = withdrawnSlotIds, AffectedBookingIds = affectedBookingIds
-            }),
-            block.Reason, ct);
 
         return Results.Created($"/api/v1/hospital-bookings/schedule-blocks/{block.Id}", new ScheduleBlockCreatedResponse(ToResponse(block), withdrawnSlotIds, affectedBookingIds));
     }
@@ -365,7 +360,6 @@ public static class ScheduleRulesEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -378,11 +372,11 @@ public static class ScheduleRulesEndpoints
             return HospitalAccessGuard.Forbidden(httpContext, "Doctors can only remove their own vacations.");
 
         block.SoftDelete(currentUser.UserId?.ToString());
-        await db.SaveChangesAsync(ct);
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId, block.TenantId, ModuleNames.HospitalBookings, nameof(ScheduleBlock), block.Id.ToString(), "DeleteScheduleBlock",
             JsonSerializer.Serialize(new { Kind = block.Kind.ToString(), block.HospitalCenterId, block.DoctorUserId, block.StartUtc, block.EndUtc }),
-            null, null, ct);
+            null, null);
+        await db.SaveChangesAsync(ct);
 
         return Results.NoContent();
     }

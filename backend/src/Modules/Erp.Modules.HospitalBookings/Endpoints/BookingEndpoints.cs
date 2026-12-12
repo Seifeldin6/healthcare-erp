@@ -160,7 +160,6 @@ public static class BookingEndpoints
         PaymentOptions paymentOptions,
         IOptions<HospitalBookingsOptions> bookingOptions,
         IIntegrationEventDispatcher events,
-        IAuditLogService auditLogService,
         PatientActor patientActor,
         HttpContext httpContext,
         CancellationToken ct)
@@ -315,6 +314,18 @@ public static class BookingEndpoints
                 db.AddIntegrationEvent(ChargeableServiceFor(booking, hospital.TenantId, now, OutpatientPricing.ForSlot(slot).AsFree(slot.ConsultationFee)));
                 db.AddIntegrationEvent(new OnlineBookingConfirmedIntegrationEvent(booking.Id, patientId, hospital.TenantId, currentUser.UserId.Value, now));
                 await MarkWaitlistOfferBookedAsync(db, booking.Id, now, ct);
+                db.AddAuditEntry(
+                    currentUser.UserId,
+                    hospital.TenantId,
+                    ModuleNames.HospitalBookings,
+                    nameof(HospitalBooking),
+                    booking.Id.ToString(),
+                    "FreeFollowUpFee",
+                    JsonSerializer.Serialize(new { ListedFee = slot.ConsultationFee }),
+                    JsonSerializer.Serialize(new { Fee = 0m, booking.Currency, followUp.OriginalBookingId, followUp.WindowDays }),
+                    "Free follow-up visit inside the doctor's follow-up window.");
+                patientActor.StageActionIfDependent(db, patientId, hospital.TenantId, nameof(HospitalBooking), booking.Id.ToString(),
+                    new { Action = "BookFreeFollowUp" });
             }
 
             await db.SaveChangesAsync(ct);
@@ -324,19 +335,6 @@ public static class BookingEndpoints
         if (followUp is { Eligible: true })
         {
             await events.FlushPendingAsync(ct);
-            await auditLogService.LogAsync(
-                currentUser.UserId,
-                hospital.TenantId,
-                ModuleNames.HospitalBookings,
-                nameof(HospitalBooking),
-                booking.Id.ToString(),
-                "FreeFollowUpFee",
-                JsonSerializer.Serialize(new { ListedFee = slot.ConsultationFee }),
-                JsonSerializer.Serialize(new { Fee = 0m, booking.Currency, followUp.OriginalBookingId, followUp.WindowDays }),
-                "Free follow-up visit inside the doctor's follow-up window.",
-                ct);
-            await patientActor.AuditIfDependentAsync(patientId, hospital.TenantId, DependentAuditActions.ActForDependent, nameof(HospitalBooking), booking.Id.ToString(),
-                new { Action = "BookFreeFollowUp" }, ct);
             var confirmedFree = await EnrichBookingsAsync([booking], db, userLookup, ct, includePatientNotes: true);
             return Results.Created($"/api/hospital-bookings/bookings/{booking.Id}", confirmedFree[0]);
         }
@@ -387,6 +385,8 @@ public static class BookingEndpoints
                 paymentId, booking.DoctorUserId, IsConfirmed: true, GatewayProvider: paymentGateway.ProviderName));
             db.AddIntegrationEvent(ChargeableServiceFor(booking, hospital.TenantId, paidAtUtc, OutpatientPricing.ForSlot(slot)));
             db.AddIntegrationEvent(new OnlineBookingConfirmedIntegrationEvent(booking.Id, patientId, hospital.TenantId, actorUserId, paidAtUtc));
+            patientActor.StageActionIfDependent(db, patientId, hospital.TenantId, nameof(HospitalBooking), booking.Id.ToString(),
+                new { Action = "BookOnline", booking.PaidAmount, booking.Currency });
             await db.SaveChangesAsync(CancellationToken.None);
             await confirmTx.CommitAsync(CancellationToken.None);
         }
@@ -400,8 +400,6 @@ public static class BookingEndpoints
         }
 
         await events.FlushPendingAsync(CancellationToken.None);
-        await patientActor.AuditIfDependentAsync(patientId, hospital.TenantId, DependentAuditActions.ActForDependent, nameof(HospitalBooking), booking.Id.ToString(),
-            new { Action = "BookOnline", booking.PaidAmount, booking.Currency }, CancellationToken.None);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, CancellationToken.None, includePatientNotes: true);
         return Results.Created($"/api/hospital-bookings/bookings/{booking.Id}", enriched[0]);
@@ -549,7 +547,6 @@ public static class BookingEndpoints
         PaymentOptions paymentOptions,
         IUserLookupService userLookup,
         ISubscriptionStatusChecker subscriptionChecker,
-        IAuditLogService auditLogService,
         IPriceListReader priceLists,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
@@ -681,6 +678,7 @@ public static class BookingEndpoints
                     : slotPricing;
             db.AddIntegrationEvent(ChargeableServiceFor(booking, tenantId, now, walkInPricing));
             db.AddIntegrationEvent(new WalkInBookingRecordedIntegrationEvent(booking.Id, booking.PatientId, tenantId, booking.HospitalCenterId, now));
+            StageWalkInFeeAudit(db, currentUser.UserId, tenantId, booking, request, listedFee, followUp);
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -814,6 +812,7 @@ public static class BookingEndpoints
                 notes: $"Walk-in booking recorded at {now:O} with {booking.PaymentMethod} payment."));
             db.AddIntegrationEvent(ChargeableServiceFor(booking, tenantId, now, unscheduledPricing));
             db.AddIntegrationEvent(new WalkInBookingRecordedIntegrationEvent(booking.Id, booking.PatientId, tenantId, booking.HospitalCenterId, now));
+            StageWalkInFeeAudit(db, currentUser.UserId, tenantId, booking, request, listedFee, followUp);
 
             await db.SaveChangesAsync(ct);
             await walkInTx.CommitAsync(ct);
@@ -822,11 +821,20 @@ public static class BookingEndpoints
         // The chargeable item reaches the charge items store before the desk asks for the running bill.
         await events.FlushPendingAsync(ct);
 
-        // A waived fee for a free follow-up is a fee override too, audited with the visit that gave the right to it.
+        var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
+        return Results.Created($"/api/hospital-bookings/bookings/{booking.Id}", enriched[0]);
+    }
+
+    // A waived fee for a free follow-up is a fee override too, audited with the visit that gave the right to it; any fee
+    // typed at the desk instead of the slot's listed fee (or any fee for an unscheduled walk-in) is a price override.
+    private static void StageWalkInFeeAudit(
+        HospitalBookingsDbContext db, Guid? actorUserId, Guid tenantId, HospitalBooking booking, CreateWalkInBookingRequest request,
+        decimal? listedFee, FollowUpEligibility? followUp)
+    {
         if (followUp is { Eligible: true })
         {
-            await auditLogService.LogAsync(
-                currentUser.UserId,
+            db.AddAuditEntry(
+                actorUserId,
                 tenantId,
                 ModuleNames.HospitalBookings,
                 nameof(HospitalBooking),
@@ -834,14 +842,12 @@ public static class BookingEndpoints
                 "FreeFollowUpFee",
                 JsonSerializer.Serialize(new { ListedFee = listedFee ?? request.Fee }),
                 JsonSerializer.Serialize(new { Fee = 0m, booking.Currency, followUp.OriginalBookingId, followUp.WindowDays }),
-                "Free follow-up visit inside the doctor's follow-up window.",
-                ct);
+                "Free follow-up visit inside the doctor's follow-up window.");
         }
-        // Any fee typed at the desk instead of the slot's listed fee (or any fee for an unscheduled walk-in) is a price override.
         else if (request.Fee.HasValue && request.Fee.Value != listedFee)
         {
-            await auditLogService.LogAsync(
-                currentUser.UserId,
+            db.AddAuditEntry(
+                actorUserId,
                 tenantId,
                 ModuleNames.HospitalBookings,
                 nameof(HospitalBooking),
@@ -849,12 +855,8 @@ public static class BookingEndpoints
                 "WalkInFeeOverride",
                 JsonSerializer.Serialize(new { ListedFee = listedFee }),
                 JsonSerializer.Serialize(new { Fee = request.Fee.Value, booking.Currency, PaymentMethod = request.PaymentMethod.ToString() }),
-                null,
-                ct);
+                null);
         }
-
-        var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
-        return Results.Created($"/api/hospital-bookings/bookings/{booking.Id}", enriched[0]);
     }
 
     private static async Task<IResult> GetBookings(
@@ -934,7 +936,7 @@ public static class BookingEndpoints
         var items = await EnrichBookingsAsync(paged.Items, db, userLookup, ct, includePatientNotes: guard.IsPatient || guard.IsDoctor, includePersonalData: !guard.IsSuperAdmin);
         if (listedPatientId is { } listed)
         {
-            await patientActor.AuditIfDependentAsync(listed, null, DependentAuditActions.ReadDependentRecord, nameof(HospitalBooking), listed.ToString(),
+            await patientActor.AuditReadIfDependentAsync(listed, null, nameof(HospitalBooking), listed.ToString(),
                 new { Read = "Bookings", Count = items.Count }, ct);
         }
 
@@ -962,7 +964,7 @@ public static class BookingEndpoints
         {
             if (!await patientActor.CanActForAsync(booking.PatientId, ct))
                 return HospitalAccessGuard.Forbidden(httpContext);
-            await patientActor.AuditIfDependentAsync(booking.PatientId, null, DependentAuditActions.ReadDependentRecord, nameof(HospitalBooking), booking.Id.ToString(),
+            await patientActor.AuditReadIfDependentAsync(booking.PatientId, null, nameof(HospitalBooking), booking.Id.ToString(),
                 new { Read = "Booking" }, ct);
         }
         else if (!await guard.CanReadCenterAsync(booking.HospitalCenterId, ct))
@@ -1004,7 +1006,6 @@ public static class BookingEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -1025,9 +1026,7 @@ public static class BookingEndpoints
             BookingHistoryAction.CheckedIn,
             currentUser.UserId.Value,
             currentUser.Role ?? Roles.Reception));
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             currentUser.TenantId,
             ModuleNames.HospitalBookings,
@@ -1036,8 +1035,8 @@ public static class BookingEndpoints
             "CheckInHospitalBooking",
             JsonSerializer.Serialize(new { Status = BookingStatus.Confirmed.ToString() }),
             JsonSerializer.Serialize(new { Status = booking.Status.ToString(), booking.ArrivedAtUtc }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Ok(enriched[0]);
@@ -1049,7 +1048,6 @@ public static class BookingEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -1092,10 +1090,7 @@ public static class BookingEndpoints
             booking.ScheduledStartUtc,
             currentUser.UserId.Value,
             now));
-        await db.SaveChangesAsync(ct);
-        await events.FlushPendingAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             hospital.TenantId,
             ModuleNames.HospitalBookings,
@@ -1104,8 +1099,9 @@ public static class BookingEndpoints
             "MarkNoShow",
             JsonSerializer.Serialize(new { Status = BookingStatus.Confirmed.ToString() }),
             JsonSerializer.Serialize(new { Status = booking.Status.ToString(), PaymentStatus = booking.PaymentStatus.ToString(), booking.ScheduledStartUtc }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
+        await events.FlushPendingAsync(ct);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Ok(enriched[0]);
@@ -1118,7 +1114,6 @@ public static class BookingEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IRefundApprovalPolicyReader refundPolicy,
         IIntegrationEventDispatcher events,
         WaitlistOffers waitlist,
@@ -1176,32 +1171,29 @@ public static class BookingEndpoints
                                      !await refundPolicy.CanReceptionRefundWithoutApprovalAsync(hospital.TenantId, ct);
 
         var outcome = await CancelCoreAsync(db, booking, hospital, reason, currentUser.UserId.Value, currentUser.Role ?? SystemActor.UnknownRole,
-            cancelledByPatient: guard.IsPatient, receptionNeedsApproval, ct);
-        await events.FlushPendingAsync(ct);
-
-        await auditLogService.LogAsync(
-            currentUser.UserId,
-            hospital.TenantId,
-            ModuleNames.HospitalBookings,
-            "HospitalBooking",
-            booking.Id.ToString(),
-            "CancelHospitalBooking",
-            null,
-            JsonSerializer.Serialize(new
+            cancelledByPatient: guard.IsPatient, receptionNeedsApproval, ct, staged =>
             {
-                Status = booking.Status.ToString(),
-                PaymentStatus = booking.PaymentStatus.ToString(),
-                outcome.IsOnlinePayment,
-                outcome.IsRefundEligible,
-                CancelledByRole = currentUser.Role
-            }),
-            reason,
-            ct);
-        if (guard.IsPatient)
-        {
-            await patientActor.AuditIfDependentAsync(booking.PatientId, hospital.TenantId, DependentAuditActions.ActForDependent, nameof(HospitalBooking), booking.Id.ToString(),
-                new { Action = "Cancel" }, ct);
-        }
+                db.AddAuditEntry(
+                    currentUser.UserId,
+                    hospital.TenantId,
+                    ModuleNames.HospitalBookings,
+                    nameof(HospitalBooking),
+                    booking.Id.ToString(),
+                    "CancelHospitalBooking",
+                    null,
+                    JsonSerializer.Serialize(new
+                    {
+                        Status = booking.Status.ToString(),
+                        PaymentStatus = booking.PaymentStatus.ToString(),
+                        staged.IsOnlinePayment,
+                        staged.IsRefundEligible,
+                        CancelledByRole = currentUser.Role
+                    }),
+                    reason);
+                if (guard.IsPatient)
+                    patientActor.StageActionIfDependent(db, booking.PatientId, hospital.TenantId, nameof(HospitalBooking), booking.Id.ToString(), new { Action = "Cancel" });
+            });
+        await events.FlushPendingAsync(ct);
 
         if (outcome.ReleasedSlotId is { } releasedSlotId)
             await waitlist.TryOfferAsync(releasedSlotId, ct);
@@ -1224,7 +1216,8 @@ public static class BookingEndpoints
         string actorRole,
         bool cancelledByPatient,
         bool receptionNeedsApproval,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<CancellationOutcome>? stageAudit = null)
     {
         var now = DateTimeOffset.UtcNow;
         var isRefundEligible = !cancelledByPatient || (booking.ScheduledStartUtc - now) >= TimeSpan.FromHours(24);
@@ -1312,9 +1305,11 @@ public static class BookingEndpoints
             booking.DoctorUserId,
             deskRefundPendingApproval));
 
+        var outcome = new CancellationOutcome(isRefundEligible, isOnlinePayment, deskRefundPendingApproval, releasedSlotId);
+        stageAudit?.Invoke(outcome);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return new CancellationOutcome(isRefundEligible, isOnlinePayment, deskRefundPendingApproval, releasedSlotId);
+        return outcome;
     }
 
     // Records the cash refund of a cancelled desk-paid booking that waits for approval. TenantAdmin always; Reception when
@@ -1327,7 +1322,6 @@ public static class BookingEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IRefundApprovalPolicyReader refundPolicy,
         IRefundApprovalCodes approvalCodes,
         IIntegrationEventDispatcher events,
@@ -1381,6 +1375,17 @@ public static class BookingEndpoints
             usedCodeId = use.CodeId;
         }
 
+        db.AddAuditEntry(
+            userId,
+            hospital.TenantId,
+            ModuleNames.HospitalBookings,
+            nameof(HospitalBooking),
+            booking.Id.ToString(),
+            "ApproveDeskRefund",
+            JsonSerializer.Serialize(new { PaymentStatus = BookingPaymentStatus.RefundPending.ToString() }),
+            JsonSerializer.Serialize(new { PaymentStatus = booking.PaymentStatus.ToString(), booking.PaidAmount, booking.Currency, ApprovedByRole = currentUser.Role, ApprovalCodeId = usedCodeId }),
+            null);
+
         try
         {
             await db.SaveChangesAsync(usedCodeId is null ? ct : CancellationToken.None);
@@ -1398,18 +1403,6 @@ public static class BookingEndpoints
         }
 
         await events.FlushPendingAsync(CancellationToken.None);
-
-        await auditLogService.LogAsync(
-            currentUser.UserId,
-            hospital.TenantId,
-            ModuleNames.HospitalBookings,
-            nameof(HospitalBooking),
-            booking.Id.ToString(),
-            "ApproveDeskRefund",
-            JsonSerializer.Serialize(new { PaymentStatus = BookingPaymentStatus.RefundPending.ToString() }),
-            JsonSerializer.Serialize(new { PaymentStatus = booking.PaymentStatus.ToString(), booking.PaidAmount, booking.Currency, ApprovedByRole = currentUser.Role, ApprovalCodeId = usedCodeId }),
-            null,
-            CancellationToken.None);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, CancellationToken.None);
         return Results.Ok(enriched[0]);
@@ -1485,7 +1478,6 @@ public static class BookingEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -1577,12 +1569,7 @@ public static class BookingEndpoints
             newSlot.StartAtUtc,
             request.Reason.Trim(),
             DateTimeOffset.UtcNow));
-
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        await events.FlushPendingAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             hospital.TenantId,
             ModuleNames.HospitalBookings,
@@ -1591,8 +1578,11 @@ public static class BookingEndpoints
             "RescheduleHospitalBooking",
             JsonSerializer.Serialize(new { ScheduleSlotId = oldSlotId, ScheduledStartUtc = oldStart }),
             JsonSerializer.Serialize(new { ScheduleSlotId = newSlot.Id, ScheduledStartUtc = newSlot.StartAtUtc }),
-            request.Reason.Trim(),
-            ct);
+            request.Reason.Trim());
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await events.FlushPendingAsync(ct);
 
         var enriched = await EnrichBookingsAsync([booking], db, userLookup, ct);
         return Results.Ok(enriched[0]);
@@ -1604,7 +1594,6 @@ public static class BookingEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -1674,12 +1663,7 @@ public static class BookingEndpoints
             first.HospitalCenterId,
             reason,
             DateTimeOffset.UtcNow));
-
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-        await events.FlushPendingAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             hospital.TenantId,
             ModuleNames.HospitalBookings,
@@ -1688,8 +1672,11 @@ public static class BookingEndpoints
             "SwapHospitalBookings",
             JsonSerializer.Serialize(new { FirstBookingId = first.Id, FirstStartUtc = firstStart, SecondBookingId = second.Id, SecondStartUtc = secondStart }),
             JsonSerializer.Serialize(new { FirstBookingId = first.Id, FirstStartUtc = secondStart, SecondBookingId = second.Id, SecondStartUtc = firstStart }),
-            reason,
-            ct);
+            reason);
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        await events.FlushPendingAsync(ct);
 
         var enriched = await EnrichBookingsAsync([first, second], db, userLookup, ct);
         return Results.Ok(enriched);

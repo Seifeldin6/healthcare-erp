@@ -4,6 +4,7 @@ using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
 using Erp.SharedKernel.Events;
 using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -33,8 +34,11 @@ public sealed class ExpiredSlotCleanupService : BackgroundService
         {
             try
             {
-                await ReleaseExpiredHoldsAsync(stoppingToken);
-                await ExpireUnansweredRequestsAsync(stoppingToken);
+                await ErpTelemetry.RunJobAsync("consultation-expiry", async ct =>
+                {
+                    await ReleaseExpiredHoldsAsync(ct);
+                    await ExpireUnansweredRequestsAsync(ct);
+                }, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

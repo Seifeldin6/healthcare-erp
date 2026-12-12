@@ -92,6 +92,7 @@ erDiagram
         bigint StorageQuotaBytes "Null uses Media:PartitionQuotaBytes"
         int UploadsPerMinutePerTenant "Null uses the platform default"
         int UploadsPerMinutePerUser "Null uses the platform default"
+        int ApiRequestsPerMinute "Tenant API rate; null uses RateLimiting:TenantRequestsPerMinute"
         int MaxBranches "Reserved, not enforced"
         int MaxActiveStaff "Reserved, not enforced"
         int MaxBeds "Reserved, not enforced"
@@ -528,7 +529,8 @@ erDiagram
         integer Attempts
         timestamptz NextAttemptAtUtc "Indexed with Status"
         timestamptz LockedUntilUtc "Lease while Processing"
-        timestamptz ProcessedAtUtc
+        uuid LockedBy "Claim token holding the lease"
+        timestamptz ProcessedAtUtc "Indexed with Status, for retention"
         timestamptz DeadLetteredAtUtc
         varchar LastError "Internal only, max 2000"
     }
@@ -536,7 +538,7 @@ erDiagram
     MODULE_INBOX_MESSAGES {
         uuid EventId PK
         varchar Handler PK "Handler class, max 200"
-        timestamptz ProcessedAtUtc
+        timestamptz ProcessedAtUtc "Indexed, for retention"
     }
 
     CORE_NOTIFICATIONS {
@@ -999,7 +1001,7 @@ erDiagram
 Indexes and rules:
 - `registered_devices (DeviceKeyHash)` unique, `(TenantId, Status)`, `(TenantId, BranchId)`.
 - `branch_sessions (RefreshTokenFamilyId) WHERE SignedOutAtUtc IS NULL` unique, `(UserId, SignedInAtUtc)`, `(TenantId, BranchId, SignedInAtUtc)` for the activity report, `(LastSeenAtUtc) WHERE SignedOutAtUtc IS NULL` for the idle sweep.
-- `notification_deliveries (NotificationId, Channel)` unique; `(Status, NextAttemptAtUtc) WHERE Status IN ('Queued','Sending')` for the worker claim. Deleting a notification soft-deletes it; queued deliveries are then skipped (`RECIPIENT_UNAVAILABLE`).
+- `notification_deliveries (NotificationId, Channel)` unique; `(Status, NextAttemptAtUtc) WHERE Status IN ('Queued','Sending')` for the worker claim; `ix_notification_deliveries_retention (UpdatedAt) WHERE Status IN ('Sent','Failed','Skipped')` for the retention job, which deletes finished deliveries after `Notifications:DeliveryRetentionDays`. Deleting a notification soft-deletes it; queued deliveries are then skipped (`RECIPIENT_UNAVAILABLE`).
 - `notification_templates (NotificationType, Channel, Locale) WHERE IsActive` unique. Seeded `BOOKING_REMINDER` email templates exist in `ar` and `en`.
 - `core.users.PreferredLocale` (`varchar(8)`, default `ar`) is the language of SMS, email and WhatsApp text.
 

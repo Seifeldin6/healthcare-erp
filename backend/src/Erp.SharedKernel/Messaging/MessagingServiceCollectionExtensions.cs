@@ -15,6 +15,8 @@ public static class MessagingServiceCollectionExtensions
         services.Configure<OutboxOptions>(configuration.GetSection("Outbox"));
         services.AddSingleton<IIntegrationEventDispatcher, IntegrationEventDispatcher>();
         services.AddHostedService<OutboxBackgroundService>();
+        services.AddSingleton<OutboxRetention>();
+        services.AddHostedService<OutboxRetentionService>();
         return services;
     }
 }

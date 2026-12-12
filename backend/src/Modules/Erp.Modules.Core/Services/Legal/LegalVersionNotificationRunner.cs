@@ -2,6 +2,8 @@ using System.Text.Json;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Enums;
 using Erp.Modules.Core.Services.Notifications;
+using Erp.SharedKernel.Messaging;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,7 +52,8 @@ public sealed class LegalVersionNotificationRunner
                 batches++;
                 try
                 {
-                    var (sent, done) = await NotifyBatchAsync(versionId, now, Math.Max(1, batchSize), ct);
+                    var (sent, done) = (0, true);
+                    await AfterCommit.DeferPushesAsync(async () => (sent, done) = await NotifyBatchAsync(versionId, now, Math.Max(1, batchSize), ct));
                     notified += sent;
                     if (done)
                         break;
@@ -154,8 +157,11 @@ public sealed class LegalVersionNotificationService : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                await scope.ServiceProvider.GetRequiredService<LegalVersionNotificationRunner>().RunOnceAsync(DateTimeOffset.UtcNow, stoppingToken);
+                await ErpTelemetry.RunJobAsync("legal-version-notifications", async ct =>
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    return await scope.ServiceProvider.GetRequiredService<LegalVersionNotificationRunner>().RunOnceAsync(DateTimeOffset.UtcNow, ct);
+                }, stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -26,17 +26,13 @@ public sealed class AuditLogService : IAuditLogService
         string? reason = null,
         CancellationToken ct = default)
     {
-        var parsedAction = Enum.TryParse<AuditActionType>(actionType, true, out var action)
-            ? action
-            : AuditActionType.Update;
-
         var entry = AuditLog.Create(
             actorUserId,
             tenantId,
             moduleName,
             entityName,
             entityId,
-            parsedAction,
+            ParseAction(actionType),
             oldValuesJson,
             newValuesJson,
             reason);
@@ -44,4 +40,7 @@ public sealed class AuditLogService : IAuditLogService
         _db.AuditLogs.Add(entry);
         await _db.SaveChangesAsync(ct);
     }
+
+    internal static AuditActionType ParseAction(string actionType)
+        => Enum.TryParse<AuditActionType>(actionType, true, out var action) ? action : AuditActionType.Update;
 }

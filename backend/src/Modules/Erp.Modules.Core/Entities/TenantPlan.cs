@@ -2,8 +2,8 @@ using Erp.SharedKernel.Entities;
 
 namespace Erp.Modules.Core.Entities;
 
-// A tenant's plan: storage quota and upload rates for the tenant's storage partition. An empty limit uses the platform
-// default (Media:*). MaxBranches, MaxActiveStaff and MaxBeds are reserved for size-based pricing and enforced nowhere
+// A tenant's plan: storage quota and upload rates for the tenant's storage partition, and the tenant's API request rate.
+// An empty limit uses the platform default (Media:*, RateLimiting:TenantRequestsPerMinute). MaxBranches, MaxActiveStaff and MaxBeds are reserved for size-based pricing and enforced nowhere
 // until the owner decides it.
 public class TenantPlan : BaseEntity
 {
@@ -16,6 +16,8 @@ public class TenantPlan : BaseEntity
     public long? StorageQuotaBytes { get; private set; }
     public int? UploadsPerMinutePerTenant { get; private set; }
     public int? UploadsPerMinutePerUser { get; private set; }
+    // API requests per minute for the whole tenant on each API instance; empty uses RateLimiting:TenantRequestsPerMinute.
+    public int? ApiRequestsPerMinute { get; private set; }
     public int? MaxBranches { get; private set; }
     public int? MaxActiveStaff { get; private set; }
     public int? MaxBeds { get; private set; }
@@ -34,12 +36,14 @@ public class TenantPlan : BaseEntity
         int? maxBranches,
         int? maxActiveStaff,
         int? maxBeds,
+        int? apiRequestsPerMinute,
         DateTimeOffset now)
     {
         Name = name;
         StorageQuotaBytes = storageQuotaBytes;
         UploadsPerMinutePerTenant = uploadsPerMinutePerTenant;
         UploadsPerMinutePerUser = uploadsPerMinutePerUser;
+        ApiRequestsPerMinute = apiRequestsPerMinute;
         MaxBranches = maxBranches;
         MaxActiveStaff = maxActiveStaff;
         MaxBeds = maxBeds;

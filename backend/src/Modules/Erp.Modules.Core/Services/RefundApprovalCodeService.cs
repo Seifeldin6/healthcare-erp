@@ -34,7 +34,9 @@ public sealed class RefundApprovalCodeService
     {
         var now = DateTimeOffset.UtcNow;
 
-        // Only one live code per target: issuing a new one revokes the previous ones.
+        // Only one live code per target: issuing a new one revokes the previous ones, in the transaction that stores the
+        // new code and its audit row.
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
         await _db.RefundApprovalCodes
             .Where(c => c.TargetType == target.Type && c.TargetId == target.Id && c.UsedAtUtc == null && c.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
@@ -54,6 +56,7 @@ public sealed class RefundApprovalCodeService
             null,
             JsonSerializer.Serialize(new { TargetType = target.Type, TargetId = target.Id, target.Amount, IssuedByRole = issuer.Role.ToString(), entity.ExpiresAtUtc })));
         await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return new IssuedApprovalCode(entity.Id, code, entity.ExpiresAtUtc);
     }
@@ -161,6 +164,8 @@ public sealed class RefundApprovalCodeService
         if (code is null)
             return;
 
+        // The restore and its audit row commit together.
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
         var restored = await _db.RefundApprovalCodes
             .Where(c => c.Id == codeId && c.UsedAtUtc != null && c.RevokedAtUtc == null)
             .ExecuteUpdateAsync(setters => setters
@@ -181,6 +186,7 @@ public sealed class RefundApprovalCodeService
             JsonSerializer.Serialize(new { code.TargetType, code.TargetId, RestoredAtUtc = now }),
             "The refund approved with this code was not recorded."));
         await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     // The submitted value is never written to the audit trail.

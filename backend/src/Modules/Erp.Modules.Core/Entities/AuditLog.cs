@@ -27,10 +27,12 @@ public class AuditLog : BaseEntity
         AuditActionType actionType,
         string? oldValuesJson,
         string? newValuesJson,
-        string? reason = null)
+        string? reason = null,
+        DateTimeOffset? occurredAtUtc = null)
     {
         return new AuditLog
         {
+            OccurredAtUtc = occurredAtUtc ?? DateTimeOffset.UtcNow,
             UserId = userId,
             TenantId = tenantId,
             ModuleName = moduleName,

@@ -20,6 +20,9 @@ public sealed class OutboxMessage
     public int Attempts { get; private set; }
     public DateTimeOffset NextAttemptAtUtc { get; private set; }
     public DateTimeOffset? LockedUntilUtc { get; private set; }
+
+    // The claim that holds the lease; only that claim may renew the lease or record the outcome.
+    public Guid? LockedBy { get; private set; }
     public DateTimeOffset? ProcessedAtUtc { get; private set; }
     public DateTimeOffset? DeadLetteredAtUtc { get; private set; }
     public string? LastError { get; private set; }

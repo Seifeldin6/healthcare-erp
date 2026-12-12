@@ -7,6 +7,7 @@ using Erp.Modules.Core.Services.Sessions;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Legal;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -165,20 +166,28 @@ public static class SessionEndpoints
         if (target is null)
             return SessionNotFound(httpContext);
 
-        var ended = await sessions.EndAsync(sessionId, SessionEndReason.RemoteSignOut, revokeTokens: true, ct);
-        if (ended > 0)
+        // The session end, its audit entry and the owner's notice commit together; the notice is pushed, and the session
+        // cache and hub connections are invalidated, only after the commit, because their revalidation reads committed
+        // data on another connection.
+        await AfterCommit.DeferPushesAsync(async () =>
         {
-            db.AuditLogs.Add(AuditLog.Create(
-                currentUser.UserId, tenantId, ModuleNames.Core, nameof(BranchSession), sessionId.ToString(),
-                AuditActionType.SignOutStaffSession,
-                JsonSerializer.Serialize(new { userId, target.BranchId, Open = true }),
-                JsonSerializer.Serialize(new { Open = false, EndReason = nameof(SessionEndReason.RemoteSignOut) })));
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var ended = await sessions.EndWithoutInvalidationAsync(sessionId, SessionEndReason.RemoteSignOut, revokeTokens: true, ct);
+            if (ended > 0)
+            {
+                db.AuditLogs.Add(AuditLog.Create(
+                    currentUser.UserId, tenantId, ModuleNames.Core, nameof(BranchSession), sessionId.ToString(),
+                    AuditActionType.SignOutStaffSession,
+                    JsonSerializer.Serialize(new { userId, target.BranchId, Open = true }),
+                    JsonSerializer.Serialize(new { Open = false, EndReason = nameof(SessionEndReason.RemoteSignOut) })));
+                await NotifySignedOutRemotelyAsync(notifications, userId, sessionId, byTenantAdmin: userId != currentUser.UserId, ct);
+                await db.SaveChangesAsync(ct);
+            }
 
-            // The notification and the audit row are saved together.
-            await NotifySignedOutRemotelyAsync(notifications, userId, sessionId, byTenantAdmin: userId != currentUser.UserId, ct);
-            await db.SaveChangesAsync(ct);
-        }
+            await tx.CommitAsync(ct);
+        });
 
+        await sessions.InvalidateAsync(sessionId, CancellationToken.None);
         return Results.Ok(await LoadAsync(db, branches, sessionId, null, tenantId, ct));
     }
 

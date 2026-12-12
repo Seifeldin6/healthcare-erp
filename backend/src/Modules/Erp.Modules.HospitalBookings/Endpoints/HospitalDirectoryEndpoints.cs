@@ -7,6 +7,7 @@ using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Legal;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Payments;
 using Erp.SharedKernel.Responses;
@@ -158,7 +159,6 @@ public static class HospitalDirectoryEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         ISubscriptionStatusChecker subscriptionChecker,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -197,9 +197,7 @@ public static class HospitalDirectoryEndpoints
             request.AllowReceptionRescheduleOrSwap);
 
         db.HospitalCenters.Add(center);
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             center.TenantId,
             ModuleNames.HospitalBookings,
@@ -208,8 +206,8 @@ public static class HospitalDirectoryEndpoints
             "Create",
             null,
             JsonSerializer.Serialize(new { center.Name, center.AllowReceptionRescheduleOrSwap }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         return Results.Created($"/api/hospital-bookings/hospitals/{center.Id}", MapHospital(center, []));
     }
@@ -220,7 +218,6 @@ public static class HospitalDirectoryEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -233,9 +230,7 @@ public static class HospitalDirectoryEndpoints
 
         var oldJson = JsonSerializer.Serialize(new { center.AllowReceptionRescheduleOrSwap });
         center.SetReceptionPermission(request.AllowReceptionRescheduleOrSwap);
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             center.TenantId,
             ModuleNames.HospitalBookings,
@@ -244,8 +239,8 @@ public static class HospitalDirectoryEndpoints
             "UpdateHospitalSettings",
             oldJson,
             JsonSerializer.Serialize(new { center.AllowReceptionRescheduleOrSwap }),
-            request.Reason,
-            ct);
+            request.Reason);
+        await db.SaveChangesAsync(ct);
 
         var departments = await db.Departments
             .AsNoTracking()
@@ -261,7 +256,6 @@ public static class HospitalDirectoryEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -282,9 +276,7 @@ public static class HospitalDirectoryEndpoints
 
             var oldJson = JsonSerializer.Serialize(new { targetCenter.AllowReceptionRescheduleOrSwap });
             targetCenter.SetReceptionPermission(request.AllowReceptionRescheduleOrSwap);
-            await db.SaveChangesAsync(ct);
-
-            await auditLogService.LogAsync(
+            db.AddAuditEntry(
                 currentUser.UserId,
                 tenantId,
                 ModuleNames.HospitalBookings,
@@ -293,8 +285,8 @@ public static class HospitalDirectoryEndpoints
                 "UpdateHospitalSettings",
                 oldJson,
                 JsonSerializer.Serialize(new { targetCenter.AllowReceptionRescheduleOrSwap }),
-                request.Reason,
-                ct);
+                request.Reason);
+            await db.SaveChangesAsync(ct);
         }
         else
         {
@@ -310,10 +302,8 @@ public static class HospitalDirectoryEndpoints
             foreach (var center in tenantCenters)
                 center.SetReceptionPermission(request.AllowReceptionRescheduleOrSwap);
 
-            await db.SaveChangesAsync(ct);
-
             targetCenter = tenantCenters[0];
-            await auditLogService.LogAsync(
+            db.AddAuditEntry(
                 currentUser.UserId,
                 tenantId,
                 ModuleNames.HospitalBookings,
@@ -322,8 +312,8 @@ public static class HospitalDirectoryEndpoints
                 "UpdateHospitalSettings",
                 JsonSerializer.Serialize(oldValues),
                 JsonSerializer.Serialize(new { AllowReceptionRescheduleOrSwap = request.AllowReceptionRescheduleOrSwap }),
-                request.Reason,
-                ct);
+                request.Reason);
+            await db.SaveChangesAsync(ct);
         }
 
         var departments = await db.Departments
@@ -342,7 +332,6 @@ public static class HospitalDirectoryEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         ISubscriptionStatusChecker subscriptionChecker,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -362,9 +351,7 @@ public static class HospitalDirectoryEndpoints
 
         var department = Department.Create(id, request.Name.Trim(), request.Specialty.Trim(), request.RoomNumber);
         db.Departments.Add(department);
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             hospital.TenantId,
             ModuleNames.HospitalBookings,
@@ -373,8 +360,8 @@ public static class HospitalDirectoryEndpoints
             "CreateDepartment",
             null,
             JsonSerializer.Serialize(new { department.HospitalCenterId, department.Name, department.Specialty, department.RoomNumber }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         return Results.Created(
             $"/api/hospital-bookings/hospitals/{id}/departments/{department.Id}",
@@ -388,7 +375,6 @@ public static class HospitalDirectoryEndpoints
         HospitalBookingsDbContext db,
         IUserLookupService userLookup,
         ISubscriptionStatusChecker subscriptionChecker,
-        IAuditLogService auditLogService,
         IPriceListReader priceLists,
         Microsoft.Extensions.Options.IOptions<HospitalBookingsOptions> hospitalOptions,
         HttpContext httpContext,
@@ -503,10 +489,7 @@ public static class HospitalDirectoryEndpoints
             .ToList();
 
         db.ScheduleSlots.AddRange(slots);
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             hospital.TenantId,
             ModuleNames.HospitalBookings,
@@ -527,8 +510,9 @@ public static class HospitalDirectoryEndpoints
                 FeeSource = listPrice is null ? "Request" : ChargePriceSources.PriceList,
                 FeePriceListItemId = listPrice?.PriceListItemId
             }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         return Results.Created("/api/hospital-bookings/schedules/slots", slots.Select(MapSlot).ToList());
     }
@@ -538,7 +522,6 @@ public static class HospitalDirectoryEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -551,9 +534,7 @@ public static class HospitalDirectoryEndpoints
             return Results.Conflict(ErrorResponse.Conflict("Cannot delete a slot that is currently held or booked.", code: "INVALID_STATUS_TRANSITION", traceId: httpContext.TraceIdentifier));
 
         slot.SoftDelete(currentUser.UserId?.ToString());
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             currentUser.TenantId,
             ModuleNames.HospitalBookings,
@@ -562,8 +543,8 @@ public static class HospitalDirectoryEndpoints
             "DeleteScheduleSlot",
             JsonSerializer.Serialize(new { slot.HospitalCenterId, slot.DoctorUserId, slot.StartAtUtc, slot.EndAtUtc, Status = slot.Status.ToString() }),
             null,
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         return Results.Ok(new DeleteScheduleSlotResponse(slot.Id, true));
     }
@@ -741,9 +722,9 @@ public static class HospitalDirectoryEndpoints
             newSlotId: slot.Id,
             newStartUtc: slot.StartAtUtc,
             notes: $"Slot held until {heldUntilUtc:O}; awaiting payment."));
+        patientActor.StageActionIfDependent(db, patientId, hospital.TenantId, nameof(HospitalBooking), pendingBooking.Id.ToString(), new { Action = "HoldSlot", SlotId = slot.Id });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        await patientActor.AuditIfDependentAsync(patientId, hospital.TenantId, DependentAuditActions.ActForDependent, nameof(HospitalBooking), pendingBooking.Id.ToString(), new { Action = "HoldSlot", SlotId = slot.Id }, ct);
 
         return Results.Ok(new ScheduleSlotResponse(
             slot.Id,

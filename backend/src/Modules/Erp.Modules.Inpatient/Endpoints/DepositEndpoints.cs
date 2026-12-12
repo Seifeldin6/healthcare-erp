@@ -68,7 +68,7 @@ public static class DepositEndpoints
 
     private static async Task<IResult> Record(
         Guid admissionId, RecordDepositRequest request, InpatientAccessGuard guard, InpatientDbContext db, PaymentOptions payments,
-        ICashDrawerDirectory cashDrawers, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        ICashDrawerDirectory cashDrawers, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -90,12 +90,12 @@ public static class DepositEndpoints
             deposit = AdmissionDeposit.Record(request.Id, admission, request.Amount, payments.Currency, request.Method, receipt, request.ProvisionalReceiptReference, shiftId, userId, DateTimeOffset.UtcNow);
             db.Deposits.Add(deposit);
             db.AddIntegrationEvent(RecordedEvent(deposit));
+            AuditDeposit(db, deposit);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
 
         await dispatcher.FlushPendingAsync(ct);
-        await AuditDepositAsync(audit, deposit, ct);
         return Results.Created($"/api/v1/inpatient/deposits/{deposit.Id}/receipt", ToResponse(deposit));
     }
 
@@ -115,7 +115,7 @@ public static class DepositEndpoints
 
     private static async Task<IResult> Refund(
         Guid admissionId, RefundDepositRequest request, InpatientAccessGuard guard, InpatientDbContext db, PaymentOptions payments,
-        IRefundApprovalPolicyReader refundPolicy, IRefundApprovalCodes approvalCodes, IRunningBillReader runningBill, ICashDrawerDirectory cashDrawers, IAuditLogService audit,
+        IRefundApprovalPolicyReader refundPolicy, IRefundApprovalCodes approvalCodes, IRunningBillReader runningBill, ICashDrawerDirectory cashDrawers,
         IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
@@ -173,6 +173,13 @@ public static class DepositEndpoints
                 usedCodeId = use.CodeId;
             }
 
+            db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionDepositRefund), refund.Id.ToString(), "RefundAdmissionDeposit", null,
+                JsonSerializer.Serialize(new
+                {
+                    refund.AdmissionId, refund.Amount, refund.Currency, Method = refund.Method.ToString(), UnpaidCharges = limits.UnpaidCharges, OverrideUnpaidCharges = overrode,
+                    RefundedByRole = guard.Role, ApprovalCodeId = usedCodeId
+                }), request.Reason);
+
             try
             {
                 var commitToken = usedCodeId is null ? ct : CancellationToken.None;
@@ -187,12 +194,6 @@ public static class DepositEndpoints
         }
 
         await dispatcher.FlushPendingAsync(CancellationToken.None);
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionDepositRefund), refund.Id.ToString(), "RefundAdmissionDeposit", null,
-            JsonSerializer.Serialize(new
-            {
-                refund.AdmissionId, refund.Amount, refund.Currency, Method = refund.Method.ToString(), UnpaidCharges = limits.UnpaidCharges, OverrideUnpaidCharges = overrode,
-                RefundedByRole = guard.Role, ApprovalCodeId = usedCodeId
-            }), request.Reason, CancellationToken.None);
         return Results.Created($"/api/v1/inpatient/admissions/{admissionId}/deposits", ToResponse(refund));
     }
 
@@ -317,9 +318,9 @@ public static class DepositEndpoints
     public static PatientDepositRecordedIntegrationEvent RecordedEvent(AdmissionDeposit d)
         => new(d.Id, d.TenantId, d.BranchId, d.PatientId, d.AdmissionId, d.Amount, d.Currency, d.Method.ToString(), d.ReceiptNumber, d.ReceivedByUserId, d.ReceivedAtUtc);
 
-    public static Task AuditDepositAsync(IAuditLogService audit, AdmissionDeposit d, CancellationToken ct)
-        => audit.LogAsync(d.ReceivedByUserId, d.TenantId, ModuleNames.Inpatient, nameof(AdmissionDeposit), d.Id.ToString(), "RecordAdmissionDeposit", null,
-            JsonSerializer.Serialize(new { d.AdmissionId, d.Amount, d.Currency, Method = d.Method.ToString(), d.ReceiptNumber, d.ProvisionalReceiptReference }), null, ct);
+    public static void AuditDeposit(InpatientDbContext db, AdmissionDeposit d)
+        => db.AddAuditEntry(d.ReceivedByUserId, d.TenantId, ModuleNames.Inpatient, nameof(AdmissionDeposit), d.Id.ToString(), "RecordAdmissionDeposit", null,
+            JsonSerializer.Serialize(new { d.AdmissionId, d.Amount, d.Currency, Method = d.Method.ToString(), d.ReceiptNumber, d.ProvisionalReceiptReference }), null);
 
     public static DepositResponse ToResponse(AdmissionDeposit d)
         => new(d.Id, d.AdmissionId, d.Amount, d.Currency, d.Method.ToString(), d.ReceiptNumber, d.ProvisionalReceiptReference, d.ReceivedByUserId, d.ReceivedAtUtc);

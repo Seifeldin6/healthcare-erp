@@ -2,6 +2,7 @@ using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Entities;
 using Erp.SharedKernel.Idempotency;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -134,7 +135,8 @@ public sealed class IdempotencyRecordCleanupService : BackgroundService
         {
             try
             {
-                await PurgeExpiredAsync(_scopeFactory, stoppingToken);
+                var deleted = await ErpTelemetry.RunJobAsync("idempotency-retention", ct => PurgeExpiredAsync(_scopeFactory, ct), stoppingToken);
+                ErpTelemetry.RecordRetentionDeletes("idempotency_records", deleted);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

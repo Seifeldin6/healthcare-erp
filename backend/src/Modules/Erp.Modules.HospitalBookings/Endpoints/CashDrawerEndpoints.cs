@@ -7,6 +7,7 @@ using Erp.Modules.HospitalBookings.Services;
 using Erp.SharedKernel.Billing;
 using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Messaging;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Payments;
 using Erp.SharedKernel.Printing;
@@ -85,7 +86,6 @@ public static class CashDrawerEndpoints
         HospitalBookingsDbContext db,
         IEnumerable<ICashDrawerCollectionSource> sources,
         PaymentOptions payments,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -101,6 +101,9 @@ public static class CashDrawerEndpoints
 
         var shift = CashDrawerShift.Open(request.Id, center.TenantId, center.Id, userId, request.OpeningBalance, payments.Currency, request.OpenedOnDeviceAtUtc, DateTimeOffset.UtcNow);
         db.CashDrawerShifts.Add(shift);
+        db.AddAuditEntry(
+            userId, center.TenantId, ModuleNames.HospitalBookings, nameof(CashDrawerShift), shift.Id.ToString(), "OpenCashDrawerShift", null,
+            JsonSerializer.Serialize(new { shift.HospitalCenterId, shift.OpeningBalance, shift.Currency, shift.OpenedOnDeviceAtUtc }), null);
         try
         {
             await db.SaveChangesAsync(ct);
@@ -110,10 +113,6 @@ public static class CashDrawerEndpoints
             // The partial unique index (one open drawer per cashier and branch) caught a concurrent open.
             return ShiftAlreadyOpen(httpContext);
         }
-
-        await auditLogService.LogAsync(
-            userId, center.TenantId, ModuleNames.HospitalBookings, nameof(CashDrawerShift), shift.Id.ToString(), "OpenCashDrawerShift", null,
-            JsonSerializer.Serialize(new { shift.HospitalCenterId, shift.OpeningBalance, shift.Currency, shift.OpenedOnDeviceAtUtc }), null, ct);
 
         return Results.Created($"/api/v1/hospital-bookings/cash-drawer/shifts/{shift.Id}", await BuildReportAsync(db, sources, shift, center, ct));
     }
@@ -144,7 +143,6 @@ public static class CashDrawerEndpoints
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
         IEnumerable<ICashDrawerCollectionSource> sources,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -155,6 +153,11 @@ public static class CashDrawerEndpoints
         var totals = await TotalsAsync(db, sources, shift.Id, ct);
         var now = DateTimeOffset.UtcNow;
         shift.Close(currentUser.UserId!.Value, totals.CashCollected, totals.CashRefunded, totals.NonCashCollected, request.CountedCash, request.Notes, now);
+        db.AddAuditEntry(
+            currentUser.UserId, shift.TenantId, ModuleNames.HospitalBookings, nameof(CashDrawerShift), shift.Id.ToString(), "CloseCashDrawerShift",
+            JsonSerializer.Serialize(new { Status = nameof(CashDrawerShiftStatus.Open), shift.OpeningBalance }),
+            JsonSerializer.Serialize(new { Status = shift.Status.ToString(), shift.CashCollected, shift.CashRefunded, shift.NonCashCollected, shift.ExpectedCash, shift.CountedCash, shift.Variance }),
+            shift.ClosingNotes);
 
         try
         {
@@ -164,12 +167,6 @@ public static class CashDrawerEndpoints
         {
             return Results.Conflict(ErrorResponse.Conflict("The shift was changed by another request. Reload it and try again.", code: "CONCURRENCY_CONFLICT", traceId: httpContext.TraceIdentifier));
         }
-
-        await auditLogService.LogAsync(
-            currentUser.UserId, shift.TenantId, ModuleNames.HospitalBookings, nameof(CashDrawerShift), shift.Id.ToString(), "CloseCashDrawerShift",
-            JsonSerializer.Serialize(new { Status = nameof(CashDrawerShiftStatus.Open), shift.OpeningBalance }),
-            JsonSerializer.Serialize(new { Status = shift.Status.ToString(), shift.CashCollected, shift.CashRefunded, shift.NonCashCollected, shift.ExpectedCash, shift.CountedCash, shift.Variance }),
-            shift.ClosingNotes, ct);
 
         var center = await db.HospitalCenters.AsNoTracking().FirstAsync(h => h.Id == shift.HospitalCenterId, ct);
         return Results.Ok(await BuildReportAsync(db, sources, shift, center, ct));

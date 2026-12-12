@@ -46,6 +46,8 @@ public static class CoreModule
 
         services.AddMemoryCache();
         services.Configure<BillingOptions>(configuration.GetSection(BillingOptions.SectionName));
+        services.Configure<ApiRateLimitOptions>(configuration.GetSection(ApiRateLimitOptions.SectionName));
+        services.AddSingleton<IBillingCacheEvictionBus, LocalBillingCacheEvictionBus>();
         services.AddSingleton<BillingCache>();
         services.AddScoped<ITenantModuleAccess, TenantModuleAccessService>();
         services.AddScoped<ITenantPlanLimitsReader, TenantPlanLimitsReader>();
@@ -94,6 +96,8 @@ public static class CoreModule
         services.AddNotificationChannels(configuration, environment.IsDevelopment());
         services.AddSingleton<NotificationDeliveryRunner>();
         services.AddHostedService<NotificationDeliveryService>();
+        services.AddSingleton<NotificationDeliveryRetention>();
+        services.AddHostedService<NotificationDeliveryRetentionService>();
 
         services.Configure<SessionOptions>(configuration.GetSection(SessionOptions.SectionName));
         services.AddScoped<BranchSessionService>();

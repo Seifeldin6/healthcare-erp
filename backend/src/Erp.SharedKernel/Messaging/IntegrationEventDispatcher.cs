@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
+using Erp.SharedKernel.Observability;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -59,14 +61,18 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
 
         foreach (var module in Modules)
         {
+            var claimToken = Guid.NewGuid();
             IReadOnlyList<OutboxMessage> claimed;
             using (var scope = _scopeFactory.CreateScope())
-                claimed = await Store(scope, module.Name).ClaimAsync(null, _options.BatchSize, TimeSpan.FromSeconds(_options.LeaseSeconds), ct);
+                claimed = await Store(scope, module.Name).ClaimAsync(null, _options.BatchSize, Lease, claimToken, ct);
 
             foreach (var message in claimed)
             {
-                followUps.AddRange(await ProcessAsync(module.Name, message, ct));
-                processed++;
+                if (await ProcessAsync(module.Name, message, claimToken, ct) is { } raised)
+                {
+                    followUps.AddRange(raised);
+                    processed++;
+                }
             }
         }
 
@@ -87,12 +93,16 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
                 continue;
 
             var ids = group.Select(p => p.EventId).Distinct().ToList();
+            var claimToken = Guid.NewGuid();
             IReadOnlyList<OutboxMessage> claimed;
             using (var scope = _scopeFactory.CreateScope())
-                claimed = await Store(scope, module.Name).ClaimAsync(ids, ids.Count, TimeSpan.FromSeconds(_options.LeaseSeconds), ct);
+                claimed = await Store(scope, module.Name).ClaimAsync(ids, ids.Count, Lease, claimToken, ct);
 
             foreach (var message in claimed)
-                followUps.AddRange(await ProcessAsync(module.Name, message, ct));
+            {
+                if (await ProcessAsync(module.Name, message, claimToken, ct) is { } raised)
+                    followUps.AddRange(raised);
+            }
         }
 
         // Events raised by handlers (for example a confirmation after a payment) are delivered in the same pass.
@@ -100,12 +110,30 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
             await DispatchAsync(followUps, depth + 1, ct);
     }
 
+    private TimeSpan Lease => TimeSpan.FromSeconds(_options.LeaseSeconds);
+
     // Each handler runs in its own DI scope, so one failing handler neither blocks the others nor leaves tracked
     // changes behind for them. Handlers are idempotent through the inbox, so a retry only re-runs what failed.
-    private async Task<IReadOnlyList<PendingIntegrationEvent>> ProcessAsync(string module, OutboxMessage message, CancellationToken ct)
+    // Null when the message was not handled here because this claim no longer holds its lease.
+    private async Task<IReadOnlyList<PendingIntegrationEvent>?> ProcessAsync(string module, OutboxMessage message, Guid claimToken, CancellationToken ct)
     {
+        // A batch is handled one message after another, so the lease taken at the claim may have run out by now: renew it
+        // for this message, and leave the message to the dispatcher that re-claimed it when the renewal fails.
+        using (var scope = _scopeFactory.CreateScope())
+        {
+            if (!await Store(scope, module).RenewLeaseAsync(message.Id, claimToken, Lease, CancellationToken.None))
+            {
+                _logger.LogInformation("Integration event {EventId} ({EventType}) was re-claimed by another dispatcher; skipped here.", message.Id, message.EventType);
+                return null;
+            }
+        }
+
+        using var activity = ErpTelemetry.StartOutboxMessage(module, message.EventType);
+        activity?.SetTag("messaging.message.id", message.Id.ToString());
+        var started = Stopwatch.GetTimestamp();
         using var collector = IntegrationEventCollector.BeginScope();
         var failures = new List<string>();
+        var deliverable = true;
 
         try
         {
@@ -117,6 +145,14 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
             int handlerCount;
             using (var countScope = _scopeFactory.CreateScope())
                 handlerCount = countScope.ServiceProvider.GetServices(handlerType).Count();
+
+            // An event nobody handles would otherwise count as delivered and be lost: it is dead-lettered at once and
+            // stays visible to the platform owner until a handler exists and it is requeued.
+            if (handlerCount == 0)
+            {
+                deliverable = false;
+                failures.Add("Dispatcher: no handler is registered for this event type.");
+            }
 
             for (var index = 0; index < handlerCount; index++)
             {
@@ -139,23 +175,36 @@ public sealed class IntegrationEventDispatcher : IIntegrationEventDispatcher
             failures.Add($"Dispatcher: {ex.GetType().Name}");
         }
 
+        bool recorded;
         using (var scope = _scopeFactory.CreateScope())
         {
             var store = Store(scope, module);
             if (failures.Count == 0)
             {
-                await store.MarkProcessedAsync(message.Id, CancellationToken.None);
+                recorded = await store.MarkProcessedAsync(message.Id, claimToken, CancellationToken.None);
             }
             else
             {
-                var next = message.Attempts >= _options.MaxAttempts
+                var next = !deliverable || message.Attempts >= _options.MaxAttempts
                     ? (DateTimeOffset?)null
                     : DateTimeOffset.UtcNow.Add(_options.RetryDelay(message.Attempts));
-                if (next is null)
+                if (!deliverable)
+                    _logger.LogError("Integration event {EventId} ({EventType}) has no handler and was dead-lettered.", message.Id, message.EventType);
+                else if (next is null)
                     _logger.LogError("Integration event {EventId} ({EventType}) was dead-lettered after {Attempts} attempts.", message.Id, message.EventType, message.Attempts);
-                await store.MarkFailedAsync(message.Id, string.Join(" | ", failures), next, CancellationToken.None);
+                recorded = await store.MarkFailedAsync(message.Id, claimToken, string.Join(" | ", failures), next, CancellationToken.None);
             }
         }
+
+        // The lease ran out while the handlers ran and another dispatcher owns the message now; its outcome wins, and the
+        // inbox keeps the handlers' effects single.
+        if (!recorded)
+            _logger.LogWarning("The lease on integration event {EventId} ({EventType}) was lost while it was handled; the outcome was left to the current owner.", message.Id, message.EventType);
+
+        var outcome = failures.Count == 0 ? ErpTelemetry.OutcomeSuccess : ErpTelemetry.OutcomeFailure;
+        if (failures.Count > 0)
+            activity?.SetStatus(ActivityStatusCode.Error, deliverable ? "handler failed" : "no handler");
+        ErpTelemetry.RecordOutboxMessage(module, message.EventType, outcome, Stopwatch.GetElapsedTime(started));
 
         return IntegrationEventCollector.TakeAll();
     }

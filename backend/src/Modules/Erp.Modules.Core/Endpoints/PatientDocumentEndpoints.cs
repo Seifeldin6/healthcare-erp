@@ -206,16 +206,17 @@ public static class PatientDocumentEndpoints
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var (error, patientId) = await ResolveReaderAsync(dependentPatientId, currentUser, guardians, httpContext, ct);
+        var (error, reader) = await ResolveReaderAsync(dependentPatientId, currentUser, guardians, db, httpContext, ct);
         if (error is not null)
             return error;
+        var patientId = reader!.PatientId;
 
         var paging = new PagedRequest { PageNumber = pageNumber ?? 1, PageSize = pageSize ?? 20 };
 
         var page = await (
-                from d in db.PatientDocuments.AsNoTracking()
+                from d in Readable(db, reader)
                 join f in db.StoredFiles.AsNoTracking() on d.StoredFileId equals f.Id
-                where d.PatientId == patientId && f.Status != MediaFileStatus.Expired
+                where f.Status != MediaFileStatus.Expired
                 orderby d.CreatedAt descending, d.Id descending
                 select new { Document = d, File = f })
             .ToPagedResultAsync(paging, ct);
@@ -240,11 +241,12 @@ public static class PatientDocumentEndpoints
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var (error, patientId) = await ResolveReaderAsync(dependentPatientId, currentUser, guardians, httpContext, ct);
+        var (error, reader) = await ResolveReaderAsync(dependentPatientId, currentUser, guardians, db, httpContext, ct);
         if (error is not null)
             return error;
+        var patientId = reader!.PatientId;
 
-        var document = await db.PatientDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId && d.PatientId == patientId, ct);
+        var document = await Readable(db, reader).FirstOrDefaultAsync(d => d.Id == documentId, ct);
         if (document is null)
             return DocumentNotFound(httpContext);
 
@@ -268,22 +270,38 @@ public static class PatientDocumentEndpoints
         return Results.Ok(Map(document, file, links));
     }
 
-    // The signed-in patient, or a dependent the caller has an open family link to (desk-verified or created in the app).
-    // Reading a child's documents ends with the link; the guardian's own copies stay in the guardian's library.
-    private static async Task<(IResult? Error, Guid PatientId)> ResolveReaderAsync(
-        Guid? dependentPatientId, ICurrentUserService currentUser, IPatientGuardianshipReader guardians, HttpContext httpContext, CancellationToken ct)
+    // Which documents of a library the caller reads. GuardianCopiesOf set: only the copies that guardian user saved from the
+    // dependent's consultations.
+    private sealed record DocumentReader(Guid PatientId, Guid? GuardianCopiesOf);
+
+    private static IQueryable<PatientDocument> Readable(CoreDbContext db, DocumentReader reader)
     {
-        if (currentUser.PatientId is not { } self || currentUser.UserId is null)
-            return (InvalidIdentity(httpContext), Guid.Empty);
+        var documents = db.PatientDocuments.AsNoTracking().Where(d => d.PatientId == reader.PatientId);
+        return reader.GuardianCopiesOf is { } guardianUserId
+            ? documents.Where(d => d.Source == PatientDocumentSource.ConsultationChat && d.SourceConsultationId != null && d.CreatedByUserId == guardianUserId)
+            : documents;
+    }
+
+    // The signed-in patient, or a dependent the caller has an open family link to (desk-verified or created in the app).
+    // A guardian of a dependent under 18 reads the whole library; a guardian of an adult dependent reads only the copies
+    // the guardian saved from consultations the guardian requested for the adult, never the adult's own uploads. Reading
+    // ends with the link; the guardian's own copies stay in the guardian's library.
+    private static async Task<(IResult? Error, DocumentReader? Reader)> ResolveReaderAsync(
+        Guid? dependentPatientId, ICurrentUserService currentUser, IPatientGuardianshipReader guardians, CoreDbContext db, HttpContext httpContext, CancellationToken ct)
+    {
+        if (currentUser.PatientId is not { } self || currentUser.UserId is not { } userId)
+            return (InvalidIdentity(httpContext), null);
         if (dependentPatientId is not { } dependent || dependent == self)
-            return (null, self);
+            return (null, new DocumentReader(self, null));
         if (!await guardians.IsGuardianOfAsync(self, dependent, ct))
         {
             return (Results.Json(ErrorResponse.Forbidden("You have no open family link to this patient.", code: "DEPENDENT_NOT_LINKED", traceId: httpContext.TraceIdentifier),
-                statusCode: StatusCodes.Status403Forbidden), Guid.Empty);
+                statusCode: StatusCodes.Status403Forbidden), null);
         }
 
-        return (null, dependent);
+        var dateOfBirth = await db.Patients.AsNoTracking().Where(p => p.Id == dependent).Select(p => (DateOnly?)p.DateOfBirth).FirstOrDefaultAsync(ct);
+        var minor = dateOfBirth is { } dob && dob.AddYears(PatientRegistryEndpoints.AdultAge) > DateOnly.FromDateTime(DateTime.UtcNow);
+        return (null, new DocumentReader(dependent, minor ? null : userId));
     }
 
     private static async Task AuditDependentReadAsync(

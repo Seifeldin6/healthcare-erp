@@ -134,7 +134,6 @@ public static class VisitAndAnalyticsEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -237,10 +236,7 @@ public static class VisitAndAnalyticsEndpoints
             JsonSerializer.Serialize(rxDto.Items),
             prescription.IssuedAtUtc,
             guard.StaffTenantId));
-
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             currentUser.TenantId,
             ModuleNames.HospitalBookings,
@@ -249,8 +245,9 @@ public static class VisitAndAnalyticsEndpoints
             "CompleteClinicalVisit",
             null,
             JsonSerializer.Serialize(new { BookingId = booking.Id, PrescriptionId = prescription.Id, ItemsCount = prescription.Items.Count }),
-            null,
-            ct);
+            null);
+
+        await db.SaveChangesAsync(ct);
 
         await events.FlushPendingAsync(ct);
 
@@ -263,7 +260,6 @@ public static class VisitAndAnalyticsEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -286,12 +282,11 @@ public static class VisitAndAnalyticsEndpoints
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             db.VisitPrescriptionItems.Add(item);
+            StagePrescriptionItemAudit(db, currentUser, item, "AddPrescriptionItem", null, SnapshotItem(item));
             await db.SaveChangesAsync(ct);
             await PublishPrescriptionChangedAsync(db, prescription, ct);
             await tx.CommitAsync(ct);
         }
-
-        await LogPrescriptionItemChangeAsync(auditLogService, currentUser, item, "AddPrescriptionItem", null, SnapshotItem(item), ct);
 
         var refreshed = await LoadPrescriptionDtoAsync(prescription.Id, db, ct);
         return Results.Ok(refreshed);
@@ -304,7 +299,6 @@ public static class VisitAndAnalyticsEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -327,12 +321,11 @@ public static class VisitAndAnalyticsEndpoints
                 request.Frequency,
                 request.Duration,
                 request.Instructions);
+            StagePrescriptionItemAudit(db, currentUser, item, "UpdatePrescriptionItem", oldJson, SnapshotItem(item));
             await db.SaveChangesAsync(ct);
             await PublishPrescriptionChangedAsync(db, prescription!, ct);
             await tx.CommitAsync(ct);
         }
-
-        await LogPrescriptionItemChangeAsync(auditLogService, currentUser, item, "UpdatePrescriptionItem", oldJson, SnapshotItem(item), ct);
 
         var refreshed = await LoadPrescriptionDtoAsync(prescription!.Id, db, ct);
         return Results.Ok(refreshed);
@@ -344,7 +337,6 @@ public static class VisitAndAnalyticsEndpoints
         ICurrentUserService currentUser,
         HospitalAccessGuard guard,
         HospitalBookingsDbContext db,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -362,12 +354,11 @@ public static class VisitAndAnalyticsEndpoints
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
             item.SoftDelete(currentUser.UserId?.ToString());
+            StagePrescriptionItemAudit(db, currentUser, item, "RemovePrescriptionItem", removedJson, null);
             await db.SaveChangesAsync(ct);
             await PublishPrescriptionChangedAsync(db, prescription!, ct);
             await tx.CommitAsync(ct);
         }
-
-        await LogPrescriptionItemChangeAsync(auditLogService, currentUser, item, "RemovePrescriptionItem", removedJson, null, ct);
 
         var refreshed = await LoadPrescriptionDtoAsync(prescription!.Id, db, ct);
         return Results.Ok(refreshed);
@@ -529,7 +520,7 @@ public static class VisitAndAnalyticsEndpoints
             var patientActor = httpContext.RequestServices.GetRequiredService<PatientActor>();
             if (!await patientActor.CanActForAsync(visit.PatientId, ct))
                 return (HospitalAccessGuard.Forbidden(httpContext), null);
-            await patientActor.AuditIfDependentAsync(visit.PatientId, null, DependentAuditActions.ReadDependentRecord, "ClinicalVisit", visit.Id.ToString(),
+            await patientActor.AuditReadIfDependentAsync(visit.PatientId, null, "ClinicalVisit", visit.Id.ToString(),
                 new { Read = auditAction }, ct);
         }
         else
@@ -614,7 +605,7 @@ public static class VisitAndAnalyticsEndpoints
             return PatientActor.NotLinked(httpContext);
 
         var visits = await FetchPatientVisitsAsync(patientId, pagedRequest, db, ct);
-        await patientActor.AuditIfDependentAsync(patientId, null, DependentAuditActions.ReadDependentRecord, "PatientClinicalHistory", patientId.ToString(),
+        await patientActor.AuditReadIfDependentAsync(patientId, null, "PatientClinicalHistory", patientId.ToString(),
             new { Read = "Visits", Count = visits.Items.Count }, ct);
         return Results.Ok(visits);
     }
@@ -1208,15 +1199,14 @@ public static class VisitAndAnalyticsEndpoints
             item.Instructions
         });
 
-    private static Task LogPrescriptionItemChangeAsync(
-        IAuditLogService auditLogService,
+    private static void StagePrescriptionItemAudit(
+        HospitalBookingsDbContext db,
         ICurrentUserService currentUser,
         VisitPrescriptionItem item,
         string actionType,
         string? oldValuesJson,
-        string? newValuesJson,
-        CancellationToken ct)
-        => auditLogService.LogAsync(
+        string? newValuesJson)
+        => db.AddAuditEntry(
             currentUser.UserId,
             currentUser.TenantId,
             ModuleNames.HospitalBookings,
@@ -1225,8 +1215,7 @@ public static class VisitAndAnalyticsEndpoints
             actionType,
             oldValuesJson,
             newValuesJson,
-            null,
-            ct);
+            null);
 
     private static async Task<VisitPrescriptionDto?> LoadPrescriptionDtoAsync(
         Guid prescriptionId,

@@ -199,6 +199,7 @@ classDiagram
         +long? StorageQuotaBytes
         +int? UploadsPerMinutePerTenant
         +int? UploadsPerMinutePerUser
+        +int? ApiRequestsPerMinute
         +int? MaxBranches
         +int? MaxActiveStaff
         +int? MaxBeds
@@ -620,6 +621,7 @@ classDiagram
         +int Attempts
         +DateTimeOffset NextAttemptAtUtc
         +DateTimeOffset? LockedUntilUtc
+        +Guid? LockedBy
     }
     class InboxMessage {
         +Guid EventId
@@ -628,10 +630,21 @@ classDiagram
     }
     class IOutboxStore {
         <<interface>>
-        +ClaimAsync(ids, batchSize, lease) OutboxMessage[]
-        +MarkProcessedAsync(id) void
-        +MarkFailedAsync(id, error, nextAttemptAtUtc) void
+        +ClaimAsync(ids, batchSize, lease, claimToken) OutboxMessage[]
+        +RenewLeaseAsync(id, claimToken, lease) bool
+        +MarkProcessedAsync(id, claimToken) bool
+        +MarkFailedAsync(id, claimToken, error, nextAttemptAtUtc) bool
         +RequeueAsync(id) bool
+        +ListUndeliveredIdsAsync() Guid[]
+        +PurgeProcessedAsync(processedBeforeUtc, batchSize) int
+        +PurgeInboxAsync(processedBeforeUtc, keepEventIds, batchSize) int
+    }
+    class OutboxRetention {
+        +PurgeAsync(nowUtc) OutboxRetentionResult
+    }
+    class AfterCommit {
+        <<static>>
+        +PushAsync(push, logger) void
     }
     class IIntegrationEventDispatcher {
         <<interface>>
@@ -725,6 +738,7 @@ classDiagram
     IIntegrationEventDispatcher ..> IOutboxStore : claims and settles
     IIntegrationEventDispatcher ..> InboxMessage : handlers record
     OutboxBackgroundService ..> IIntegrationEventDispatcher : retries due messages
+    OutboxRetention ..> IOutboxStore : purges processed messages and old inbox records
     IIdempotencyStore <|.. IdempotencyStore
     IdempotencyStore --> IdempotencyRecord
     IdempotencyMiddleware --> IIdempotencyStore

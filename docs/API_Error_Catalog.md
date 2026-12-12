@@ -105,7 +105,7 @@ Tenant isolation hides other tenants' data: a resource of another tenant answers
 | `MODULE_NOT_ENABLED` | 403 | The caller's tenant (or the target's tenant, for patient actions) never subscribed to this module. |
 | `REFUND_APPROVAL_NOT_PERMITTED` | 403 | The tenant's refund approval mode does not let this role approve the refund. |
 | `APPROVAL_CODE_LOCKED` | 403 | The approval code is locked after too many failed attempts. |
-| `INVALID_APPROVAL_CODE` | 403 | The approval code is invalid, expired, already used, or not issued for this payment. |
+| `INVALID_APPROVAL_CODE` | 403 | The approval code is invalid, expired, already used, or not issued for this refund (gateway payment, desk booking refund or deposit refund). |
 | `CONSULTANT_NOT_VERIFIED` | 403 | Only verified consultants can do this. |
 | `RECEPTION_PERMISSION_DENIED` | 403 | The tenant does not allow reception to reschedule or swap bookings. |
 | `LEGAL_ACCEPTANCE_REQUIRED` | 403 | New activity is blocked until the caller accepts the required legal versions listed in errors.documentVersionIds. |
@@ -208,7 +208,7 @@ A 409 means the request was understood but the resource is in a state that does 
 | `REFUND_GATEWAY_FAILED` | 409 | The gateway refused or could not complete the refund; nothing was refunded. |
 | `PAYMENT_ALREADY_EXISTS` | 409 | A payment for this target already exists. |
 | `PAYMENT_GATEWAY_FAILED` | 409 | The gateway declined the charge; no charge was recorded. |
-| `PAYMENT_REQUIRES_MANUAL_REVIEW` | 409 | The charge outcome is uncertain; the payment was flagged for manual review. |
+| `PAYMENT_REQUIRES_MANUAL_REVIEW` | 409 | The charge or refund outcome is uncertain, or the refund completed after the payment left its refund claim; the payment is in manual review. |
 | `PAYMENT_IN_PROGRESS` | 409 | The booking's card charge is still running; it cannot be cancelled until the charge finishes. |
 | `PAYMENT_TRANSACTION_ID_MISSING` | 409 | The payment has no gateway transaction id; record the reconciled id before refunding. |
 | `PAYMENT_TRANSACTION_ID_ALREADY_SET` | 409 | The payment already has a gateway transaction id. |
@@ -288,6 +288,7 @@ A 409 means the request was understood but the resource is in a state that does 
 | `TOO_MANY_REQUESTS` | 429 | Rate limit reached; wait and retry. |
 | `LOGIN_LOCKED` | 429 | Too many failed sign-ins for this account; try again later. |
 | `UPLOAD_RATE_LIMITED` | 429 | Too many upload requests for this user or tenant in the last minute; wait for Retry-After. |
+| `TENANT_RATE_LIMITED` | 429 | The organization reached its API request rate for the last minute; wait for Retry-After. |
 | `INTERNAL_ERROR` | 500 | Unexpected server error; quote the traceId to support. |
 | `STORAGE_UNAVAILABLE` | 503 | File storage is temporarily unavailable; text chat and everything else keep working, retry the file later. |
 | `PAYMENTS_UNAVAILABLE` | 503 | No payment gateway is configured in this environment, so charges and refunds are unavailable. |

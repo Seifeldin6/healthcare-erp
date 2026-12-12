@@ -1349,6 +1349,8 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
 
                     b.HasKey("EventId", "Handler");
 
+                    b.HasIndex("ProcessedAtUtc");
+
                     b.ToTable("inbox_messages", "hospital_bookings");
                 });
 
@@ -1371,6 +1373,9 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                     b.Property<string>("LastError")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid?>("LockedBy")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("LockedUntilUtc")
                         .HasColumnType("timestamptz");
@@ -1405,6 +1410,8 @@ namespace Erp.Modules.HospitalBookings.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "NextAttemptAtUtc");
+
+                    b.HasIndex("Status", "ProcessedAtUtc");
 
                     b.ToTable("outbox_messages", "hospital_bookings");
                 });

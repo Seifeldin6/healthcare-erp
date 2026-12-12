@@ -3,6 +3,7 @@ using Erp.Modules.Core.Endpoints;
 using Erp.Modules.Core.Entities;
 using Erp.Modules.Core.Hubs;
 using Erp.Modules.Core.Services.Notifications;
+using Erp.SharedKernel.Messaging;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Erp.Modules.Core.Services;
 
 // Writes the in-app notification and, in the same transaction, one queued delivery per external channel the type allows,
-// the user enabled and a provider serves. The in-app SignalR push goes out right after the commit; the delivery worker
+// the user enabled and a provider serves. The in-app SignalR push goes out only after the commit; the delivery worker
 // sends everything else, so a slow provider never delays the request or the in-app notification.
 public sealed class NotificationDispatcher
 {
@@ -71,21 +72,12 @@ public sealed class NotificationDispatcher
             notification.ReadAtUtc,
             notification.CreatedAtUtc);
 
-        try
-        {
-            await _hubContext.Clients
+        // Inside an inbox handler the push waits for the handler's commit, so a rolled-back notification is never pushed.
+        await AfterCommit.PushAsync(
+            () => _hubContext.Clients
                 .Group(NotificationHub.GetUserGroup(recipientUserId))
-                .SendAsync("ReceiveNotification", dto, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(
-                ex,
-                "Failed to deliver SignalR notification {NotificationId} ({Type}) to user {UserId}.",
-                notification.Id,
-                type,
-                recipientUserId);
-        }
+                .SendAsync("ReceiveNotification", dto, CancellationToken.None),
+            _logger);
     }
 
     public async Task DispatchManyAsync(

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Erp.SharedKernel.Observability;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -45,7 +46,8 @@ public sealed class HubSessionRevalidationService : BackgroundService
         {
             try
             {
-                var aborted = await _services.GetRequiredService<SessionValidator>().RevalidateHubConnectionsAsync(null, stoppingToken);
+                var aborted = await ErpTelemetry.RunJobAsync("hub-session-revalidation",
+                    ct => _services.GetRequiredService<SessionValidator>().RevalidateHubConnectionsAsync(null, ct), stoppingToken);
                 if (aborted > 0)
                     _logger.LogInformation("Closed {Count} hub connections whose session is no longer valid.", aborted);
             }

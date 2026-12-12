@@ -173,6 +173,11 @@ services:
       - RateLimiting__LoginMaxFailures=${RATE_LIMITING_LOGIN_MAX_FAILURES:-5}
       - RateLimiting__LoginLockoutMinutes=${RATE_LIMITING_LOGIN_LOCKOUT_MINUTES:-15}
       - RateLimiting__QueueDisplayPermitLimit=${RATE_LIMITING_QUEUE_DISPLAY_PERMIT_LIMIT:-120}
+      - RateLimiting__TenantRequestsPerMinute=${RATE_LIMITING_TENANT_REQUESTS_PER_MINUTE:-3000}
+      # OpenTelemetry traces and metrics go to this OTLP collector endpoint (for example http://otel-collector:4317); empty
+      # turns them off.
+      - Telemetry__OtlpEndpoint=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      - Telemetry__OtlpProtocol=${OTEL_EXPORTER_OTLP_PROTOCOL:-Grpc}
       - Cors__AllowedOrigins__0=${CORS_ALLOWED_ORIGIN:-}
       - Cache__Provider=${CACHE_PROVIDER:-Memory}
       - Cache__RedisConnection=${CACHE_REDIS_CONNECTION:-redis:6379}
@@ -197,6 +202,7 @@ services:
       - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
       - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
       - Notifications__MaxAttempts=${NOTIFICATIONS_MAX_ATTEMPTS:-5}
+      - Notifications__DeliveryRetentionDays=${NOTIFICATIONS_DELIVERY_RETENTION_DAYS:-90}
       - Sessions__IdleEndMinutes=${SESSIONS_IDLE_END_MINUTES:-720}
       # Reports read from a streaming replica when set; empty means the primary (always in a read-only transaction).
       - ConnectionStrings__ReportingReplica=${REPORTING_REPLICA_CONNECTION:-}

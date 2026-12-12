@@ -62,7 +62,6 @@ public static class AdmissionRequestEndpoints
         IOutpatientEncounterReader encounters,
         IPriceListReader prices,
         IOptions<InpatientOptions> options,
-        IAuditLogService audit,
         IIntegrationEventDispatcher dispatcher,
         HttpContext http,
         CancellationToken ct)
@@ -112,11 +111,10 @@ public static class AdmissionRequestEndpoints
         db.AdmissionRequests.Add(admissionRequest);
         db.AddIntegrationEvent(new AdmissionRequestedIntegrationEvent(
             admissionRequest.Id, tenantId, branch.Id, request.PatientId, request.AdmissionType.ToString(), [request.AttendingDoctorUserId], now));
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionRequest), admissionRequest.Id.ToString(), "CreateAdmissionRequest", null,
+            JsonSerializer.Serialize(new { admissionRequest.PatientId, admissionRequest.BranchId, admissionRequest.SourceBookingId, AdmissionType = admissionRequest.AdmissionType.ToString(), admissionRequest.AttendingDoctorUserId }), null);
         await db.SaveChangesAsync(ct);
         await dispatcher.FlushPendingAsync(ct);
-
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionRequest), admissionRequest.Id.ToString(), "CreateAdmissionRequest", null,
-            JsonSerializer.Serialize(new { admissionRequest.PatientId, admissionRequest.BranchId, admissionRequest.SourceBookingId, AdmissionType = admissionRequest.AdmissionType.ToString(), admissionRequest.AttendingDoctorUserId }), null, ct);
 
         return Results.Created($"/api/v1/inpatient/admission-requests/{admissionRequest.Id}", (await ToResponsesAsync([admissionRequest], users, guard.IsClinician, ct))[0]);
     }
@@ -171,7 +169,7 @@ public static class AdmissionRequestEndpoints
         return admission is not null && admission.IsClinicianOnTeam(userId);
     }
 
-    private static async Task<IResult> Cancel(Guid requestId, ReasonRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users, IAuditLogService audit, HttpContext http, CancellationToken ct)
+    private static async Task<IResult> Cancel(Guid requestId, ReasonRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users, HttpContext http, CancellationToken ct)
     {
         if (guard.StaffTenantId is not { } tenantId || guard.UserId is not { } userId)
             return InpatientAccessGuard.NoTenant(http);
@@ -180,8 +178,8 @@ public static class AdmissionRequestEndpoints
             return InpatientAccessGuard.NotFound(http, "The admission request could not be found.", "ADMISSION_REQUEST_NOT_FOUND");
 
         admissionRequest.Cancel(userId, request.Reason, DateTimeOffset.UtcNow);
+        db.AddAuditEntry(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionRequest), admissionRequest.Id.ToString(), "CancelAdmissionRequest", null, null, request.Reason);
         await db.SaveChangesAsync(ct);
-        await audit.LogAsync(userId, tenantId, ModuleNames.Inpatient, nameof(AdmissionRequest), admissionRequest.Id.ToString(), "CancelAdmissionRequest", null, null, request.Reason, ct);
         return Results.Ok((await ToResponsesAsync([admissionRequest], users, await CanReadClinicalReasonAsync(db, guard, admissionRequest, ct), ct))[0]);
     }
 

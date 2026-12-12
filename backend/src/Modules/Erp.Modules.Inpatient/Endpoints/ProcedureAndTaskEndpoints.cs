@@ -88,7 +88,7 @@ public static class ProcedureAndTaskEndpoints
 
     private static async Task<IResult> RecordProcedure(
         Guid admissionId, RecordProcedureRequest request, InpatientAccessGuard guard, InpatientDbContext db, IUserLookupService users, IPriceListReader prices,
-        PaymentOptions payments, IOptions<InpatientOptions> options, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        PaymentOptions payments, IOptions<InpatientOptions> options, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         var (admission, userId, denied) = await ClinicalEndpoints.LoadForWriteAsync(admissionId, request.CorrectsRecordId is not null, guard, db, options.Value, http, ct);
         if (denied is not null)
@@ -116,13 +116,13 @@ public static class ProcedureAndTaskEndpoints
             db.AddIntegrationEvent(new ChargeableServiceVoidedIntegrationEvent(corrected.Id, ModuleNames.Inpatient, admission!.TenantId, ChargeVoidReasons.Corrected, userId, now));
         if (!record.IsEnteredInError)
             db.AddIntegrationEvent(await ItemAsync(prices, payments, admission!, ChargeableServiceTypes.InpatientProcedure, record.ServiceCode, 1m, record.Id, performer, record.PerformedAtUtc, ct));
+        db.AddAuditEntry(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(ProcedureRecord), record.Id.ToString(),
+            corrected is null ? "RecordInpatientProcedure" : "CorrectInpatientProcedure", null,
+            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id, record.ServiceCode, record.CorrectsRecordId }), record.CorrectionReason);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
 
         await dispatcher.FlushPendingAsync(ct);
-        await audit.LogAsync(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(ProcedureRecord), record.Id.ToString(),
-            corrected is null ? "RecordInpatientProcedure" : "CorrectInpatientProcedure", null,
-            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id, record.ServiceCode, record.CorrectsRecordId }), record.CorrectionReason, ct);
         return Results.Created($"/api/v1/inpatient/admissions/{admissionId}/procedures", ToResponse(record, false));
     }
 
@@ -140,7 +140,7 @@ public static class ProcedureAndTaskEndpoints
 
     private static async Task<IResult> RecordConsumable(
         Guid admissionId, RecordConsumableRequest request, InpatientAccessGuard guard, InpatientDbContext db, IPriceListReader prices,
-        PaymentOptions payments, IOptions<InpatientOptions> options, IAuditLogService audit, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
+        PaymentOptions payments, IOptions<InpatientOptions> options, IIntegrationEventDispatcher dispatcher, HttpContext http, CancellationToken ct)
     {
         var (admission, userId, denied) = await ClinicalEndpoints.LoadForWriteAsync(admissionId, request.CorrectsRecordId is not null, guard, db, options.Value, http, ct);
         if (denied is not null)
@@ -162,13 +162,13 @@ public static class ProcedureAndTaskEndpoints
             db.AddIntegrationEvent(new ChargeableServiceVoidedIntegrationEvent(corrected.Id, ModuleNames.Inpatient, admission!.TenantId, ChargeVoidReasons.Corrected, userId, now));
         if (!record.IsEnteredInError)
             db.AddIntegrationEvent(await ItemAsync(prices, payments, admission!, ChargeableServiceTypes.Consumable, record.ServiceCode, record.Quantity, record.Id, userId, record.UsedAtUtc, ct));
+        db.AddAuditEntry(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(ConsumableUsage), record.Id.ToString(),
+            corrected is null ? "RecordConsumableUsage" : "CorrectConsumableUsage", null,
+            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id, record.ServiceCode, record.Quantity, record.CorrectsRecordId }), record.CorrectionReason);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
 
         await dispatcher.FlushPendingAsync(ct);
-        await audit.LogAsync(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(ConsumableUsage), record.Id.ToString(),
-            corrected is null ? "RecordConsumableUsage" : "CorrectConsumableUsage", null,
-            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id, record.ServiceCode, record.Quantity, record.CorrectsRecordId }), record.CorrectionReason, ct);
         return Results.Created($"/api/v1/inpatient/admissions/{admissionId}/consumables", ToResponse(record, false));
     }
 
@@ -186,7 +186,7 @@ public static class ProcedureAndTaskEndpoints
 
     private static async Task<IResult> CreateTask(
         Guid admissionId, CreateWardTaskRequest request, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         var (admission, userId, denied) = await ClinicalEndpoints.LoadForWriteAsync(admissionId, false, guard, db, options.Value, http, ct);
         if (denied is not null)
@@ -196,10 +196,10 @@ public static class ProcedureAndTaskEndpoints
 
         var task = WardTask.Create(request.Id, admission!, request.Title, request.Details, request.DueAtUtc, request.ShiftCode, userId, DateTimeOffset.UtcNow);
         db.WardTasks.Add(task);
+        db.AddAuditEntry(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(WardTask), task.Id.ToString(), "CreateWardTask", null,
+            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id }), null);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(WardTask), task.Id.ToString(), "CreateWardTask", null,
-            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id }), null, ct);
         return Results.Created($"/api/v1/inpatient/admissions/{admissionId}/tasks", ToResponse(task));
     }
 
@@ -216,7 +216,7 @@ public static class ProcedureAndTaskEndpoints
     }
 
     private static async Task<IResult> CompleteTask(
-        Guid admissionId, Guid taskId, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options, IAuditLogService audit, HttpContext http, CancellationToken ct)
+        Guid admissionId, Guid taskId, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options, HttpContext http, CancellationToken ct)
     {
         var (admission, userId, denied) = await ClinicalEndpoints.LoadForWriteAsync(admissionId, true, guard, db, options.Value, http, ct);
         if (denied is not null)
@@ -229,16 +229,16 @@ public static class ProcedureAndTaskEndpoints
         task.Complete(userId, DateTimeOffset.UtcNow);
         if (wasDone)
             return Results.Ok(ToResponse(task));
+        db.AddAuditEntry(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(WardTask), task.Id.ToString(), "CompleteWardTask", null,
+            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id }), null);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(WardTask), task.Id.ToString(), "CompleteWardTask", null,
-            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id }), null, ct);
         return Results.Ok(ToResponse(task));
     }
 
     private static async Task<IResult> CancelTask(
         Guid admissionId, Guid taskId, CancelWardTaskRequest request, InpatientAccessGuard guard, InpatientDbContext db, IOptions<InpatientOptions> options,
-        IAuditLogService audit, HttpContext http, CancellationToken ct)
+        HttpContext http, CancellationToken ct)
     {
         var (admission, userId, denied) = await ClinicalEndpoints.LoadForWriteAsync(admissionId, true, guard, db, options.Value, http, ct);
         if (denied is not null)
@@ -248,10 +248,10 @@ public static class ProcedureAndTaskEndpoints
             return TaskNotFound(http);
 
         task.Cancel(userId, request.Reason, DateTimeOffset.UtcNow);
+        db.AddAuditEntry(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(WardTask), task.Id.ToString(), "CancelWardTask", null,
+            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id }), request.Reason);
         if (await ClinicalEndpoints.SaveAsync(db, http, ct) is { } error)
             return error;
-        await audit.LogAsync(userId, admission!.TenantId, ModuleNames.Inpatient, nameof(WardTask), task.Id.ToString(), "CancelWardTask", null,
-            JsonSerializer.Serialize(new { admission.PatientId, AdmissionId = admission.Id }), request.Reason, ct);
         return Results.Ok(ToResponse(task));
     }
 

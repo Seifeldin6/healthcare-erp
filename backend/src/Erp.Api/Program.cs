@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Erp.Api.HealthChecks;
 using Erp.Api.Middleware;
+using Erp.Api.Observability;
 using Erp.Api.Services;
 using Erp.Api.Sync;
 using Erp.Modules.Accounting;
@@ -18,6 +19,7 @@ using Erp.Modules.Core;
 using Erp.Modules.Core.Data;
 using Erp.Modules.Core.Hubs;
 using Erp.Modules.Core.Services;
+using Erp.Modules.Core.Services.Billing;
 using Erp.Modules.Core.Services.Notifications;
 using Erp.Modules.Core.Services.PatientRegistry;
 using Erp.Modules.HospitalBookings;
@@ -33,9 +35,12 @@ using Erp.SharedKernel.Responses;
 using Erp.SharedKernel.Sync;
 using Erp.SharedKernel.Validation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -339,7 +344,16 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddSingleton<SessionValidationHubFilter>();
 builder.Services.Configure<HubOptions>(options => options.AddFilter<SessionValidationHubFilter>());
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
+// /health is liveness (the database); /health/ready adds Redis when it is the cache provider, and object storage, which
+// only degrades readiness because file operations fail on their own while everything else keeps working.
+var usesRedis = string.Equals(builder.Configuration["Cache:Provider"], "Redis", StringComparison.OrdinalIgnoreCase);
+var healthChecks = builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database", tags: [HealthCheckTags.Live, HealthCheckTags.Ready], timeout: TimeSpan.FromSeconds(5))
+    .AddCheck<StorageHealthCheck>("storage", failureStatus: HealthStatus.Degraded, tags: [HealthCheckTags.Ready], timeout: TimeSpan.FromSeconds(5));
+if (usesRedis)
+    healthChecks.AddCheck<RedisHealthCheck>("redis", tags: [HealthCheckTags.Ready], timeout: TimeSpan.FromSeconds(5));
+builder.Services.AddErpTelemetry(builder.Configuration);
+builder.Services.AddSingleton<TenantRequestLimiter>();
 builder.Services.AddIntegrationEventDispatching(builder.Configuration);
 builder.Services.Configure<SyncOptions>(builder.Configuration.GetSection(SyncOptions.SectionName));
 builder.Services.AddRequestValidators(typeof(SyncFeedRequest).Assembly);
@@ -462,12 +476,19 @@ builder.Services
     .AddInpatientModule(builder.Configuration);
 
 // With several API instances (Cache:Provider "Redis") SignalR messages go through the same Redis, so a notification or
-// chat message reaches clients connected to any instance.
-if (string.Equals(builder.Configuration["Cache:Provider"], "Redis", StringComparison.OrdinalIgnoreCase) &&
-    builder.Configuration["Cache:RedisConnection"] is { Length: > 0 } signalRRedisConnection)
+// chat message reaches clients connected to any instance, and billing cache evictions reach every instance at once.
+if (usesRedis && builder.Configuration["Cache:RedisConnection"] is { Length: > 0 } signalRRedisConnection)
 {
     builder.Services.AddSignalR().AddStackExchangeRedis(signalRRedisConnection, options =>
         options.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal(builder.Configuration["Cache:RedisInstanceName"] ?? "healthcare-erp:"));
+}
+
+if (usesRedis)
+{
+    builder.Services.AddSingleton<RedisConnection>();
+    builder.Services.AddSingleton<RedisBillingCacheEvictionBus>();
+    builder.Services.Replace(ServiceDescriptor.Singleton<IBillingCacheEvictionBus>(sp => sp.GetRequiredService<RedisBillingCacheEvictionBus>()));
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<RedisBillingCacheEvictionBus>());
 }
 
 var app = builder.Build();
@@ -619,10 +640,13 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
+app.UseMiddleware<TenantRateLimitMiddleware>();
 app.UseModuleGate();
 app.UseMiddleware<IdempotencyMiddleware>();
 
-app.MapHealthChecks("/health").AllowAnonymous();
+// Both answer only the overall status (Healthy, Degraded or Unhealthy), never which dependency failed or why.
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = check => check.Tags.Contains(HealthCheckTags.Live) }).AllowAnonymous();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(HealthCheckTags.Ready) }).AllowAnonymous();
 // A connection is closed when its access token expires, not only when the client next invokes a method.
 app.MapHub<ConsultationHub>("/hubs/consultation", options => options.CloseOnAuthenticationExpiration = true);
 app.MapHub<NotificationHub>("/hubs/notifications", options => options.CloseOnAuthenticationExpiration = true);

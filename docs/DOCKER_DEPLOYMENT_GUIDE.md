@@ -61,7 +61,8 @@ Production deployments override configuration using standard ASP.NET Core double
 | `Outbox__BaseRetryDelaySeconds` | First retry delay, doubled on every attempt (capped by `Outbox__MaxRetryDelaySeconds`, default 3600); compose: `OUTBOX_BASE_RETRY_DELAY_SECONDS` | No | `5` |
 | `Idempotency__RetentionHours` | How long a stored idempotent response (`Idempotency-Key`) is replayed before it is purged; compose: `IDEMPOTENCY_RETENTION_HOURS`. Also `Idempotency__InProgressTimeoutSeconds` (120), `Idempotency__MaxStoredResponseBytes` (1048576), `Idempotency__CleanupIntervalMinutes` (60) | No | `24` |
 | `Sync__OperationalWindowDays` | Offline change feeds for slots and bookings include records scheduled from this many days ago; compose: `SYNC_OPERATIONAL_WINDOW_DAYS` | No | `30` |
-| `Outbox__LeaseSeconds` / `Outbox__PollIntervalMilliseconds` / `Outbox__BatchSize` | Claim lease, background polling interval, and messages per pass | No | `60` / `2000` / `50` |
+| `Outbox__LeaseSeconds` / `Outbox__PollIntervalMilliseconds` / `Outbox__BatchSize` | Claim lease (renewed before each message of a batch), background polling interval, and messages per pass | No | `60` / `2000` / `50` |
+| `Outbox__ProcessedRetentionDays` / `Outbox__InboxRetentionDays` | Days a processed cross-module event and an inbox record are kept before the retention job deletes them (dead letters stay until resolved). Also `Outbox__RetentionBatchSize` (1000), `Outbox__RetentionIntervalMinutes` (60), `Outbox__RetentionEnabled` (`true`) | No | `7` / `30` |
 | `Jwt__Issuer` | JWT issuer validation claim | Yes | `healthcare-erp-api` |
 | `Jwt__Audience` | JWT audience validation claim | Yes | `healthcare-erp-clients` |
 | `Video__Provider` | `Jitsi` (self-hosted Jitsi Meet with JWT authentication) or `JaaS` (8x8 Jitsi as a Service, for demos and testing); compose: `VIDEO_PROVIDER` | No | `Jitsi` |
@@ -83,7 +84,7 @@ Production deployments override configuration using standard ASP.NET Core double
 | `FileStorage__RootPath` | Development only (`Local` provider): directory outside `wwwroot`, shared by the API and the media worker | No | `App_Data/uploads` |
 | `Media__*` | Limits: `ImageMaxBytes` (10 MB), `VideoMaxBytes` (25 MB), `PdfMaxBytes` (15 MB), `VoiceNoteMaxBytes` (5 MB), `VideoMaxSeconds` (60), `VoiceNoteMaxSeconds` (120), `VoiceNotesEnabled`, `HeicEnabled` (default `false`: HEIC refused; compose `MEDIA_HEIC_ENABLED`), `ConsultationQuotaBytes` (200 MB), `PatientDocumentsQuotaBytes` (500 MB), `PartitionQuotaBytes` (50 GB per tenant, consultant or patient; a tenant plan may set its own), `UploadRequestsPerMinutePerPartition` (60), `UploadRequestsPerMinutePerUser` (20), `UploadLinkMinutes` (15), `DownloadLinkMinutes` (5), `ConfirmWindowMinutes` (60), `HiddenDocumentRetentionDays` (unset: files of documents hidden by patients are kept; set after legal review; compose `MEDIA_HIDDEN_DOCUMENT_RETENTION_DAYS`), `HiddenDocumentPurgeIntervalMinutes` (60). Set the same limits on the API and the media worker | No | see `appsettings.json` |
 | `Billing__GraceDays` | Days a module stays writable after its paid period ends; compose `BILLING_GRACE_DAYS` | No | `7` |
-| `Billing__ReminderDays__0..n`, `Billing__LifecycleIntervalMinutes`, `Billing__AccessCacheSeconds` | Renewal reminder stages (default 30, 7, 1 days), lifecycle job interval (60), module access and plan limit cache per API instance (60 seconds; other instances see a billing change within this time) | No | see `appsettings.json` |
+| `Billing__ReminderDays__0..n`, `Billing__LifecycleIntervalMinutes`, `Billing__AccessCacheSeconds` | Renewal reminder stages (default 30, 7, 1 days), lifecycle job interval (60), module access and plan limit cache per API instance (60 seconds). With `Cache__Provider=Redis` a billing change is evicted on every instance at once over Redis pub/sub; this time is only the fallback when a message is lost (and the delay on several instances without Redis) | No | see `appsettings.json` |
 | `Billing__PriceCacheSeconds` | Current-price lookups (`IPriceListReader`) cached per API instance; the instance that changes a price list evicts at once, other instances see the change within this time; `0` turns the cache off | No | `60` |
 | `Encryption__LookupHashKey` (`ENCRYPTION_LOOKUP_HASH_KEY`) | HMAC-SHA256 key of the lookup hash used to search national ids and passport numbers exactly and keep them unique: base64 of 32 random bytes, a different key from `Encryption__FieldKey`. Startup fails outside Development when it is missing, malformed, not 32 bytes, not random, or equal to the field key. Back it up and never change it casually: a new key makes every stored number unsearchable and breaks duplicate checks until the numbers are re-hashed (no re-hash tool yet) | Yes | `<openssl rand -base64 32>` |
 | `Encryption__FieldKey` | AES-256-GCM key for consultant payout account details and patients' national ids and passport numbers: base64 of 32 random bytes (`openssl rand -base64 32`). Startup fails outside Development when it is missing, malformed, not 32 bytes or not random. Back it up: without it stored payout accounts cannot be decrypted (payouts to them fail safely and return the money) | Yes | `<openssl rand -base64 32>` |
@@ -93,6 +94,10 @@ Production deployments override configuration using standard ASP.NET Core double
 | `Notifications__Fcm__ProjectId`, `Notifications__Fcm__ServiceAccountJson` | Firebase Cloud Messaging project and service account key (JSON, a secret: set it only through the environment). Required when push is `Fcm` | With `Fcm` | empty |
 | `Notifications__Smtp__Host`, `__Port`, `__UseSsl`, `__Username`, `__Password`, `__FromAddress` | SMTP server for email (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_SSL`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_ADDRESS`). Host and from address are required when email is `Smtp`. `docker compose --profile dev up` also starts `mailpit` (SMTP 1025, inbox on `http://localhost:8025`) for local testing | With `Smtp` | empty |
 | `Notifications__MaxAttempts`, `Sessions__IdleEndMinutes` | Delivery attempts before a notification delivery fails (retry delay doubles from 30 seconds), and minutes without a request after which a sign-in session is recorded as expired (the refresh token resumes it) | No | `5`, `720` |
+| `Notifications__DeliveryRetentionDays` | Days a finished external delivery (sent, failed or skipped) is kept before the retention job deletes it; queued deliveries and the in-app notification are never deleted. Also `Notifications__DeliveryRetentionBatchSize` (1000), `Notifications__DeliveryRetentionIntervalMinutes` (60), `Notifications__DeliveryRetentionEnabled` (`true`); compose: `NOTIFICATIONS_DELIVERY_RETENTION_DAYS` | No | `90` |
+| `RateLimiting__TenantRequestsPerMinute` | API requests per minute shared by all signed-in users of one tenant, counted per API instance (a sliding one-minute window); a tenant plan's `apiRequestsPerMinute` overrides it. Over the limit the API answers `429 TENANT_RATE_LIMITED` with `Retry-After`; SuperAdmin, patients and independent consultants are not counted. Compose: `RATE_LIMITING_TENANT_REQUESTS_PER_MINUTE` | No | `3000` |
+| `Telemetry__OtlpEndpoint`, `Telemetry__OtlpProtocol`, `Telemetry__ServiceName`, `Telemetry__SampleRatio` | OpenTelemetry traces and metrics exported over OTLP to a collector (for example `http://otel-collector:4317` with `Grpc`, or port 4318 with `HttpProtobuf`). Empty endpoint: nothing is collected or exported. Service name `healthcare-erp-api`, sample ratio `1.0` of new traces. Compose: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | No | empty |
+| `Logging__Console__FormatterName` | Console log format: `json` (default outside Development; one JSON object per line with `TraceId` and `SpanId` in the scopes, so a log line joins its trace) or `simple` | No | `json` |
 | `Payouts__HoldDays`, `Payouts__MinimumAmount`, `Payouts__WeeklyRunDay`, `Payouts__RunAtLocalTime`, `Payouts__TimeZone`, `Payouts__AccountChangeHoldHours`, `Payouts__CheckIntervalMinutes`, `Payouts__ProcessingTimeoutMinutes`, `Payouts__StatementIssuerName` | Consultant payouts: earnings payable 3 days after completion, minimum payout 100, weekly run `Sunday` at `06:00` in `Africa/Cairo` (the image includes `tzdata`; an unknown zone stops startup), 48-hour hold after a payout account change, scheduler tick every 15 minutes, a payout stuck in the provider call for 30 minutes goes to manual review, issuer name printed on statements | No | see `appsettings.json` |
 | `HospitalBookings__TimeZone`, `HospitalBookings__ReminderHoursBefore`, `HospitalBookings__RemindersBackgroundEnabled`, `HospitalBookings__ReminderPollSeconds`, `HospitalBookings__WaitlistOfferMinutes`, `HospitalBookings__CheckInTokenMinutes`, `HospitalBookings__CheckInOpensMinutesBefore` | Front desk and patient experience: local time zone of working hours, waitlist days and the queue display (`Africa/Cairo`, needs `tzdata`), reminders 24 hours ahead checked every 300 seconds (safe on several instances), waitlist offers held 30 minutes, QR check-in codes valid 10 minutes from 2 hours before the appointment. Compose passes `HOSPITAL_TIME_ZONE` and `REMINDER_HOURS_BEFORE` | No | see `appsettings.json` |
 | `HospitalBookings__ActionTokenKey` | Base64 key signing reminder links and QR check-in codes (a secret; at least 32 random bytes). Empty: derived from `Jwt__Key`, so rotating the JWT key invalidates outstanding links. Compose passes `BOOKING_ACTION_TOKEN_KEY` | No | derived |
@@ -113,12 +118,14 @@ Production deployments override configuration using standard ASP.NET Core double
 
 Cross-module events go through each module's transactional outbox. Messages are claimed with `FOR UPDATE SKIP LOCKED` and a lease, so any number of API instances can run the background dispatcher; a message held by a crashed instance is picked up again when its lease expires. Dead-lettered messages are listed for SuperAdmin at `GET /api/admin/outbox`.
 
-Session revocation state and login lockout counters live in `IDistributedCache`. With one instance the default in-memory provider is enough. With several instances use Redis so a deactivation or a lockout applies on every instance; the same Redis then serves as the SignalR backplane, so notifications and chat messages reach clients connected to any instance:
+Session revocation state and login lockout counters live in `IDistributedCache`. With one instance the default in-memory provider is enough. With several instances use Redis so a deactivation or a lockout applies on every instance; the same Redis then serves as the SignalR backplane, so notifications and chat messages reach clients connected to any instance, and carries billing cache evictions (pub/sub channel `<Cache__RedisInstanceName>billing-cache-evictions`), so a subscription or plan change applies on every instance at once:
 
 ```bash
 # in .env: CACHE_PROVIDER=Redis (CACHE_REDIS_CONNECTION defaults to redis:6379)
 docker compose up -d
 ```
+
+Per-tenant API rate limits (`RateLimiting__TenantRequestsPerMinute`) are counted on each instance, so with N instances behind a balancer a tenant can make up to N times the limit; set the value per instance accordingly.
 
 The `redis` service runs Valkey, a BSD-licensed server that speaks the Redis protocol (Redis 7.4 and later 7.x are source-available only); the service name, port and `StackExchange.Redis` client are unchanged. `REDIS_IMAGE` replaces the image, but the compose `command` and health check call `valkey-server` and `valkey-cli`, so a Redis image (for example `redis:7.2-alpine`) also needs `redis-server` and `redis-cli` there. It always starts with the stack, has no published port, and keeps no data on disk; with `CACHE_PROVIDER=Memory` it stays idle. Losing it only drops cached session state (reloaded from the database) and lockout counters. For a managed Redis, point `CACHE_REDIS_CONNECTION` at it (for example `host:6380,password=...,ssl=true`) and keep the password in the environment, never in a committed file.
 
@@ -141,7 +148,16 @@ No real payment gateway adapter exists yet; the mock gateway is registered only 
 
 ## 3a. Health Check
 
-`GET /health` is anonymous in every environment. It checks that the database is reachable (`CanConnectAsync`) and returns `200 Healthy` or `503 Unhealthy`. The image `HEALTHCHECK` calls `curl -fsS http://localhost:5000/health`; orchestrators and load balancers should use the same path.
+Both checks are anonymous in every environment and answer only the overall status as plain text, never which dependency failed or why (failures are in the logs).
+
+- `GET /health` (liveness): the database is reachable (`CanConnectAsync`); `200 Healthy` or `503 Unhealthy`. The image `HEALTHCHECK` calls `curl -fsS http://localhost:5000/health`; use it to restart a dead container.
+- `GET /health/ready` (readiness): the database, Redis when `Cache__Provider=Redis` (a ping), and object storage (a metadata request). Database or Redis down: `503 Unhealthy`, take the instance out of the load balancer. Storage down: `200 Degraded`, the instance keeps serving (file operations answer `503 STORAGE_UNAVAILABLE` on their own). Each check times out after 5 seconds. Point the load balancer's readiness probe here.
+
+## 3e. Observability
+
+- Logs: JSON lines on the console (`Logging__Console__FormatterName=json`, the default outside Development) with `TraceId` and `SpanId` in the scopes.
+- Traces and metrics: set `Telemetry__OtlpEndpoint` to a local OpenTelemetry collector (for example the `otel/opentelemetry-collector-contrib` image next to the stack, forwarding to Jaeger, Tempo or Prometheus). Exported: incoming HTTP requests (span named by method and route template), database commands, SignalR hub method calls, one span per outbox message handled, one span per background job pass, and the framework meters (HTTP server, Kestrel, SignalR connections, rate limiting, EF Core, Npgsql pool, runtime) plus `erp.outbox.messages`, `erp.outbox.message.duration`, `erp.job.runs`, `erp.job.duration`, `erp.rate_limit.rejections` and `erp.retention.deleted`.
+- Privacy: spans keep route templates (`http.route`) and drop raw paths, query strings, connection strings and exception messages; labels are module, event type, job, outcome, policy and table names only, never tenant, user or patient ids. Database spans keep the SQL text, which is parameterized. Database commands outside a request, job or outbox span (the pollers) are not traced.
 
 ---
 
@@ -385,6 +401,7 @@ services:
       - Notifications__Smtp__Password=${SMTP_PASSWORD:-}
       - Notifications__Smtp__FromAddress=${SMTP_FROM_ADDRESS:-}
       - Notifications__MaxAttempts=${NOTIFICATIONS_MAX_ATTEMPTS:-5}
+      - Notifications__DeliveryRetentionDays=${NOTIFICATIONS_DELIVERY_RETENTION_DAYS:-90}
       - Sessions__IdleEndMinutes=${SESSIONS_IDLE_END_MINUTES:-720}
       # Reports read from a streaming replica when set; empty means the primary (always in a read-only transaction).
       - ConnectionStrings__ReportingReplica=${REPORTING_REPLICA_CONNECTION:-}
@@ -423,6 +440,11 @@ services:
       - RateLimiting__LoginMaxFailures=${RATE_LIMITING_LOGIN_MAX_FAILURES:-5}
       - RateLimiting__LoginLockoutMinutes=${RATE_LIMITING_LOGIN_LOCKOUT_MINUTES:-15}
       - RateLimiting__QueueDisplayPermitLimit=${RATE_LIMITING_QUEUE_DISPLAY_PERMIT_LIMIT:-120}
+      - RateLimiting__TenantRequestsPerMinute=${RATE_LIMITING_TENANT_REQUESTS_PER_MINUTE:-3000}
+      # OpenTelemetry traces and metrics go to this OTLP collector endpoint (for example http://otel-collector:4317); empty
+      # turns them off.
+      - Telemetry__OtlpEndpoint=${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      - Telemetry__OtlpProtocol=${OTEL_EXPORTER_OTLP_PROTOCOL:-Grpc}
       - Cors__AllowedOrigins__0=${CORS_ALLOWED_ORIGIN:-}
       - Cache__Provider=${CACHE_PROVIDER:-Memory}
       - Cache__RedisConnection=${CACHE_REDIS_CONNECTION:-redis:6379}

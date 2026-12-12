@@ -175,7 +175,6 @@ public static partial class ConsultationEndpoints
         IIntegrationEventDispatcher events,
         ITenantModuleAccess moduleAccess,
         IPatientGuardianshipReader guardianships,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -271,6 +270,7 @@ public static partial class ConsultationEndpoints
 
             db.Consultations.Add(consultation);
             AddRequestedEvents(db, consultation, consultant.UserId);
+            StageDependentRequestAudit(db, currentUser.UserId, consultation);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -288,35 +288,38 @@ public static partial class ConsultationEndpoints
 
             db.Consultations.Add(consultation);
             AddRequestedEvents(db, consultation, consultant.UserId);
+            StageDependentRequestAudit(db, currentUser.UserId, consultation);
             await db.SaveChangesAsync(ct);
         }
 
         await events.FlushPendingAsync(ct);
 
-        if (consultation.IsForDependent)
-        {
-            await auditLogService.LogAsync(
-                currentUser.UserId,
-                consultation.TenantId,
-                ModuleNames.Consultations,
-                nameof(Consultation),
-                consultation.Id.ToString(),
-                "RequestConsultationForDependent",
-                null,
-                JsonSerializer.Serialize(new
-                {
-                    DependentPatientId = consultation.PatientId,
-                    GuardianPatientId = consultation.ActingGuardianPatientId,
-                    consultation.DependentWeightKg,
-                    consultation.DependentWeightRecordedAtUtc,
-                    consultation.ClinicalSummaryConsentGranted
-                }),
-                null,
-                ct);
-        }
-
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct, redactClinicalFields: IsSuperAdmin(currentUser));
         return Results.Created($"/api/consultations/{consultation.Id}", enriched[0]);
+    }
+
+    private static void StageDependentRequestAudit(ConsultationsDbContext db, Guid? actorUserId, Consultation consultation)
+    {
+        if (!consultation.IsForDependent)
+            return;
+
+        db.AddAuditEntry(
+            actorUserId,
+            consultation.TenantId,
+            ModuleNames.Consultations,
+            nameof(Consultation),
+            consultation.Id.ToString(),
+            "RequestConsultationForDependent",
+            null,
+            JsonSerializer.Serialize(new
+            {
+                DependentPatientId = consultation.PatientId,
+                GuardianPatientId = consultation.ActingGuardianPatientId,
+                consultation.DependentWeightKg,
+                consultation.DependentWeightRecordedAtUtc,
+                consultation.ClinicalSummaryConsentGranted
+            }),
+            null);
     }
 
     private static async Task<IResult> AcceptConsultation(
@@ -325,7 +328,6 @@ public static partial class ConsultationEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -402,6 +404,20 @@ public static partial class ConsultationEndpoints
             agreedFee != requestedFee,
             DateTimeOffset.UtcNow));
 
+        if (agreedFee != requestedFee)
+        {
+            db.AddAuditEntry(
+                currentUser.UserId,
+                consultation.TenantId,
+                ModuleNames.Consultations,
+                nameof(Consultation),
+                consultation.Id.ToString(),
+                "ConsultationFeeOverride",
+                JsonSerializer.Serialize(new { RequestedFeeAmount = requestedFee }),
+                JsonSerializer.Serialize(new { AgreedFeeAmount = agreedFee, Status = consultation.Status.ToString() }),
+                null);
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -413,21 +429,6 @@ public static partial class ConsultationEndpoints
 
         await events.FlushPendingAsync(ct);
 
-        if (agreedFee != requestedFee)
-        {
-            await auditLogService.LogAsync(
-                currentUser.UserId,
-                consultation.TenantId,
-                ModuleNames.Consultations,
-                nameof(Consultation),
-                consultation.Id.ToString(),
-                "ConsultationFeeOverride",
-                JsonSerializer.Serialize(new { RequestedFeeAmount = requestedFee }),
-                JsonSerializer.Serialize(new { AgreedFeeAmount = agreedFee, Status = consultation.Status.ToString() }),
-                null,
-                ct);
-        }
-
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct, redactClinicalFields: IsSuperAdmin(currentUser));
         return Results.Ok(enriched[0]);
     }
@@ -437,7 +438,6 @@ public static partial class ConsultationEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -455,9 +455,7 @@ public static partial class ConsultationEndpoints
             return Results.Conflict(ErrorResponse.Conflict($"There is no fee change to approve in status '{consultation.Status}'.", code: "INVALID_STATUS_TRANSITION", traceId: httpContext.TraceIdentifier));
 
         consultation.ApproveFee();
-        await db.SaveChangesAsync(ct);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             consultation.TenantId,
             ModuleNames.Consultations,
@@ -466,8 +464,8 @@ public static partial class ConsultationEndpoints
             "ApproveConsultationFee",
             JsonSerializer.Serialize(new { consultation.RequestedFeeAmount }),
             JsonSerializer.Serialize(new { consultation.AgreedFeeAmount, consultation.FeeApprovedAtUtc }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
 
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct);
         return Results.Ok(enriched[0]);
@@ -479,7 +477,6 @@ public static partial class ConsultationEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         HttpContext httpContext,
         CancellationToken ct)
@@ -526,6 +523,16 @@ public static partial class ConsultationEndpoints
             consultation.PatientId,
             currentUser.UserId.Value,
             DateTimeOffset.UtcNow));
+        db.AddAuditEntry(
+            currentUser.UserId,
+            consultation.TenantId,
+            ModuleNames.Consultations,
+            nameof(Consultation),
+            consultation.Id.ToString(),
+            "RejectConsultation",
+            null,
+            JsonSerializer.Serialize(new { Status = consultation.Status.ToString() }),
+            request.RejectionReason);
 
         try
         {
@@ -538,18 +545,6 @@ public static partial class ConsultationEndpoints
 
         await events.FlushPendingAsync(ct);
 
-        await auditLogService.LogAsync(
-            currentUser.UserId,
-            consultation.TenantId,
-            ModuleNames.Consultations,
-            nameof(Consultation),
-            consultation.Id.ToString(),
-            "RejectConsultation",
-            null,
-            JsonSerializer.Serialize(new { Status = consultation.Status.ToString() }),
-            request.RejectionReason,
-            ct);
-
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct, redactClinicalFields: IsSuperAdmin(currentUser));
         return Results.Ok(enriched[0]);
     }
@@ -560,7 +555,6 @@ public static partial class ConsultationEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         VideoCallService videoCalls,
         HttpContext httpContext,
@@ -643,6 +637,21 @@ public static partial class ConsultationEndpoints
             now,
             consultantUserId,
             consultation.TenantId));
+        db.AddAuditEntry(
+            currentUser.UserId,
+            consultation.TenantId,
+            ModuleNames.Consultations,
+            "Consultation",
+            consultation.Id.ToString(),
+            "CancelConsultation",
+            null,
+            JsonSerializer.Serialize(new
+            {
+                Status = consultation.Status.ToString(),
+                IsRefundEligible = isRefundEligible,
+                CancelledByRole = currentUser.Role
+            }),
+            reason);
 
         // xmin on the consultation: of two concurrent cancellations (or a cancellation racing a payment confirmation)
         // only one commits; the other rolls back, including its slot release.
@@ -659,23 +668,6 @@ public static partial class ConsultationEndpoints
         await tx.CommitAsync(ct);
         await events.FlushPendingAsync(ct);
         await videoCalls.CloseEndedRoomsAsync(consultation.Id, consultation.Status.ToString(), endedVideoSessions);
-
-        await auditLogService.LogAsync(
-            currentUser.UserId,
-            consultation.TenantId,
-            ModuleNames.Consultations,
-            "Consultation",
-            consultation.Id.ToString(),
-            "CancelConsultation",
-            null,
-            JsonSerializer.Serialize(new
-            {
-                Status = consultation.Status.ToString(),
-                IsRefundEligible = isRefundEligible,
-                CancelledByRole = currentUser.Role
-            }),
-            reason,
-            ct);
 
         var enriched = await EnrichConsultationsAsync([consultation], db, userLookup, currentUser.UserId, ct, redactClinicalFields: IsSuperAdmin(currentUser));
         return Results.Ok(enriched[0]);
@@ -840,7 +832,6 @@ public static partial class ConsultationEndpoints
         ConsultationsDbContext db,
         IVideoProvider videoProvider,
         VideoCallService videoCalls,
-        IAuditLogService auditLogService,
         IHubContext<ConsultationHub> hubContext,
         HttpContext httpContext,
         CancellationToken ct)
@@ -886,11 +877,20 @@ public static partial class ConsultationEndpoints
         // Always writes the consultation row, so its xmin token turns a concurrent start, end or cancellation into
         // 409 CONCURRENCY_CONFLICT instead of a second active session.
         consultation.StartVideo();
+        var ticket = await videoCalls.IssueTicketAsync(videoSession, currentUser.UserId.Value, isModerator: true, ct);
+        db.AddAuditEntry(
+            currentUser.UserId,
+            consultation.TenantId,
+            ModuleNames.Consultations,
+            nameof(VideoSession),
+            videoSession.Id.ToString(),
+            "StartVideoCall",
+            null,
+            JsonSerializer.Serialize(new { ConsultationId = consultation.Id, Provider = videoProvider.ProviderName, ReplacedSessions = previousSessions.Count, TokenExpiresAtUtc = ticket.ExpiresAtUtc }),
+            null);
         await db.SaveChangesAsync(ct);
 
         await videoCalls.CloseEndedRoomsAsync(consultation.Id, consultation.Status.ToString(), previousSessions);
-
-        var ticket = await videoCalls.IssueTicketAsync(videoSession, currentUser.UserId.Value, isModerator: true, ct);
 
         var chatRoom = await db.ChatRooms
             .AsNoTracking()
@@ -912,18 +912,6 @@ public static partial class ConsultationEndpoints
             await hubContext.Clients.Group(chatRoom.Id.ToString())
                 .SendAsync("IncomingVideoCall", broadcast, ct);
         }
-
-        await auditLogService.LogAsync(
-            currentUser.UserId,
-            consultation.TenantId,
-            ModuleNames.Consultations,
-            nameof(VideoSession),
-            videoSession.Id.ToString(),
-            "StartVideoCall",
-            null,
-            JsonSerializer.Serialize(new { ConsultationId = consultation.Id, Provider = videoProvider.ProviderName, ReplacedSessions = previousSessions.Count, TokenExpiresAtUtc = ticket.ExpiresAtUtc }),
-            null,
-            ct);
 
         return Results.Ok(ToVideoJoinResponse(videoSession, consultation.Id, videoProvider.ProviderName, ticket));
     }
@@ -999,7 +987,6 @@ public static partial class ConsultationEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         VideoCallService videoCalls,
-        IAuditLogService auditLogService,
         HttpContext httpContext,
         CancellationToken ct)
     {
@@ -1032,13 +1019,8 @@ public static partial class ConsultationEndpoints
         var endedSessions = await videoCalls.EndActiveSessionsAsync(consultation.Id, ct);
 
         consultation.ReturnToChat();
-        await db.SaveChangesAsync(ct);
-
-        // After commit: the room is closed on the video server (when supported) and VideoCallEnded goes to the room.
-        await videoCalls.CloseEndedRoomsAsync(consultation.Id, consultation.Status.ToString(), endedSessions);
-
         var endedSession = endedSessions.OrderByDescending(s => s.StartedAtUtc).FirstOrDefault();
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             consultation.TenantId,
             ModuleNames.Consultations,
@@ -1047,8 +1029,11 @@ public static partial class ConsultationEndpoints
             "EndVideoCall",
             null,
             JsonSerializer.Serialize(new { ConsultationId = consultation.Id, EndedSessions = endedSessions.Count, endedSession?.DurationSeconds }),
-            null,
-            ct);
+            null);
+        await db.SaveChangesAsync(ct);
+
+        // After commit: the room is closed on the video server (when supported) and VideoCallEnded goes to the room.
+        await videoCalls.CloseEndedRoomsAsync(consultation.Id, consultation.Status.ToString(), endedSessions);
 
         return Results.Ok(new EndVideoResponse(
             consultation.Id,
@@ -1064,7 +1049,6 @@ public static partial class ConsultationEndpoints
         ICurrentUserService currentUser,
         ConsultationsDbContext db,
         IMediaFileService media,
-        IAuditLogService auditLogService,
         VideoCallService videoCalls,
         IIntegrationEventDispatcher events,
         IHubContext<ConsultationHub> hubContext,
@@ -1200,12 +1184,7 @@ public static partial class ConsultationEndpoints
             consultation.PatientId,
             consultation.CompletedAtUtc!.Value));
 
-        await db.SaveChangesAsync(ct);
-        await events.FlushPendingAsync(ct);
-
-        await videoCalls.CloseEndedRoomsAsync(consultation.Id, consultation.Status.ToString(), endedVideoSessions);
-
-        await auditLogService.LogAsync(
+        db.AddAuditEntry(
             currentUser.UserId,
             consultation.TenantId,
             ModuleNames.Consultations,
@@ -1220,8 +1199,12 @@ public static partial class ConsultationEndpoints
                 Items = itemDtos.Select(i => new { i.ItemType, i.HerbId, i.Name, i.Dosage, i.Frequency, i.Duration }),
                 HasDocument = pdfDocumentUrl is not null
             }),
-            null,
-            ct);
+            null);
+
+        await db.SaveChangesAsync(ct);
+        await events.FlushPendingAsync(ct);
+
+        await videoCalls.CloseEndedRoomsAsync(consultation.Id, consultation.Status.ToString(), endedVideoSessions);
 
         if (chatRoom is not null)
         {

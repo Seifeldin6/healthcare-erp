@@ -140,7 +140,6 @@ public static class PatientExperienceEndpoints
         BookingLinkRequest request,
         HospitalBookingsDbContext db,
         BookingActionTokens tokens,
-        IAuditLogService auditLogService,
         IIntegrationEventDispatcher events,
         WaitlistOffers waitlist,
         HttpContext httpContext,
@@ -163,13 +162,11 @@ public static class PatientExperienceEndpoints
 
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? "Cancelled by the patient through the reminder link." : request.Reason.Trim();
         var outcome = await BookingEndpoints.CancelCoreAsync(db, booking, hospital, reason, SystemActor.UserId, Roles.Patient,
-            cancelledByPatient: true, receptionNeedsApproval: false, ct);
+            cancelledByPatient: true, receptionNeedsApproval: false, ct, staged => db.AddAuditEntry(
+                null, hospital.TenantId, ModuleNames.HospitalBookings, nameof(HospitalBooking), booking.Id.ToString(), "CancelByBookingLink", null,
+                JsonSerializer.Serialize(new { Status = booking.Status.ToString(), PaymentStatus = booking.PaymentStatus.ToString(), staged.IsRefundEligible, booking.PatientId }),
+                reason));
         await events.FlushPendingAsync(ct);
-
-        await auditLogService.LogAsync(
-            null, hospital.TenantId, ModuleNames.HospitalBookings, nameof(HospitalBooking), booking.Id.ToString(), "CancelByBookingLink", null,
-            JsonSerializer.Serialize(new { Status = booking.Status.ToString(), PaymentStatus = booking.PaymentStatus.ToString(), outcome.IsRefundEligible, booking.PatientId }),
-            reason, ct);
 
         if (outcome.ReleasedSlotId is { } slotId)
             await waitlist.TryOfferAsync(slotId, ct);
@@ -191,12 +188,17 @@ public static class PatientExperienceEndpoints
             return HospitalAccessGuard.NotFound(httpContext, "Booking could not be found.", "BOOKING_NOT_FOUND");
         if (!await patientActor.CanActForAsync(booking.PatientId, ct))
             return HospitalAccessGuard.Forbidden(httpContext);
-        await patientActor.AuditIfDependentAsync(booking.PatientId, null, DependentAuditActions.ActForDependent, nameof(HospitalBooking), booking.Id.ToString(),
-            new { Action = "ConfirmAttendance" }, ct);
+        patientActor.StageActionIfDependent(db, booking.PatientId, null, nameof(HospitalBooking), booking.Id.ToString(),
+            new { Action = "ConfirmAttendance" });
 
         var error = await ConfirmAsync(db, booking, currentUser.UserId!.Value, Roles.Patient, "Attendance confirmed in the app.", httpContext, ct);
         if (error is not null)
             return error;
+
+        // When attendance was already confirmed nothing was saved, but a guardian's repeat still returns the dependent's
+        // booking, so the staged audit entry is saved here.
+        if (db.ChangeTracker.HasChanges())
+            await db.SaveChangesAsync(ct);
 
         var enriched = await BookingEndpoints.EnrichBookingsAsync([booking], db, userLookup, ct, includePatientNotes: true);
         return Results.Ok(enriched[0]);
@@ -387,6 +389,8 @@ public static class PatientExperienceEndpoints
         var tenantId = await db.HospitalCenters.AsNoTracking().Where(h => h.Id == booking.HospitalCenterId).Select(h => h.TenantId).FirstAsync(ct);
         var feedback = VisitFeedback.Submit(booking, tenantId, request.Rating, request.Comment, now);
         db.VisitFeedback.Add(feedback);
+        patientActor.StageActionIfDependent(db, booking.PatientId, tenantId, nameof(HospitalBooking), booking.Id.ToString(),
+            new { Action = "SubmitFeedback" });
         try
         {
             await db.SaveChangesAsync(ct);
@@ -396,8 +400,6 @@ public static class PatientExperienceEndpoints
             return FeedbackAlreadySubmitted(httpContext);
         }
 
-        await patientActor.AuditIfDependentAsync(booking.PatientId, tenantId, DependentAuditActions.ActForDependent, nameof(HospitalBooking), booking.Id.ToString(),
-            new { Action = "SubmitFeedback" }, ct);
         return Results.Created($"/api/v1/hospital-bookings/bookings/{booking.Id}/feedback", ToResponse(feedback, null));
     }
 

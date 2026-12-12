@@ -209,7 +209,7 @@ public static class DocumentEndpoints
             var patientActor = httpContext.RequestServices.GetRequiredService<PatientActor>();
             if (!await patientActor.CanActForAsync(booking.PatientId, ct))
                 return (HospitalAccessGuard.Forbidden(httpContext), null);
-            await patientActor.AuditIfDependentAsync(booking.PatientId, null, DependentAuditActions.ReadDependentRecord, nameof(HospitalBooking), booking.Id.ToString(),
+            await patientActor.AuditReadIfDependentAsync(booking.PatientId, null, nameof(HospitalBooking), booking.Id.ToString(),
                 new { Read = "Document" }, ct);
         }
         else if (!await guard.OwnsCenterAsync(booking.HospitalCenterId, ct))
