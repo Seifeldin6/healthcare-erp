@@ -1113,11 +1113,11 @@ erDiagram
         uuid Id PK
         uuid PatientId
         uuid TenantId "Indexed"
-        varchar Source "App | SelfBooked | Grandfathered"
+        varchar Source "App | SelfBooked | Grandfathered (closed rows only)"
         timestamptz GrantedAtUtc
         uuid GrantedByUserId
         timestamptz RevokedAtUtc "Rows are never deleted"
-        uuid RevokedByUserId
+        uuid RevokedByUserId "Empty when closed by the platform"
     }
 
     CORE_TENANT_BRANDINGS {
@@ -1258,7 +1258,7 @@ Indexes and rules:
 - Partial unique indexes: `cash_drawer_shifts (CashierUserId, HospitalCenterId) WHERE Status = 'Open'`; `waitlist_entries (PatientId, DoctorUserId, HospitalCenterId, PreferredDate) WHERE Status IN ('Waiting','Offered')`; `core.patient_merges (SourcePatientId) WHERE UndoneAtUtc IS NULL`; `core.patient_tenant_history_approvals (PatientId, TenantId) WHERE RevokedAtUtc IS NULL`.
 - Unique: `core.patient_file_numbers (TenantId, PatientId)` and `(TenantId, Number)`, `core.tenant_brandings (TenantId)`, `doctor_follow_up_policies (TenantId, DoctorUserId)`, `visit_feedback (BookingId)`.
 - `hospital_bookings.bookings` also has the filtered index `IX_bookings_reminder_due (ScheduledStartUtc) WHERE ReminderSentAtUtc IS NULL AND Status = 'Confirmed'`, unique `(HospitalCenterId, ReceiptSequence)` where set, and unique `FollowUpOfBookingId` where set and not cancelled.
-- A `SelfBooked` approval is written by Core from `OnlineBookingConfirmedIntegrationEvent`; `Grandfathered` rows come from files that existed before approvals.
+- A `SelfBooked` approval is written by Core from `OnlineBookingConfirmedIntegrationEvent` (and, once, from `SelfBookedApprovalBackfillIntegrationEvent`); `Grandfathered` rows came from files that existed before approvals and are all closed by the platform (`RevokedByUserId` empty).
 
 ## Family links
 

@@ -46,5 +46,8 @@ public sealed class SaveAttachmentToDocumentsRequestValidator : AbstractValidato
     {
         RuleFor(r => r.Title).OptionalText("Title", 200);
         RuleFor(r => r.DocumentId).NotEqual(Guid.Empty).When(r => r.DocumentId.HasValue).WithMessage("Document id must not be empty.");
+        RuleFor(r => r.DependentDocumentId).NotEqual(Guid.Empty).When(r => r.DependentDocumentId.HasValue).WithMessage("Dependent document id must not be empty.");
+        RuleFor(r => r.DependentDocumentId).NotEqual(r => r.DocumentId).When(r => r.DependentDocumentId.HasValue && r.DocumentId.HasValue)
+            .WithMessage("The two copies need different document ids.");
     }
 }

@@ -29,6 +29,14 @@ public sealed record OnlineBookingConfirmedIntegrationEvent(
     Guid? BookedByUserId,
     DateTimeOffset ConfirmedAtUtc) : IntegrationEvent;
 
+// HospitalBookings to Core, written once by a data migration: the patient (or a guardian) has an online booking at the
+// tenant that was confirmed at some point. Core turns it into a SelfBooked approval unless the patient already has an
+// active approval of another source or once revoked the tenant in the app; unlike a live confirmation, a backfill never
+// overrides the patient's own revocation.
+public sealed record SelfBookedApprovalBackfillIntegrationEvent(
+    Guid PatientId,
+    Guid TenantId) : IntegrationEvent;
+
 // HospitalBookings to Core: a reminder is due for a confirmed booking. The tokens are signed, single-purpose links bound
 // to this booking (confirm attendance, cancel under the normal refund rules) that expire at the scheduled start.
 public sealed record BookingReminderDueIntegrationEvent(

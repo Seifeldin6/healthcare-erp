@@ -175,7 +175,7 @@ Every enum used by the data model, listed once. The ERD points here instead of r
 - Consultant money: `ChangeCommissionRate`, `PlacePayoutHold`, `ReleasePayoutHold`, `AddLedgerAdjustment`, `ResolvePayout`, `ChangePayoutAccount`.
 - Devices and notifications: `RegisterDevice`, `RenameDevice`, `MoveDevice`, `RotateDeviceKey`, `RevokeDevice`, `SignOutStaffSession`, `ChangeNotificationTemplate`.
 - Reporting: `ReadClinicalAggregateReport`, `ExportReport`, `SaveReport`, `UpdateSavedReport`, `DeleteSavedReport`, `CreateReportSchedule`, `UpdateReportSchedule`, `DeleteReportSchedule`.
-- Patient registry: `RegisterPatientAtDesk`, `SearchPatients`, `MergePatients`, `UndoPatientMerge`, `UpdateTenantBranding`, `UpdateTenantLogo`, `UpdateProfilePhoto`, `LinkDependent`, `EndDependentLink`, `ReadDependentRecord`, `ActForDependent`, `AddDependentByGuardian`, `RecordDependentWeight`.
+- Patient registry: `RegisterPatientAtDesk`, `SearchPatients`, `MergePatients`, `UndoPatientMerge`, `UpdateTenantBranding`, `UpdateTenantLogo`, `UpdateProfilePhoto`, `LinkDependent`, `EndDependentLink`, `ReadDependentRecord`, `ActForDependent`, `AddDependentByGuardian`, `RecordDependentWeight`, `SaveDependentConsultationDocument`.
 - Accounting: `ChangePrice`, `CreatePriceList`, `ArchivePriceList`, `MakeDefaultPriceList`, `CreateBillableService`, `UpdateBillableService`, `CreatePayer`, `UpdatePayer`.
 - Inpatient: `ChangeInpatientSetup`, `ChangeInpatientSettings`, `ChangeBedStatus`, `CreateAdmissionRequest`, `CancelAdmissionRequest`, `AdmitPatient`, `OverrideWardGenderPolicy`, `TransferPatient`, `ChangeAttendingDoctor`, `ChangeAdmissionCareTeam`, `OrderDischarge`, `WithdrawDischargeOrder`, `DischargePatient`, `CancelAdmission`, `RecordAdmissionDeposit`, `RefundAdmissionDeposit`, `ReadInpatientChart`.
 - Inpatient chart (text values): `RecordVitalSigns`, `CorrectVitalSigns`, `AcknowledgeEarlyWarningAlert`, `ChangeEarlyWarningExclusion`, `CreateMedicationOrder`, `DiscontinueMedicationOrder`, `RecordMedicationAdministration`, `CorrectMedicationAdministration`, `ReviewMedicationSafetyFlag`, `WriteClinicalNote`, `CorrectClinicalNote`, `RecordInpatientProcedure`, `CorrectInpatientProcedure`, `RecordConsumableUsage`, `CorrectConsumableUsage`, `CreateWardTask`, `CompleteWardTask`, `CancelWardTask`, `StartHandover`, `EditHandover`, `GiveHandover`, `AcknowledgeHandover`.
@@ -558,10 +558,12 @@ classDiagram
         +ConfirmUploadAsync(scope, fileId, userId) MediaResult
         +CreateLinksAsync(scope, fileId) MediaResult
         +CopyAsync(sourceScope, sourceFileId, target) MediaResult
+        +CopyManyAsync(sourceScope, sourceFileId, targets) MediaResult
     }
     class IPatientDocumentService {
         <<interface>>
         +SaveFromFileAsync(...) MediaResult
+        +SaveFromFileForDependentAsync(...) MediaResult
         +FindDocumentFileAsync(patientId, documentId) (MediaScope, Guid)?
     }
     class IFileStorageService {
@@ -1251,7 +1253,9 @@ classDiagram
         +DateTimeOffset GrantedAtUtc
         +DateTimeOffset? RevokedAtUtc
         +GrantInApp(patientId, tenantId, byUserId, now)$
+        +GrantBySelfBooking(patientId, tenantId, byUserId, now)$
         +Revoke(byUserId, now) void
+        +RevokeBySystem(now) void
     }
     class CrossTenantHistoryGate {
         <<ICrossTenantHistoryGate>>
@@ -1310,7 +1314,7 @@ classDiagram
     TenantBranding ..|> ITenantBrandingReader
 ```
 
-- Cross-tenant history is open only when the patient's `HistorySharing` consent is active and the tenant has an unrevoked approval (`App`, `SelfBooked` or `Grandfathered`); rows are never deleted.
+- Cross-tenant history is open only when the patient's `HistorySharing` consent is active and the tenant has an unrevoked approval (`App` or `SelfBooked`; every `Grandfathered` row is closed by the platform through `RevokeBySystem`, which leaves `RevokedByUserId` empty); rows are never deleted.
 - `PatientRecordMove` is written once per module schema (`inpatient`, `accounting`, `consultations`, `hospital_bookings`) so a merge can be undone.
 
 ## Identity documents and family links
@@ -1783,7 +1787,7 @@ All derive from `IntegrationEvent` and are written to the owning module's outbox
 |---|---|
 | Core | `TenantProvisionedIntegrationEvent`, `TenantModulesChangedIntegrationEvent`, `SubscriptionRenewalDueIntegrationEvent`, `ConsultantStatusChangedIntegrationEvent`, `PaymentRefundedIntegrationEvent`, `PaymentConfirmationFailedIntegrationEvent`, `PatientsMergedIntegrationEvent`, `PatientMergeUndoneIntegrationEvent`, `DependentWeightRecordedIntegrationEvent` |
 | Consultations | `ConsultationRequestedIntegrationEvent`, `ConsultationAcceptedIntegrationEvent`, `ConsultationRejectedIntegrationEvent`, `ConsultationExpiredIntegrationEvent`, `ConsultationPaidIntegrationEvent`, `ConsultationCancelledIntegrationEvent`, `ConsultationCompletedIntegrationEvent`, `PrescriptionIssuedIntegrationEvent` |
-| HospitalBookings | `HospitalBookingPaidIntegrationEvent`, `HospitalBookingCancelledIntegrationEvent`, `HospitalBookingNoShowIntegrationEvent`, `BookingRescheduledIntegrationEvent`, `BookingsSwappedIntegrationEvent`, `OnlineBookingConfirmedIntegrationEvent`, `HospitalVisitCompletedIntegrationEvent`, `HospitalPrescriptionChangedIntegrationEvent`, `BookingReminderDueIntegrationEvent`, `WaitlistSlotOfferedIntegrationEvent`, `ScheduleBlockConflictIntegrationEvent`, `ChargeableServiceRenderedIntegrationEvent`, `ChargeableServiceVoidedIntegrationEvent` |
+| HospitalBookings | `HospitalBookingPaidIntegrationEvent`, `HospitalBookingCancelledIntegrationEvent`, `HospitalBookingNoShowIntegrationEvent`, `BookingRescheduledIntegrationEvent`, `BookingsSwappedIntegrationEvent`, `OnlineBookingConfirmedIntegrationEvent`, `SelfBookedApprovalBackfillIntegrationEvent`, `HospitalVisitCompletedIntegrationEvent`, `HospitalPrescriptionChangedIntegrationEvent`, `BookingReminderDueIntegrationEvent`, `WaitlistSlotOfferedIntegrationEvent`, `ScheduleBlockConflictIntegrationEvent`, `ChargeableServiceRenderedIntegrationEvent`, `ChargeableServiceVoidedIntegrationEvent` |
 | Inpatient | `AdmissionRequestedIntegrationEvent`, `PatientAdmittedIntegrationEvent`, `DischargeOrderedIntegrationEvent`, `InpatientDischargedIntegrationEvent`, `PatientDepositRecordedIntegrationEvent`, `PatientDepositRefundedIntegrationEvent`, `EarlyWarningEscalatedIntegrationEvent`, `MedicationDuplicateFlaggedIntegrationEvent`, `HandoverPendingIntegrationEvent`, plus the charge events above |
 
 Consumers: Core applies payment, notification and clinical-summary events (`PrescriptionIssuedIntegrationEvent`, `HospitalVisitCompletedIntegrationEvent`, `HospitalPrescriptionChangedIntegrationEvent` update `PatientClinicalSummary`); Consultations and HospitalBookings confirm bookings and consultations from their payment events; Accounting stores charge items and deposit entries.

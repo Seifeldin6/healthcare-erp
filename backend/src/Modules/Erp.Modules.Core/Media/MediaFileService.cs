@@ -218,49 +218,103 @@ public sealed class MediaFileService : IMediaFileService
 
     public async Task<MediaResult<MediaFileInfo>> CopyAsync(MediaScope sourceScope, Guid sourceFileId, MediaCopyTarget target, CancellationToken ct)
     {
+        var result = await CopyManyAsync(sourceScope, sourceFileId, [target], ct);
+        return result.Succeeded ? MediaResult<MediaFileInfo>.Ok(result.Value![0]) : Fail<MediaFileInfo>(result.Error!);
+    }
+
+    public async Task<MediaResult<IReadOnlyList<MediaFileInfo>>> CopyManyAsync(
+        MediaScope sourceScope,
+        Guid sourceFileId,
+        IReadOnlyList<MediaCopyTarget> targets,
+        CancellationToken ct)
+    {
         var source = await FindAsync(sourceScope, sourceFileId, tracked: false, ct);
         if (source is null)
-            return Fail<MediaFileInfo>(FileNotFound());
+            return Fail<IReadOnlyList<MediaFileInfo>>(FileNotFound());
         if (source.Status != MediaFileStatus.Ready || source.ObjectKey is null)
-            return Fail<MediaFileInfo>(NotReady());
+            return Fail<IReadOnlyList<MediaFileInfo>>(NotReady());
 
         var now = DateTimeOffset.UtcNow;
-        var fileId = target.FileId ?? Guid.NewGuid();
         var size = source.SizeBytes ?? source.DeclaredSizeBytes;
-        var partition = target.Partition;
         var extension = Path.GetExtension(source.ObjectKey);
-        var objectKey = StorageKeys.Original(partition.Kind, partition.Id, fileId, extension);
-        var thumbnailKey = source.ThumbnailKey is null ? null : StorageKeys.Thumbnail(partition.Kind, partition.Id, fileId);
-        var previewKey = source.PreviewKey is null ? null : StorageKeys.Preview(partition.Kind, partition.Id, fileId);
+        var plans = targets.Select(t =>
+        {
+            var fileId = t.FileId ?? Guid.NewGuid();
+            var partition = t.Partition;
+            return new CopyPlan(
+                t,
+                fileId,
+                StorageKeys.Original(partition.Kind, partition.Id, fileId, extension),
+                source.ThumbnailKey is null ? null : StorageKeys.Thumbnail(partition.Kind, partition.Id, fileId),
+                source.PreviewKey is null ? null : StorageKeys.Preview(partition.Kind, partition.Id, fileId));
+        }).ToList();
+        if (plans.Select(p => p.FileId).Distinct().Count() != plans.Count)
+            return Fail<IReadOnlyList<MediaFileInfo>>(new MediaError("DUPLICATE_RESOURCE", StatusCodes.Status409Conflict, "A file with this id already exists."));
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
-        await LockPartitionAsync(partition, ct);
+        // Joins the caller's transaction when there is one, so a caller can add its own rows to the same commit.
+        await using var transaction = _db.Database.CurrentTransaction is null ? await _db.Database.BeginTransactionAsync(ct) : null;
 
-        var limitError = await CheckLimitsAsync(fileId, target.Scope, partition, target.CopiedByUserId, size, target.ScopeQuotaBytes, now, ct);
-        if (limitError is not null)
-            return Fail<MediaFileInfo>(limitError);
+        // Partition locks are taken in one order, so two requests copying into the same partitions cannot deadlock.
+        foreach (var lockKey in plans.Select(p => PartitionLockKey(p.Target.Partition)).Distinct().Order())
+            await _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({PartitionLockNamespace}, {lockKey})", ct);
 
+        // Every target is checked before any object is copied, counting the earlier targets of this request as already
+        // stored, so a refused target never leaves objects in storage and the request cannot slip past a rate limit.
+        for (var i = 0; i < plans.Count; i++)
+        {
+            var target = plans[i].Target;
+            var earlier = plans.Take(i).Select(p => p.Target).ToList();
+            var pending = new PendingUsage(
+                earlier.Count(t => t.Partition.Id == target.Partition.Id),
+                earlier.Count(t => t.CopiedByUserId == target.CopiedByUserId),
+                size * earlier.Count(t => t.Scope.Type == target.Scope.Type && t.Scope.Id == target.Scope.Id),
+                size * earlier.Count(t => t.Partition.Id == target.Partition.Id));
+            var limitError = await CheckLimitsAsync(plans[i].FileId, target.Scope, target.Partition, target.CopiedByUserId, size, target.ScopeQuotaBytes, now, ct, pending);
+            if (limitError is not null)
+                return Fail<IReadOnlyList<MediaFileInfo>>(limitError);
+        }
+
+        var copiedKeys = new List<string>();
         try
         {
-            await _storage.CopyAsync(source.ObjectKey, objectKey, ct);
-            if (thumbnailKey is not null)
-                await _storage.CopyAsync(source.ThumbnailKey!, thumbnailKey, ct);
-            if (previewKey is not null)
-                await _storage.CopyAsync(source.PreviewKey!, previewKey, ct);
+            foreach (var plan in plans)
+            {
+                await _storage.CopyAsync(source.ObjectKey, plan.ObjectKey, ct);
+                copiedKeys.Add(plan.ObjectKey);
+                if (plan.ThumbnailKey is not null)
+                {
+                    await _storage.CopyAsync(source.ThumbnailKey!, plan.ThumbnailKey, ct);
+                    copiedKeys.Add(plan.ThumbnailKey);
+                }
+
+                if (plan.PreviewKey is not null)
+                {
+                    await _storage.CopyAsync(source.PreviewKey!, plan.PreviewKey, ct);
+                    copiedKeys.Add(plan.PreviewKey);
+                }
+            }
         }
         catch (StorageUnavailableException ex)
         {
             _logger.LogWarning(ex, "Copy of file {FileId} failed.", source.Id);
-            return Fail<MediaFileInfo>(StorageUnavailable());
+            await DeleteCopiedObjectsAsync(copiedKeys);
+            return Fail<IReadOnlyList<MediaFileInfo>>(StorageUnavailable());
         }
 
-        var copy = StoredFile.CreateReadyCopy(fileId, source, partition, target.Scope, target.CopiedByUserId, objectKey, thumbnailKey, previewKey, now);
-        _db.StoredFiles.Add(copy);
+        var copies = plans
+            .Select(p => StoredFile.CreateReadyCopy(p.FileId, source, p.Target.Partition, p.Target.Scope, p.Target.CopiedByUserId, p.ObjectKey, p.ThumbnailKey, p.PreviewKey, now))
+            .ToList();
+        _db.StoredFiles.AddRange(copies);
         await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
 
-        return MediaResult<MediaFileInfo>.Ok(ToInfo(copy));
+        return MediaResult<IReadOnlyList<MediaFileInfo>>.Ok(copies.Select(ToInfo).ToList());
     }
+
+    private sealed record CopyPlan(MediaCopyTarget Target, Guid FileId, string ObjectKey, string? ThumbnailKey, string? PreviewKey);
+
+    private sealed record PendingUsage(int PartitionFiles, int UserFiles, long ScopeBytes, long PartitionBytes);
 
     public static MediaFileInfo ToInfo(StoredFile file) => new(
         file.Id,
@@ -300,10 +354,9 @@ public sealed class MediaFileService : IMediaFileService
     }
 
     private Task LockPartitionAsync(StoragePartition partition, CancellationToken ct)
-    {
-        var key = BitConverter.ToInt32(partition.Id.ToByteArray(), 0);
-        return _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({PartitionLockNamespace}, {key})", ct);
-    }
+        => _db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({PartitionLockNamespace}, {PartitionLockKey(partition)})", ct);
+
+    private static int PartitionLockKey(StoragePartition partition) => BitConverter.ToInt32(partition.Id.ToByteArray(), 0);
 
     // Runs under the partition lock, so concurrent requests of one tenant cannot both pass a quota or rate check.
     private async Task<MediaError?> CheckLimitsAsync(
@@ -314,22 +367,27 @@ public sealed class MediaFileService : IMediaFileService
         long sizeBytes,
         long? scopeQuotaBytes,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        PendingUsage? pending = null)
     {
+        pending ??= new PendingUsage(0, 0, 0, 0);
         if (await _db.StoredFiles.IgnoreQueryFilters().AnyAsync(f => f.Id == fileId, ct))
             return new MediaError("DUPLICATE_RESOURCE", StatusCodes.Status409Conflict, "A file with this id already exists.");
 
         var limits = await _limits.GetStorageLimitsAsync(partition, ct);
         var windowStart = now.AddMinutes(-1);
-        var partitionRecent = await _db.StoredFiles.AsNoTracking().CountAsync(f => f.PartitionId == partition.Id && f.CreatedAt > windowStart, ct);
-        var userRecent = await _db.StoredFiles.AsNoTracking().CountAsync(f => f.UploadedByUserId == userId && f.CreatedAt > windowStart, ct);
+        var partitionRecent = pending.PartitionFiles
+            + await _db.StoredFiles.AsNoTracking().CountAsync(f => f.PartitionId == partition.Id && f.CreatedAt > windowStart, ct);
+        var userRecent = pending.UserFiles
+            + await _db.StoredFiles.AsNoTracking().CountAsync(f => f.UploadedByUserId == userId && f.CreatedAt > windowStart, ct);
         if (partitionRecent >= limits.UploadsPerMinutePerPartition || userRecent >= limits.UploadsPerMinutePerUser)
             return new MediaError("UPLOAD_RATE_LIMITED", StatusCodes.Status429TooManyRequests, "Too many uploads in a short time. Please wait a minute and try again.", 60);
 
         // A hidden patient document stops counting against its document space at once, and against the partition
         // only when it is purged.
         var scopeQuota = scopeQuotaBytes ?? long.MaxValue;
-        var scopeUsed = await UsedBytesAsync(_db.StoredFiles.Where(f => f.ScopeType == scope.Type && f.ScopeId == scope.Id && f.HiddenAtUtc == null), ct);
+        var scopeUsed = pending.ScopeBytes
+            + await UsedBytesAsync(_db.StoredFiles.Where(f => f.ScopeType == scope.Type && f.ScopeId == scope.Id && f.HiddenAtUtc == null), ct);
         if (scopeUsed + sizeBytes > scopeQuota)
         {
             return scope.Type == MediaScopeTypes.Consultation
@@ -337,7 +395,7 @@ public sealed class MediaFileService : IMediaFileService
                 : new MediaError("STORAGE_QUOTA_EXCEEDED", StatusCodes.Status409Conflict, "The storage limit for these files has been reached.");
         }
 
-        var partitionUsed = await UsedBytesAsync(_db.StoredFiles.Where(f => f.PartitionId == partition.Id), ct);
+        var partitionUsed = pending.PartitionBytes + await UsedBytesAsync(_db.StoredFiles.Where(f => f.PartitionId == partition.Id), ct);
         if (partitionUsed + sizeBytes > limits.QuotaBytes)
             return new MediaError("STORAGE_QUOTA_EXCEEDED", StatusCodes.Status409Conflict, "The storage limit for these files has been reached.");
 
@@ -358,6 +416,21 @@ public sealed class MediaFileService : IMediaFileService
         catch (StorageUnavailableException ex)
         {
             _logger.LogWarning(ex, "Quarantined object {Key} could not be deleted; the quarantine lifecycle rule removes it.", key);
+        }
+    }
+
+    private async Task DeleteCopiedObjectsAsync(IEnumerable<string> keys)
+    {
+        foreach (var key in keys)
+        {
+            try
+            {
+                await _storage.DeleteAsync(key, CancellationToken.None);
+            }
+            catch (StorageUnavailableException ex)
+            {
+                _logger.LogWarning(ex, "Object {Key} of a failed copy could not be deleted and is left without a file record.", key);
+            }
         }
     }
 

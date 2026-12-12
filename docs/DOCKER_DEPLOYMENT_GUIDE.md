@@ -119,7 +119,7 @@ Session revocation state and login lockout counters live in `IDistributedCache`.
 docker compose up -d
 ```
 
-The `redis` service always starts with the stack, has no published port, and keeps no data on disk; with `CACHE_PROVIDER=Memory` it stays idle. Losing it only drops cached session state (reloaded from the database) and lockout counters. For a managed Redis, point `CACHE_REDIS_CONNECTION` at it (for example `host:6380,password=...,ssl=true`) and keep the password in the environment, never in a committed file.
+The `redis` service runs Valkey, a BSD-licensed server that speaks the Redis protocol (Redis 7.4 and later 7.x are source-available only); the service name, port and `StackExchange.Redis` client are unchanged. `REDIS_IMAGE` replaces the image, but the compose `command` and health check call `valkey-server` and `valkey-cli`, so a Redis image (for example `redis:7.2-alpine`) also needs `redis-server` and `redis-cli` there. It always starts with the stack, has no published port, and keeps no data on disk; with `CACHE_PROVIDER=Memory` it stays idle. Losing it only drops cached session state (reloaded from the database) and lockout counters. For a managed Redis, point `CACHE_REDIS_CONNECTION` at it (for example `host:6380,password=...,ssl=true`) and keep the password in the environment, never in a committed file.
 
 Files are in S3-compatible storage, so any number of API instances and media workers can run; none of them keeps files on its own disk.
 
@@ -299,7 +299,7 @@ The repository's `docker-compose.yml` (aligned with `.env.example`) is the refer
 | Service | Image | Purpose | Persistent volume | Published port |
 |---|---|---|---|---|
 | `postgres` | `postgres:18-alpine` | Database (one schema per module) | `pgdata` | `127.0.0.1:5433` |
-| `redis` | `redis:7-alpine` | Shared cache and SignalR backplane (used when `CACHE_PROVIDER=Redis`) | none | none |
+| `redis` | `valkey/valkey:8-alpine` | Shared cache and SignalR backplane (used when `CACHE_PROVIDER=Redis`) | none | none |
 | `seaweedfs` | `chrislusf/seaweedfs` | S3-compatible health file storage | `seaweed_data` | `8333` (put TLS in front) |
 | `clamav` | `clamav/clamav:stable` | Malware scanning (clamd) | `clamav_db` | none |
 | `mailpit` (profile `dev`) | `axllent/mailpit` | Local mail catcher for the SMTP email provider; never used in production | none | `127.0.0.1:8025` (inbox), `127.0.0.1:1025` (SMTP) |
@@ -330,12 +330,12 @@ services:
 
   # Shared cache and SignalR backplane for several API instances; used when CACHE_PROVIDER=Redis.
   redis:
-    image: ${REDIS_IMAGE:-redis:7-alpine}
+    image: ${REDIS_IMAGE:-valkey/valkey:8-alpine}
     container_name: erp_redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    command: ["valkey-server", "--appendonly", "no", "--save", ""]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5

@@ -123,8 +123,9 @@ public static partial class ConsultationEndpoints
         group.MapPost("/{id:guid}/attachments/{fileId:guid}/save-to-documents", SaveAttachmentToDocuments)
             .RequireAuthorization(Policies.PatientOnly)
             .WithName("SaveConsultationAttachmentToDocuments")
-            .WithErrorCodes("CONSULTATION_NOT_FOUND", "INVALID_PATIENT_IDENTITY", "FILE_NOT_FOUND", "ATTACHMENT_NOT_READY", "STORAGE_QUOTA_EXCEEDED", "UPLOAD_RATE_LIMITED", "STORAGE_UNAVAILABLE")
-            .Produces<PatientDocumentInfo>(StatusCodes.Status201Created)
+            .WithSummary("Saves a ready chat file to the caller's documents; in a dependent's consultation also to the child's documents (dependentCopy).")
+            .WithErrorCodes("CONSULTATION_NOT_FOUND", "INVALID_PATIENT_IDENTITY", "FILE_NOT_FOUND", "ATTACHMENT_NOT_READY", "STORAGE_QUOTA_EXCEEDED", "UPLOAD_RATE_LIMITED", "STORAGE_UNAVAILABLE", "DUPLICATE_RESOURCE")
+            .Produces<SavedConsultationDocumentResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
@@ -312,7 +313,8 @@ public static partial class ConsultationEndpoints
             return ChatClosed(httpContext);
 
         // The document must belong to the caller: the patient id comes from the token, never from the request. For a
-        // dependent's consultation that is the acting guardian's own document library (the app has no child library yet).
+        // dependent's consultation that is the acting guardian's own document library, which holds a copy of every file
+        // saved from the child's consultations.
         var source = await documents.FindDocumentFileAsync(currentUser.PatientId!.Value, request.DocumentId, ct);
         if (source is null)
             return Results.NotFound(ErrorResponse.NotFound("The document could not be found.", code: "DOCUMENT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
@@ -343,10 +345,33 @@ public static partial class ConsultationEndpoints
         if (failure is not null)
             return failure;
 
+        // For a dependent's consultation the caller passed the acting-guardian and open-link check above; the file goes to
+        // the child's record and to the guardian's own library.
+        if (consultation!.IsForDependent)
+        {
+            var both = await documents.SaveFromFileForDependentAsync(
+                consultation.PatientId,
+                currentUser.PatientId!.Value,
+                currentUser.UserId!.Value,
+                ChatService.ScopeOf(consultation.Id),
+                fileId,
+                request?.Title,
+                consultation.Id,
+                request?.DocumentId,
+                request?.DependentDocumentId,
+                ct);
+            if (!both.Succeeded)
+                return both.Error!.ToResult(httpContext);
+
+            var copies = both.Value!;
+            return Results.Created($"/api/v1/core/patients/me/documents/{copies.GuardianCopy.Id}",
+                SavedConsultationDocumentResponse.From(copies.GuardianCopy, copies.DependentCopy));
+        }
+
         var saved = await documents.SaveFromFileAsync(
             currentUser.PatientId!.Value,
             currentUser.UserId!.Value,
-            ChatService.ScopeOf(consultation!.Id),
+            ChatService.ScopeOf(consultation.Id),
             fileId,
             request?.Title,
             consultation.Id,
@@ -355,7 +380,7 @@ public static partial class ConsultationEndpoints
         if (!saved.Succeeded)
             return saved.Error!.ToResult(httpContext);
 
-        return Results.Created($"/api/v1/core/patients/me/documents/{saved.Value!.Id}", saved.Value);
+        return Results.Created($"/api/v1/core/patients/me/documents/{saved.Value!.Id}", SavedConsultationDocumentResponse.From(saved.Value));
     }
 
     private static async Task<(AttachmentResponse? Response, MediaError? Error)> WithLinksAsync(

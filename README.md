@@ -16,13 +16,13 @@ Modules own their schemas, never join across them, and talk through `Erp.SharedK
 
 ## Stack
 
-.NET 9 Minimal APIs, EF Core, PostgreSQL, SignalR, Redis (optional, for multiple instances), S3-compatible storage (SeaweedFS), ClamAV, Jitsi for video.
+.NET 9 Minimal APIs, EF Core, PostgreSQL, SignalR, Redis-compatible cache (Valkey in compose; optional, for multiple instances), S3-compatible storage (SeaweedFS), ClamAV, Jitsi for video.
 
 ## Quick start
 
 ```bash
 cp .env.example .env          # fill in every placeholder
-docker compose up --build -d  # PostgreSQL, Redis, SeaweedFS, ClamAV, media worker, API
+docker compose up --build -d  # PostgreSQL, Valkey, SeaweedFS, ClamAV, media worker, API
 curl http://localhost:5000/health
 ```
 
@@ -44,6 +44,8 @@ dotnet test backend/src/Erp.slnx
 ```
 
 Each test run creates and drops its own database. Point the tests at another server with `ERP_TEST_DB_CONNECTION`. Tests that need ClamAV, S3 or media tools skip when those are missing.
+
+The GitHub Actions workflow `.github/workflows/backend.yml` restores, builds with `-warnaserror`, runs the tests against a PostgreSQL service, and checks that no module has pending model changes (`dotnet ef migrations has-pending-model-changes` for every `DbContext`).
 
 ## Documentation
 

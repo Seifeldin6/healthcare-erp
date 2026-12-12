@@ -25,8 +25,6 @@ public sealed class InpatientOptions
     // Clinical charts stay readable by the admission's clinicians for this long after discharge.
     public int ChartAccessDaysAfterDischarge { get; set; } = 30;
 
-    // Days after a discharge during which a late census run still catches up stay days of that admission.
-    public int CensusCatchUpDays { get; set; } = 7;
     public int CensusPollMinutes { get; set; } = 15;
     public int ExpiryPollSeconds { get; set; } = 60;
     public bool BackgroundEnabled { get; set; } = true;

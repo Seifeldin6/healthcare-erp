@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+Build and operations
+- CI workflow `.github/workflows/backend.yml`: restore, build with warnings as errors, tests on PostgreSQL 18, pending model change check for all five contexts.
+- `appsettings.json` has an `Inpatient` section with the defaults of `InpatientOptions`; the unused `CensusCatchUpDays` option was removed.
+- `Microsoft.IdentityModel.Tokens` and `System.IdentityModel.Tokens.Jwt` 8.25.0, with `Microsoft.Bcl.Cryptography` 10.0.16 referenced directly to clear a high-severity advisory in the transitive 10.0.2 package.
+- The compose cache service runs Valkey 8 (`valkey/valkey:8-alpine`); service name, port and client are unchanged. See [DOCKER_DEPLOYMENT_GUIDE.md](DOCKER_DEPLOYMENT_GUIDE.md) for using a Redis image instead.
+
 Payments and privacy
 - A pending online booking whose card charge is running cannot be cancelled (`409 PAYMENT_IN_PROGRESS`).
 - A charge captured after its booking ended is recorded for review with its transaction id.
@@ -16,6 +22,10 @@ Family accounts
 - Booking notifications of a dependent reach every guardian with an open family link, in the guardian's own inbox and channels.
 - `POST /api/v1/core/patients/me/dependents`: a guardian adds a child under 18 from the app and books at once; a possible duplicate answers `409 DEPENDENT_REQUIRES_DESK_VISIT`.
 - Consultations can be requested for a dependent child by a linked guardian, with the child's weight (`dependentWeightKg`).
+- A file saved from a child's consultation goes to both the child's documents and the acting guardian's own documents (`dependentCopy`, optional `dependentDocumentId`); the guardian's copy stays after the link ends. `GET /api/v1/core/patients/me/documents` and `GET .../{documentId}` take `?dependentPatientId=` for a guardian with an open link.
+
+History access
+- Grandfathered cross-tenant history approvals are closed: a walk-in or desk-registered file grants nothing. Tenants with an online booking that was confirmed at some point are approved again as `SelfBooked`, except where the patient revoked them. New migrations: Core `RetireGrandfatheredHistoryApprovals`, HospitalBookings `BackfillSelfBookedApprovalsFromOnlineBookings`.
 
 Inpatient
 - `Erp.Modules.Inpatient` (schema `inpatient`): room types, wards, rooms and beds, admission requests, admission, transfer, care team, discharge, bed board, desk deposits and refunds, census stay charges, patient and guardian app view, offline feeds of beds and admissions.

@@ -42,7 +42,7 @@ public static class ChargeVoidReasons
     public const string Corrected = "Corrected";
 }
 
-// The item a consumer stores, with the version 1 defaults applied (Architecture 10.11).
+// The item a consumer stores, with the version 1 defaults applied (Architecture 4.6).
 public sealed record NormalizedChargeItem(
     Guid ChargeItemId,
     int ContractVersion,

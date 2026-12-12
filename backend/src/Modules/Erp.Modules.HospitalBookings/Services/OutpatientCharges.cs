@@ -5,7 +5,7 @@ using Erp.SharedKernel.Events;
 
 namespace Erp.Modules.HospitalBookings.Services;
 
-// Where the fee of an outpatient booking came from, for the version 2 chargeable item (Architecture section 10.11).
+// Where the fee of an outpatient booking came from, for the version 2 chargeable item (Architecture section 4.6).
 internal sealed record OutpatientPricing(string PriceSource, string? ServiceCode, string? ServiceName, decimal? ListUnitPrice, Guid? PriceListItemId)
 {
     public static readonly OutpatientPricing Unpriced = new(ChargePriceSources.Unpriced, null, null, null, null);

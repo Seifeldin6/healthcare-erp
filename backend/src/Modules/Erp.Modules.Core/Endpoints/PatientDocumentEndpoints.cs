@@ -69,7 +69,8 @@ public static class PatientDocumentEndpoints
 
         group.MapGet("/", ListDocuments)
             .WithName("ListMyPatientDocuments")
-            .WithErrorCodes("INVALID_PATIENT_IDENTITY")
+            .WithSummary("The caller's documents, or with dependentPatientId those of a child the caller has an open family link to.")
+            .WithErrorCodes("INVALID_PATIENT_IDENTITY", "DEPENDENT_NOT_LINKED")
             .Produces<PagedResult<PatientDocumentResponse>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
@@ -77,7 +78,8 @@ public static class PatientDocumentEndpoints
 
         group.MapGet("/{documentId:guid}", GetDocument)
             .WithName("GetMyPatientDocument")
-            .WithErrorCodes("INVALID_PATIENT_IDENTITY", "DOCUMENT_NOT_FOUND", "STORAGE_UNAVAILABLE")
+            .WithSummary("One of the caller's documents with a short-lived download link, or with dependentPatientId one of a linked child's documents.")
+            .WithErrorCodes("INVALID_PATIENT_IDENTITY", "DEPENDENT_NOT_LINKED", "DOCUMENT_NOT_FOUND", "STORAGE_UNAVAILABLE")
             .Produces<PatientDocumentResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
@@ -197,13 +199,16 @@ public static class PatientDocumentEndpoints
     private static async Task<IResult> ListDocuments(
         int? pageNumber,
         int? pageSize,
+        Guid? dependentPatientId,
         ICurrentUserService currentUser,
+        IPatientGuardianshipReader guardians,
         CoreDbContext db,
         HttpContext httpContext,
         CancellationToken ct)
     {
-        if (currentUser.PatientId is not { } patientId)
-            return InvalidIdentity(httpContext);
+        var (error, patientId) = await ResolveReaderAsync(dependentPatientId, currentUser, guardians, httpContext, ct);
+        if (error is not null)
+            return error;
 
         var paging = new PagedRequest { PageNumber = pageNumber ?? 1, PageSize = pageSize ?? 20 };
 
@@ -215,6 +220,9 @@ public static class PatientDocumentEndpoints
                 select new { Document = d, File = f })
             .ToPagedResultAsync(paging, ct);
 
+        if (patientId != currentUser.PatientId)
+            await AuditDependentReadAsync(db, currentUser, patientId, "PatientDocuments", patientId, page.Items.Count, ct);
+
         return Results.Ok(PagedResult<PatientDocumentResponse>.Create(
             page.Items.Select(x => Map(x.Document, MediaFileService.ToInfo(x.File))).ToList(),
             page.TotalCount,
@@ -224,14 +232,17 @@ public static class PatientDocumentEndpoints
 
     private static async Task<IResult> GetDocument(
         Guid documentId,
+        Guid? dependentPatientId,
         ICurrentUserService currentUser,
+        IPatientGuardianshipReader guardians,
         CoreDbContext db,
         IMediaFileService media,
         HttpContext httpContext,
         CancellationToken ct)
     {
-        if (currentUser.PatientId is not { } patientId)
-            return InvalidIdentity(httpContext);
+        var (error, patientId) = await ResolveReaderAsync(dependentPatientId, currentUser, guardians, httpContext, ct);
+        if (error is not null)
+            return error;
 
         var document = await db.PatientDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId && d.PatientId == patientId, ct);
         if (document is null)
@@ -251,7 +262,43 @@ public static class PatientDocumentEndpoints
             links = created.Value;
         }
 
+        if (patientId != currentUser.PatientId)
+            await AuditDependentReadAsync(db, currentUser, patientId, nameof(PatientDocument), document.Id, 1, ct);
+
         return Results.Ok(Map(document, file, links));
+    }
+
+    // The signed-in patient, or a dependent the caller has an open family link to (desk-verified or created in the app).
+    // Reading a child's documents ends with the link; the guardian's own copies stay in the guardian's library.
+    private static async Task<(IResult? Error, Guid PatientId)> ResolveReaderAsync(
+        Guid? dependentPatientId, ICurrentUserService currentUser, IPatientGuardianshipReader guardians, HttpContext httpContext, CancellationToken ct)
+    {
+        if (currentUser.PatientId is not { } self || currentUser.UserId is null)
+            return (InvalidIdentity(httpContext), Guid.Empty);
+        if (dependentPatientId is not { } dependent || dependent == self)
+            return (null, self);
+        if (!await guardians.IsGuardianOfAsync(self, dependent, ct))
+        {
+            return (Results.Json(ErrorResponse.Forbidden("You have no open family link to this patient.", code: "DEPENDENT_NOT_LINKED", traceId: httpContext.TraceIdentifier),
+                statusCode: StatusCodes.Status403Forbidden), Guid.Empty);
+        }
+
+        return (null, dependent);
+    }
+
+    private static async Task AuditDependentReadAsync(
+        CoreDbContext db, ICurrentUserService currentUser, Guid dependentPatientId, string entityName, Guid entityId, int count, CancellationToken ct)
+    {
+        db.AuditLogs.Add(AuditLog.Create(
+            currentUser.UserId,
+            null,
+            ModuleNames.Core,
+            entityName,
+            entityId.ToString(),
+            AuditActionType.ReadDependentRecord,
+            null,
+            System.Text.Json.JsonSerializer.Serialize(new { DependentPatientId = dependentPatientId, GuardianPatientId = currentUser.PatientId, Documents = count })));
+        await db.SaveChangesAsync(ct);
     }
 
     private static PatientDocumentResponse Map(PatientDocument document, MediaFileInfo file, MediaFileLinks? links = null)

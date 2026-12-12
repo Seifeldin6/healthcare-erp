@@ -18,14 +18,14 @@ services:
       retries: 5
 
   # Shared cache and SignalR backplane for several API instances (session revocation, login lockout, hub messages).
-  # The API uses it when CACHE_PROVIDER=Redis; with Memory it stays idle.
+  # The API uses it when CACHE_PROVIDER=Redis; with Memory it stays idle. Valkey (BSD license) speaks the Redis protocol.
   redis:
-    image: ${REDIS_IMAGE:-redis:7-alpine}
+    image: ${REDIS_IMAGE:-valkey/valkey:8-alpine}
     container_name: erp_redis
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "no", "--save", ""]
+    command: ["valkey-server", "--appendonly", "no", "--save", ""]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "valkey-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5

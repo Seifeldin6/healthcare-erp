@@ -31,7 +31,8 @@ public class PatientFileNumber : BaseEntity
 // The patient's approval that one tenant's clinicians may see records from other tenants (owner decision M-02). Without
 // it a booking at the tenant shows only the tenant's own records, even with history-sharing consent. Granted and revoked
 // by the patient (or a guardian) in the app; rows are never deleted, a revocation closes the row and a new grant opens a
-// new one. Source Grandfathered marks tenants where the patient already had a file before the rule was built.
+// new one. Source Grandfathered marked tenants where the patient already had a file before the rule was built; those rows
+// were retired (owner decision P-02), and only online bookings (SelfBooked) and app approvals (App) grant access.
 public class PatientTenantHistoryApproval : BaseEntity
 {
     public const string SourceApp = "App";
@@ -77,6 +78,16 @@ public class PatientTenantHistoryApproval : BaseEntity
             return;
         RevokedAtUtc = now;
         RevokedByUserId = byUserId;
+        UpdatedAt = now;
+    }
+
+    // Closed by the platform, not by the patient: RevokedByUserId stays empty, which is how a backfill tells a retired
+    // Grandfathered row from the patient's own revocation (the latter is never re-approved by a backfill).
+    public void RevokeBySystem(DateTimeOffset now)
+    {
+        if (RevokedAtUtc is not null)
+            return;
+        RevokedAtUtc = now;
         UpdatedAt = now;
     }
 }

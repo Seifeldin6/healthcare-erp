@@ -139,4 +139,8 @@ public interface IMediaFileService
 
     // Server-side copy of a ready file into another scope (attach a patient document, save a chat file to documents).
     Task<MediaResult<MediaFileInfo>> CopyAsync(MediaScope sourceScope, Guid sourceFileId, MediaCopyTarget target, CancellationToken ct);
+
+    // Copies one ready file into several targets all or nothing: every target's limits are checked before any object is
+    // copied, and objects copied before a storage failure are deleted. Joins the caller's transaction when there is one.
+    Task<MediaResult<IReadOnlyList<MediaFileInfo>>> CopyManyAsync(MediaScope sourceScope, Guid sourceFileId, IReadOnlyList<MediaCopyTarget> targets, CancellationToken ct);
 }

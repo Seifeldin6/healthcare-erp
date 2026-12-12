@@ -1,3 +1,4 @@
+using Erp.SharedKernel.Interfaces;
 using Erp.SharedKernel.Media;
 
 namespace Erp.Modules.Consultations.Endpoints;
@@ -232,5 +233,21 @@ public static partial class ConsultationEndpoints
 
     public sealed record AttachFromDocumentRequest(Guid DocumentId, Guid? FileId = null);
 
-    public sealed record SaveAttachmentToDocumentsRequest(string? Title = null, Guid? DocumentId = null);
+    // DocumentId names the caller's own copy; DependentDocumentId the child's copy, used only in a dependent's consultation.
+    public sealed record SaveAttachmentToDocumentsRequest(string? Title = null, Guid? DocumentId = null, Guid? DependentDocumentId = null);
+
+    // The caller's own document; DependentCopy is the child's copy when the consultation is for a dependent, otherwise null.
+    public sealed record SavedConsultationDocumentResponse(
+        Guid Id,
+        Guid PatientId,
+        string Title,
+        string Source,
+        Guid? SourceConsultationId,
+        MediaFileInfo File,
+        DateTimeOffset CreatedAtUtc,
+        PatientDocumentInfo? DependentCopy = null)
+    {
+        public static SavedConsultationDocumentResponse From(PatientDocumentInfo own, PatientDocumentInfo? dependentCopy = null)
+            => new(own.Id, own.PatientId, own.Title, own.Source, own.SourceConsultationId, own.File, own.CreatedAtUtc, dependentCopy);
+    }
 }
