@@ -6,6 +6,7 @@ part 'api_error_model.g.dart';
 class ApiErrorModel {
   final bool? success;
   final int? statusCode;
+  @JsonKey(fromJson: _codeFromJson)
   final String? code;
   final String? message;
   final Map<String, List<String>>? errors;
@@ -24,4 +25,6 @@ class ApiErrorModel {
       _$ApiErrorModelFromJson(json);
 
   Map<String, dynamic> toJson() => _$ApiErrorModelToJson(this);
+
+  static String? _codeFromJson(Object? value) => value?.toString();
 }

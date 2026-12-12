@@ -274,5 +274,24 @@
     "cancelAction": "إلغاء",
     "saveChangesAction": "حفظ التغييرات",
     "updateAction": "تحديث",
-    "changesSavedSuccess": "تم حفظ التعديلات بنجاح"
+    "changesSavedSuccess": "تم حفظ التعديلات بنجاح",
+    "consultationsSubtitle": "الأحدث أولًا",
+    "consultationsFilterActive": "النشطة",
+    "consultationsFilterCompleted": "المكتملة",
+    "consultationStatusPending": "قيد الانتظار",
+    "consultationStatusCompleted": "مكتملة",
+    "consultationStatusRejected": "مرفوض",
+    "consultationStatusExpired": "منتهي الصلاحية",
+    "consultationStatusCancelled": "ملغاة",
+    "consultationTodayAt": "اليوم، {time}",
+    "@consultationTodayAt": {
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationUnknownPharmacist": "صيدلي",
+    "consultationsEmptyTitle": "لا توجد استشارات بعد",
+    "consultationsEmptyFiltered": "لا توجد استشارات في هذا التصنيف"
 }

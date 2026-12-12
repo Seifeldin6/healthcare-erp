@@ -20,26 +20,28 @@ typedef String MessageIfAbsent(String messageStr, List<dynamic> args);
 class MessageLookup extends MessageLookupByLibrary {
   String get localeName => 'en';
 
-  static String m0(count) =>
+  static String m0(time) => "Today, ${time}";
+
+  static String m1(count) =>
       "${Intl.plural(count, zero: '0 items', one: '1 item', other: '${count} items')}";
 
-  static String m1(date) => "Last updated ${date}";
+  static String m2(date) => "Last updated ${date}";
 
-  static String m2(count) => "+${count} more";
+  static String m3(count) => "+${count} more";
 
-  static String m3(current, total) => "Step ${current} of ${total}";
+  static String m4(current, total) => "Step ${current} of ${total}";
 
-  static String m4(date) => "Updated ${date}";
+  static String m5(date) => "Updated ${date}";
 
-  static String m5(age) => "${age} years";
+  static String m6(age) => "${age} years";
 
-  static String m6(count) => "Your active medications (${count})";
+  static String m7(count) => "Your active medications (${count})";
 
-  static String m7(count) => "Your allergies (${count})";
+  static String m8(count) => "Your allergies (${count})";
 
-  static String m8(count) => "Your chronic conditions (${count})";
+  static String m9(count) => "Your chronic conditions (${count})";
 
-  static String m9(count) => "Your major surgeries (${count})";
+  static String m10(count) => "Your major surgeries (${count})";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -171,6 +173,38 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "confirmPasswordRequiredError": MessageLookupByLibrary.simpleMessage(
       "Please confirm your password",
+    ),
+    "consultationStatusCancelled": MessageLookupByLibrary.simpleMessage(
+      "Cancelled",
+    ),
+    "consultationStatusCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "consultationStatusExpired": MessageLookupByLibrary.simpleMessage(
+      "Expired",
+    ),
+    "consultationStatusPending": MessageLookupByLibrary.simpleMessage(
+      "Pending",
+    ),
+    "consultationStatusRejected": MessageLookupByLibrary.simpleMessage(
+      "Rejected",
+    ),
+    "consultationTodayAt": m0,
+    "consultationUnknownPharmacist": MessageLookupByLibrary.simpleMessage(
+      "Pharmacist",
+    ),
+    "consultationsEmptyFiltered": MessageLookupByLibrary.simpleMessage(
+      "No consultations in this filter",
+    ),
+    "consultationsEmptyTitle": MessageLookupByLibrary.simpleMessage(
+      "No consultations yet",
+    ),
+    "consultationsFilterActive": MessageLookupByLibrary.simpleMessage("Active"),
+    "consultationsFilterCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "consultationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Newest first",
     ),
     "contactNameHint": MessageLookupByLibrary.simpleMessage(
       "e.g. Ahmed Mostafa",
@@ -304,11 +338,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "isThisYourAccount": MessageLookupByLibrary.simpleMessage(
       "Is this your account?",
     ),
-    "itemsCount": m0,
+    "itemsCount": m1,
     "kgUnit": MessageLookupByLibrary.simpleMessage("kg"),
     "languageArabicOption": MessageLookupByLibrary.simpleMessage("العربية"),
     "languageEnglishOption": MessageLookupByLibrary.simpleMessage("English"),
-    "lastUpdatedAt": m1,
+    "lastUpdatedAt": m2,
     "logInAction": MessageLookupByLibrary.simpleMessage("Log in"),
     "loginButton": MessageLookupByLibrary.simpleMessage("Log in"),
     "loginErrorDescription": MessageLookupByLibrary.simpleMessage(
@@ -328,7 +362,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Major Surgeries",
     ),
     "maleOption": MessageLookupByLibrary.simpleMessage("Male"),
-    "moreItemsCount": m2,
+    "moreItemsCount": m3,
     "nationalIdHint": MessageLookupByLibrary.simpleMessage(
       "e.g. 29801011234568",
     ),
@@ -513,22 +547,22 @@ class MessageLookup extends MessageLookupByLibrary {
     "startWithAllergies": MessageLookupByLibrary.simpleMessage(
       "Start with allergies",
     ),
-    "stepOfTotal": m3,
+    "stepOfTotal": m4,
     "tapEditToChangeStep": MessageLookupByLibrary.simpleMessage(
       "Tap Edit to change a step",
     ),
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("Try again"),
     "updateAction": MessageLookupByLibrary.simpleMessage("Update"),
-    "updatedAtShort": m4,
+    "updatedAtShort": m5,
     "viewOnlyAddedByPharmacist": MessageLookupByLibrary.simpleMessage(
       "View only · added by your pharmacist",
     ),
     "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
     "weightLabel": MessageLookupByLibrary.simpleMessage("Weight"),
-    "yearsOld": m5,
-    "yourActiveMedicationsCount": m6,
-    "yourAllergiesCount": m7,
-    "yourChronicConditionsCount": m8,
-    "yourMajorSurgeriesCount": m9,
+    "yearsOld": m6,
+    "yourActiveMedicationsCount": m7,
+    "yourAllergiesCount": m8,
+    "yourChronicConditionsCount": m9,
+    "yourMajorSurgeriesCount": m10,
   };
 }

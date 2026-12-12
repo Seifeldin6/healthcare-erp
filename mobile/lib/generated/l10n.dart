@@ -2087,6 +2087,126 @@ class S {
       args: [],
     );
   }
+
+  /// `Newest first`
+  String get consultationsSubtitle {
+    return Intl.message(
+      'Newest first',
+      name: 'consultationsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Active`
+  String get consultationsFilterActive {
+    return Intl.message(
+      'Active',
+      name: 'consultationsFilterActive',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Completed`
+  String get consultationsFilterCompleted {
+    return Intl.message(
+      'Completed',
+      name: 'consultationsFilterCompleted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pending`
+  String get consultationStatusPending {
+    return Intl.message(
+      'Pending',
+      name: 'consultationStatusPending',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Completed`
+  String get consultationStatusCompleted {
+    return Intl.message(
+      'Completed',
+      name: 'consultationStatusCompleted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Rejected`
+  String get consultationStatusRejected {
+    return Intl.message(
+      'Rejected',
+      name: 'consultationStatusRejected',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Expired`
+  String get consultationStatusExpired {
+    return Intl.message(
+      'Expired',
+      name: 'consultationStatusExpired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Cancelled`
+  String get consultationStatusCancelled {
+    return Intl.message(
+      'Cancelled',
+      name: 'consultationStatusCancelled',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Today, {time}`
+  String consultationTodayAt(String time) {
+    return Intl.message(
+      'Today, $time',
+      name: 'consultationTodayAt',
+      desc: '',
+      args: [time],
+    );
+  }
+
+  /// `Pharmacist`
+  String get consultationUnknownPharmacist {
+    return Intl.message(
+      'Pharmacist',
+      name: 'consultationUnknownPharmacist',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No consultations yet`
+  String get consultationsEmptyTitle {
+    return Intl.message(
+      'No consultations yet',
+      name: 'consultationsEmptyTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No consultations in this filter`
+  String get consultationsEmptyFiltered {
+    return Intl.message(
+      'No consultations in this filter',
+      name: 'consultationsEmptyFiltered',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<S> {

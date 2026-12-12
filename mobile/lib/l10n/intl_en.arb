@@ -291,5 +291,24 @@
     "cancelAction": "Cancel",
     "saveChangesAction": "Save changes",
     "updateAction": "Update",
-    "changesSavedSuccess": "Changes saved successfully"
+    "changesSavedSuccess": "Changes saved successfully",
+    "consultationsSubtitle": "Newest first",
+    "consultationsFilterActive": "Active",
+    "consultationsFilterCompleted": "Completed",
+    "consultationStatusPending": "Pending",
+    "consultationStatusCompleted": "Completed",
+    "consultationStatusRejected": "Rejected",
+    "consultationStatusExpired": "Expired",
+    "consultationStatusCancelled": "Cancelled",
+    "consultationTodayAt": "Today, {time}",
+    "@consultationTodayAt": {
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationUnknownPharmacist": "Pharmacist",
+    "consultationsEmptyTitle": "No consultations yet",
+    "consultationsEmptyFiltered": "No consultations in this filter"
 }
