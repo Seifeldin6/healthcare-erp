@@ -13,7 +13,7 @@ part of 'auth_remote_data_source.dart';
 
 class _AuthRemoteDataSource implements AuthRemoteDataSource {
   _AuthRemoteDataSource(this._dio, {this.baseUrl, this.errorLogger}) {
-    baseUrl ??= 'https://healthcare-erp-production.up.railway.app';
+    baseUrl ??= 'https://healthcare-erp-production-d9a6c777.up.railway.app';
   }
 
   final Dio _dio;

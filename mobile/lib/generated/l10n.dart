@@ -2087,6 +2087,1646 @@ class S {
       args: [],
     );
   }
+
+  /// `Pharmacists`
+  String get pharmacistsTitle {
+    return Intl.message(
+      'Pharmacists',
+      name: 'pharmacistsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Verified pharmacists you can consult online`
+  String get pharmacistsSubtitle {
+    return Intl.message(
+      'Verified pharmacists you can consult online',
+      name: 'pharmacistsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `All`
+  String get pharmacistsFilterAll {
+    return Intl.message(
+      'All',
+      name: 'pharmacistsFilterAll',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clinical`
+  String get pharmacistsFilterClinical {
+    return Intl.message(
+      'Clinical',
+      name: 'pharmacistsFilterClinical',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Herbal`
+  String get pharmacistsFilterHerbal {
+    return Intl.message(
+      'Herbal',
+      name: 'pharmacistsFilterHerbal',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clinical Pharmacy`
+  String get specializationClinical {
+    return Intl.message(
+      'Clinical Pharmacy',
+      name: 'specializationClinical',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Herbal & Complementary Medicine`
+  String get specializationHerbal {
+    return Intl.message(
+      'Herbal & Complementary Medicine',
+      name: 'specializationHerbal',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No pharmacists are available right now`
+  String get pharmacistsEmpty {
+    return Intl.message(
+      'No pharmacists are available right now',
+      name: 'pharmacistsEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `We couldn't load pharmacists`
+  String get pharmacistsLoadError {
+    return Intl.message(
+      'We couldn\'t load pharmacists',
+      name: 'pharmacistsLoadError',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `License`
+  String get licenseLabel {
+    return Intl.message(
+      'License',
+      name: 'licenseLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Available now`
+  String get pharmacistAvailableNow {
+    return Intl.message(
+      'Available now',
+      name: 'pharmacistAvailableNow',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `EGP`
+  String get currencyEgp {
+    return Intl.message(
+      'EGP',
+      name: 'currencyEgp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Showing {shown} of {total} pharmacists`
+  String pharmacistsShowing(int shown, int total) {
+    return Intl.message(
+      'Showing $shown of $total pharmacists',
+      name: 'pharmacistsShowing',
+      desc: '',
+      args: [shown, total],
+    );
+  }
+
+  /// `Load more`
+  String get pharmacistsLoadMore {
+    return Intl.message(
+      'Load more',
+      name: 'pharmacistsLoadMore',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Available`
+  String get pharmacistAvailable {
+    return Intl.message(
+      'Available',
+      name: 'pharmacistAvailable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Busy`
+  String get pharmacistBusy {
+    return Intl.message(
+      'Busy',
+      name: 'pharmacistBusy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Not taking new requests right now. Check back later.`
+  String get pharmacistNotTakingRequests {
+    return Intl.message(
+      'Not taking new requests right now. Check back later.',
+      name: 'pharmacistNotTakingRequests',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pharmacist profile`
+  String get pharmacistProfileTitle {
+    return Intl.message(
+      'Pharmacist profile',
+      name: 'pharmacistProfileTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Consultation fee`
+  String get consultationFeeLabel {
+    return Intl.message(
+      'Consultation fee',
+      name: 'consultationFeeLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Requests`
+  String get requestsLabel {
+    return Intl.message(
+      'Requests',
+      name: 'requestsLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Accepting now`
+  String get acceptingNow {
+    return Intl.message(
+      'Accepting now',
+      name: 'acceptingNow',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Not accepting`
+  String get notAcceptingNow {
+    return Intl.message(
+      'Not accepting',
+      name: 'notAcceptingNow',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Verified pharmacist`
+  String get verifiedPharmacistTitle {
+    return Intl.message(
+      'Verified pharmacist',
+      name: 'verifiedPharmacistTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Credentials approved on {date}`
+  String credentialsApprovedOn(String date) {
+    return Intl.message(
+      'Credentials approved on $date',
+      name: 'credentialsApprovedOn',
+      desc: '',
+      args: [date],
+    );
+  }
+
+  /// `About`
+  String get aboutLabel {
+    return Intl.message(
+      'About',
+      name: 'aboutLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Request consultation`
+  String get requestConsultationButton {
+    return Intl.message(
+      'Request consultation',
+      name: 'requestConsultationButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No payment until the pharmacist accepts your request`
+  String get noPaymentUntilAccepted {
+    return Intl.message(
+      'No payment until the pharmacist accepts your request',
+      name: 'noPaymentUntilAccepted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Describe your symptoms`
+  String get describeSymptomsTitle {
+    return Intl.message(
+      'Describe your symptoms',
+      name: 'describeSymptomsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Tell the pharmacist what you're feeling so they can decide whether to accept.`
+  String get describeSymptomsSubtitle {
+    return Intl.message(
+      'Tell the pharmacist what you\'re feeling so they can decide whether to accept.',
+      name: 'describeSymptomsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Main complaint and symptoms`
+  String get symptomsFieldLabel {
+    return Intl.message(
+      'Main complaint and symptoms',
+      name: 'symptomsFieldLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `e.g. Headache for 3 days, worse in the evening`
+  String get symptomsHint {
+    return Intl.message(
+      'e.g. Headache for 3 days, worse in the evening',
+      name: 'symptomsHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Please describe your symptoms in at least 10 characters.`
+  String get symptomsTooShort {
+    return Intl.message(
+      'Please describe your symptoms in at least 10 characters.',
+      name: 'symptomsTooShort',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Review your request`
+  String get reviewRequestTitle {
+    return Intl.message(
+      'Review your request',
+      name: 'reviewRequestTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `YOUR SYMPTOMS`
+  String get yourSymptomsLabel {
+    return Intl.message(
+      'YOUR SYMPTOMS',
+      name: 'yourSymptomsLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Share my clinical summary`
+  String get shareSummaryTitle {
+    return Intl.message(
+      'Share my clinical summary',
+      name: 'shareSummaryTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Lets the pharmacist see your allergies, conditions and medications.`
+  String get shareSummarySubtitle {
+    return Intl.message(
+      'Lets the pharmacist see your allergies, conditions and medications.',
+      name: 'shareSummarySubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The request expires in 24 hours if the pharmacist does not respond.`
+  String get requestExpiryNote {
+    return Intl.message(
+      'The request expires in 24 hours if the pharmacist does not respond.',
+      name: 'requestExpiryNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Send request`
+  String get sendRequestButton {
+    return Intl.message(
+      'Send request',
+      name: 'sendRequestButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your request was sent to the pharmacist.`
+  String get requestSentMessage {
+    return Intl.message(
+      'Your request was sent to the pharmacist.',
+      name: 'requestSentMessage',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Request status`
+  String get consultationStatusTitle {
+    return Intl.message(
+      'Request status',
+      name: 'consultationStatusTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Waiting for the pharmacist`
+  String get statusPendingTitle {
+    return Intl.message(
+      'Waiting for the pharmacist',
+      name: 'statusPendingTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your request was sent. This page updates automatically when the pharmacist responds.`
+  String get statusPendingBody {
+    return Intl.message(
+      'Your request was sent. This page updates automatically when the pharmacist responds.',
+      name: 'statusPendingBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Request accepted`
+  String get statusAcceptedTitle {
+    return Intl.message(
+      'Request accepted',
+      name: 'statusAcceptedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pay the consultation fee to start your consultation.`
+  String get statusAcceptedBody {
+    return Intl.message(
+      'Pay the consultation fee to start your consultation.',
+      name: 'statusAcceptedBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Request declined`
+  String get statusRejectedTitle {
+    return Intl.message(
+      'Request declined',
+      name: 'statusRejectedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reason`
+  String get rejectionReasonLabel {
+    return Intl.message(
+      'Reason',
+      name: 'rejectionReasonLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Request expired`
+  String get statusExpiredTitle {
+    return Intl.message(
+      'Request expired',
+      name: 'statusExpiredTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The pharmacist did not respond in time. You can send a new request.`
+  String get statusExpiredBody {
+    return Intl.message(
+      'The pharmacist did not respond in time. You can send a new request.',
+      name: 'statusExpiredBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment completed`
+  String get statusPaidTitle {
+    return Intl.message(
+      'Payment completed',
+      name: 'statusPaidTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your payment was received and the consultation is active.`
+  String get statusPaidBody {
+    return Intl.message(
+      'Your payment was received and the consultation is active.',
+      name: 'statusPaidBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Consultation completed`
+  String get statusCompletedTitle {
+    return Intl.message(
+      'Consultation completed',
+      name: 'statusCompletedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pay now`
+  String get payNowButton {
+    return Intl.message(
+      'Pay now',
+      name: 'payNowButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Back to pharmacists`
+  String get backToPharmacistsButton {
+    return Intl.message(
+      'Back to pharmacists',
+      name: 'backToPharmacistsButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your requests and past consultations`
+  String get consultationsSubtitle {
+    return Intl.message(
+      'Your requests and past consultations',
+      name: 'consultationsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No consultations yet. Choose a pharmacist to start.`
+  String get consultationsEmpty {
+    return Intl.message(
+      'No consultations yet. Choose a pharmacist to start.',
+      name: 'consultationsEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Couldn't load your consultations`
+  String get consultationsLoadError {
+    return Intl.message(
+      'Couldn\'t load your consultations',
+      name: 'consultationsLoadError',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Waiting`
+  String get statusLabelPending {
+    return Intl.message(
+      'Waiting',
+      name: 'statusLabelPending',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Awaiting payment`
+  String get statusLabelAccepted {
+    return Intl.message(
+      'Awaiting payment',
+      name: 'statusLabelAccepted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Active`
+  String get statusLabelActive {
+    return Intl.message(
+      'Active',
+      name: 'statusLabelActive',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Completed`
+  String get statusLabelCompleted {
+    return Intl.message(
+      'Completed',
+      name: 'statusLabelCompleted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Declined`
+  String get statusLabelRejected {
+    return Intl.message(
+      'Declined',
+      name: 'statusLabelRejected',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Expired`
+  String get statusLabelExpired {
+    return Intl.message(
+      'Expired',
+      name: 'statusLabelExpired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pharmacist chat`
+  String get chatTitle {
+    return Intl.message(
+      'Pharmacist chat',
+      name: 'chatTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No messages yet. Say hello to your pharmacist.`
+  String get chatEmpty {
+    return Intl.message(
+      'No messages yet. Say hello to your pharmacist.',
+      name: 'chatEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Type a message`
+  String get chatMessageHint {
+    return Intl.message(
+      'Type a message',
+      name: 'chatMessageHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connecting…`
+  String get chatConnecting {
+    return Intl.message(
+      'Connecting…',
+      name: 'chatConnecting',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connection lost. Reconnecting…`
+  String get chatReconnecting {
+    return Intl.message(
+      'Connection lost. Reconnecting…',
+      name: 'chatReconnecting',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This consultation is completed. The chat is read-only.`
+  String get chatReadOnlyNotice {
+    return Intl.message(
+      'This consultation is completed. The chat is read-only.',
+      name: 'chatReadOnlyNotice',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Message could not be sent. Please try again.`
+  String get chatSendFailed {
+    return Intl.message(
+      'Message could not be sent. Please try again.',
+      name: 'chatSendFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Couldn't load the chat`
+  String get chatLoadError {
+    return Intl.message(
+      'Couldn\'t load the chat',
+      name: 'chatLoadError',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Send a photo`
+  String get chatAttachTooltip {
+    return Intl.message(
+      'Send a photo',
+      name: 'chatAttachTooltip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The image is larger than 5 MB.`
+  String get chatImageTooLarge {
+    return Intl.message(
+      'The image is larger than 5 MB.',
+      name: 'chatImageTooLarge',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The image could not be sent. Please try again.`
+  String get chatImageUploadFailed {
+    return Intl.message(
+      'The image could not be sent. Please try again.',
+      name: 'chatImageUploadFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Couldn't load the image`
+  String get chatImageLoadFailed {
+    return Intl.message(
+      'Couldn\'t load the image',
+      name: 'chatImageLoadFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Write in Arabic or English. The pharmacist sees it exactly as you type it.`
+  String get symptomsHelper {
+    return Intl.message(
+      'Write in Arabic or English. The pharmacist sees it exactly as you type it.',
+      name: 'symptomsHelper',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Duration`
+  String get durationLabel {
+    return Intl.message(
+      'Duration',
+      name: 'durationLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `24 hours`
+  String get duration24Hours {
+    return Intl.message(
+      '24 hours',
+      name: 'duration24Hours',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `What happens next`
+  String get whatHappensNextTitle {
+    return Intl.message(
+      'What happens next',
+      name: 'whatHappensNextTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The pharmacist reviews your request and accepts or declines it.`
+  String get whatHappensStep1 {
+    return Intl.message(
+      'The pharmacist reviews your request and accepts or declines it.',
+      name: 'whatHappensStep1',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `You pay the fee, which is confirmed when the pharmacist accepts.`
+  String get whatHappensStep2 {
+    return Intl.message(
+      'You pay the fee, which is confirmed when the pharmacist accepts.',
+      name: 'whatHappensStep2',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your chat with the pharmacist opens.`
+  String get whatHappensStep3 {
+    return Intl.message(
+      'Your chat with the pharmacist opens.',
+      name: 'whatHappensStep3',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your request`
+  String get yourRequestTitle {
+    return Intl.message(
+      'Your request',
+      name: 'yourRequestTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Symptoms`
+  String get symptomsSectionLabel {
+    return Intl.message(
+      'Symptoms',
+      name: 'symptomsSectionLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `I consent to share my clinical summary`
+  String get consentCheckboxTitle {
+    return Intl.message(
+      'I consent to share my clinical summary',
+      name: 'consentCheckboxTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The pharmacist reads it before accepting your request. Every time it is read, this is recorded in an audit log.`
+  String get consentCheckboxBody {
+    return Intl.message(
+      'The pharmacist reads it before accepting your request. Every time it is read, this is recorded in an audit log.',
+      name: 'consentCheckboxBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Consent is needed to send the request. You can untick it before sending.`
+  String get consentRequiredNote {
+    return Intl.message(
+      'Consent is needed to send the request. You can untick it before sending.',
+      name: 'consentRequiredNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `View your health summary`
+  String get viewHealthSummaryLink {
+    return Intl.message(
+      'View your health summary',
+      name: 'viewHealthSummaryLink',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No payment now`
+  String get noPaymentNowTitle {
+    return Intl.message(
+      'No payment now',
+      name: 'noPaymentNowTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `You pay only after the pharmacist accepts. The final fee is confirmed at that point.`
+  String get noPaymentNowBody {
+    return Intl.message(
+      'You pay only after the pharmacist accepts. The final fee is confirmed at that point.',
+      name: 'noPaymentNowBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Time left to respond`
+  String get timeLeftLabel {
+    return Intl.message(
+      'Time left to respond',
+      name: 'timeLeftLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Expires around`
+  String get expiresAroundLabel {
+    return Intl.message(
+      'Expires around',
+      name: 'expiresAroundLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `min`
+  String get minutesUnit {
+    return Intl.message(
+      'min',
+      name: 'minutesUnit',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `h`
+  String get hoursUnit {
+    return Intl.message(
+      'h',
+      name: 'hoursUnit',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Approximate. The status changes only when the pharmacist responds or the request times out.`
+  String get timeApproxNote {
+    return Intl.message(
+      'Approximate. The status changes only when the pharmacist responds or the request times out.',
+      name: 'timeApproxNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Requested`
+  String get stepRequested {
+    return Intl.message(
+      'Requested',
+      name: 'stepRequested',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Accepted`
+  String get stepAccepted {
+    return Intl.message(
+      'Accepted',
+      name: 'stepAccepted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Paid`
+  String get stepPaid {
+    return Intl.message(
+      'Paid',
+      name: 'stepPaid',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Chat`
+  String get stepChat {
+    return Intl.message(
+      'Chat',
+      name: 'stepChat',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Completed`
+  String get stepCompleted {
+    return Intl.message(
+      'Completed',
+      name: 'stepCompleted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your complaint`
+  String get yourComplaintLabel {
+    return Intl.message(
+      'Your complaint',
+      name: 'yourComplaintLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Requested`
+  String get requestedLabel {
+    return Intl.message(
+      'Requested',
+      name: 'requestedLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Accepted`
+  String get acceptedAtLabel {
+    return Intl.message(
+      'Accepted',
+      name: 'acceptedAtLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reference`
+  String get referenceLabel {
+    return Intl.message(
+      'Reference',
+      name: 'referenceLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pharmacist`
+  String get pharmacistLabel {
+    return Intl.message(
+      'Pharmacist',
+      name: 'pharmacistLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Refresh`
+  String get refreshAction {
+    return Intl.message(
+      'Refresh',
+      name: 'refreshAction',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Updates automatically while this screen is open.`
+  String get autoUpdateNote {
+    return Intl.message(
+      'Updates automatically while this screen is open.',
+      name: 'autoUpdateNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment is needed to open the chat. It opens right after payment is confirmed.`
+  String get paymentNeededNote {
+    return Intl.message(
+      'Payment is needed to open the chat. It opens right after payment is confirmed.',
+      name: 'paymentNeededNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Agreed fee`
+  String get agreedFeeLabel {
+    return Intl.message(
+      'Agreed fee',
+      name: 'agreedFeeLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Timeline`
+  String get timelineTitle {
+    return Intl.message(
+      'Timeline',
+      name: 'timelineTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Rejected · final`
+  String get rejectedFinalLabel {
+    return Intl.message(
+      'Rejected · final',
+      name: 'rejectedFinalLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Expired · final`
+  String get expiredFinalLabel {
+    return Intl.message(
+      'Expired · final',
+      name: 'expiredFinalLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reason from the pharmacist`
+  String get reasonFromPharmacist {
+    return Intl.message(
+      'Reason from the pharmacist',
+      name: 'reasonFromPharmacist',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Shown as written by the pharmacist.`
+  String get shownAsWrittenNote {
+    return Intl.message(
+      'Shown as written by the pharmacist.',
+      name: 'shownAsWrittenNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Find another pharmacist`
+  String get findAnotherPharmacistButton {
+    return Intl.message(
+      'Find another pharmacist',
+      name: 'findAnotherPharmacistButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Back to home`
+  String get backToHomeButton {
+    return Intl.message(
+      'Back to home',
+      name: 'backToHomeButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The pharmacist hasn't responded yet. You only pay after your request is accepted.`
+  String get statusPendingBodyShort {
+    return Intl.message(
+      'The pharmacist hasn\'t responded yet. You only pay after your request is accepted.',
+      name: 'statusPendingBodyShort',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This consultation is closed and you were not charged. You can send a new request to another pharmacist.`
+  String get statusRejectedBodyShort {
+    return Intl.message(
+      'This consultation is closed and you were not charged. You can send a new request to another pharmacist.',
+      name: 'statusRejectedBodyShort',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment`
+  String get paymentTitle {
+    return Intl.message(
+      'Payment',
+      name: 'paymentTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Review and pay`
+  String get reviewAndPayTitle {
+    return Intl.message(
+      'Review and pay',
+      name: 'reviewAndPayTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Check the details, then confirm to open your chat.`
+  String get reviewAndPaySubtitle {
+    return Intl.message(
+      'Check the details, then confirm to open your chat.',
+      name: 'reviewAndPaySubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Consultation`
+  String get consultationLabel {
+    return Intl.message(
+      'Consultation',
+      name: 'consultationLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Fee`
+  String get feeSectionLabel {
+    return Intl.message(
+      'Fee',
+      name: 'feeSectionLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Total to pay`
+  String get totalToPayLabel {
+    return Intl.message(
+      'Total to pay',
+      name: 'totalToPayLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Agreed fee set when the pharmacist accepted. It can't be changed here.`
+  String get agreedFeeNote {
+    return Intl.message(
+      'Agreed fee set when the pharmacist accepted. It can\'t be changed here.',
+      name: 'agreedFeeNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Secure payment`
+  String get securePaymentTitle {
+    return Intl.message(
+      'Secure payment',
+      name: 'securePaymentTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Processed by our payment gateway when you confirm.`
+  String get securePaymentBody {
+    return Intl.message(
+      'Processed by our payment gateway when you confirm.',
+      name: 'securePaymentBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Confirm and pay`
+  String get confirmAndPayButton {
+    return Intl.message(
+      'Confirm and pay',
+      name: 'confirmAndPayButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Back to consultation`
+  String get backToConsultationButton {
+    return Intl.message(
+      'Back to consultation',
+      name: 'backToConsultationButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Paid`
+  String get paymentPaidPill {
+    return Intl.message(
+      'Paid',
+      name: 'paymentPaidPill',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment successful`
+  String get paymentSuccessTitle {
+    return Intl.message(
+      'Payment successful',
+      name: 'paymentSuccessTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your chat is now open. You can start describing how you feel.`
+  String get paymentSuccessBody {
+    return Intl.message(
+      'Your chat is now open. You can start describing how you feel.',
+      name: 'paymentSuccessBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Amount paid`
+  String get amountPaidLabel {
+    return Intl.message(
+      'Amount paid',
+      name: 'amountPaidLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment ID`
+  String get paymentIdLabel {
+    return Intl.message(
+      'Payment ID',
+      name: 'paymentIdLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Transaction ID`
+  String get transactionIdLabel {
+    return Intl.message(
+      'Transaction ID',
+      name: 'transactionIdLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Date`
+  String get dateLabel {
+    return Intl.message(
+      'Date',
+      name: 'dateLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Go to home`
+  String get goToHomeButton {
+    return Intl.message(
+      'Go to home',
+      name: 'goToHomeButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Failed`
+  String get paymentFailedPill {
+    return Intl.message(
+      'Failed',
+      name: 'paymentFailedPill',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment failed`
+  String get paymentFailedTitle {
+    return Intl.message(
+      'Payment failed',
+      name: 'paymentFailedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The payment didn't go through. Your consultation is still accepted, so you can try again.`
+  String get paymentFailedBody {
+    return Intl.message(
+      'The payment didn\'t go through. Your consultation is still accepted, so you can try again.',
+      name: 'paymentFailedBody',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Amount`
+  String get amountLabel {
+    return Intl.message(
+      'Amount',
+      name: 'amountLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Attempted`
+  String get attemptedLabel {
+    return Intl.message(
+      'Attempted',
+      name: 'attemptedLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Check your connection, then try again. If you're not sure whether you were charged, go back to the consultation first to see its current status.`
+  String get paymentFailedNote {
+    return Intl.message(
+      'Check your connection, then try again. If you\'re not sure whether you were charged, go back to the consultation first to see its current status.',
+      name: 'paymentFailedNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Continue to payment`
+  String get continueToPaymentButton {
+    return Intl.message(
+      'Continue to payment',
+      name: 'continueToPaymentButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `All`
+  String get consultationsFilterAll {
+    return Intl.message(
+      'All',
+      name: 'consultationsFilterAll',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Active`
+  String get consultationsFilterActive {
+    return Intl.message(
+      'Active',
+      name: 'consultationsFilterActive',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pending`
+  String get consultationsFilterPending {
+    return Intl.message(
+      'Pending',
+      name: 'consultationsFilterPending',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Completed`
+  String get consultationsFilterCompleted {
+    return Intl.message(
+      'Completed',
+      name: 'consultationsFilterCompleted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Open chat`
+  String get openChatButton {
+    return Intl.message(
+      'Open chat',
+      name: 'openChatButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Join video call`
+  String get joinVideoButton {
+    return Intl.message(
+      'Join video call',
+      name: 'joinVideoButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Couldn't open the video call link.`
+  String get videoOpenFailed {
+    return Intl.message(
+      'Couldn\'t open the video call link.',
+      name: 'videoOpenFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `View prescription`
+  String get viewPrescriptionButton {
+    return Intl.message(
+      'View prescription',
+      name: 'viewPrescriptionButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Herbal prescription`
+  String get prescriptionTitle {
+    return Intl.message(
+      'Herbal prescription',
+      name: 'prescriptionTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Prescription no.`
+  String get prescriptionNumberLabel {
+    return Intl.message(
+      'Prescription no.',
+      name: 'prescriptionNumberLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Issued on`
+  String get prescriptionIssuedLabel {
+    return Intl.message(
+      'Issued on',
+      name: 'prescriptionIssuedLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Duration`
+  String get prescriptionDurationLabel {
+    return Intl.message(
+      'Duration',
+      name: 'prescriptionDurationLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `days`
+  String get daysUnit {
+    return Intl.message(
+      'days',
+      name: 'daysUnit',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Diagnosis`
+  String get diagnosisLabel {
+    return Intl.message(
+      'Diagnosis',
+      name: 'diagnosisLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Prescribed herbs`
+  String get herbsLabel {
+    return Intl.message(
+      'Prescribed herbs',
+      name: 'herbsLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Dosage`
+  String get dosageLabel {
+    return Intl.message(
+      'Dosage',
+      name: 'dosageLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Frequency`
+  String get frequencyLabel {
+    return Intl.message(
+      'Frequency',
+      name: 'frequencyLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Preparation`
+  String get preparationLabel {
+    return Intl.message(
+      'Preparation',
+      name: 'preparationLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Interaction warnings`
+  String get interactionWarningsLabel {
+    return Intl.message(
+      'Interaction warnings',
+      name: 'interactionWarningsLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Diet and lifestyle`
+  String get lifestyleLabel {
+    return Intl.message(
+      'Diet and lifestyle',
+      name: 'lifestyleLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No herbs listed.`
+  String get noHerbsListed {
+    return Intl.message(
+      'No herbs listed.',
+      name: 'noHerbsListed',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<S> {

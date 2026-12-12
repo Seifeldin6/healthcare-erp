@@ -41,6 +41,10 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m9(count) => "Your major surgeries (${count})";
 
+  static String m10(shown, total) => "Showing ${shown} of ${total} pharmacists";
+
+  static String m11(date) => "Credentials approved on ${date}";
+
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "accountDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
@@ -530,5 +534,493 @@ class MessageLookup extends MessageLookupByLibrary {
     "yourAllergiesCount": m7,
     "yourChronicConditionsCount": m8,
     "yourMajorSurgeriesCount": m9,
+    "pharmacistsTitle": MessageLookupByLibrary.simpleMessage(
+      "Pharmacists",
+    ),
+    "pharmacistsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Verified pharmacists you can consult online",
+    ),
+    "pharmacistsFilterAll": MessageLookupByLibrary.simpleMessage(
+      "All",
+    ),
+    "pharmacistsFilterClinical": MessageLookupByLibrary.simpleMessage(
+      "Clinical",
+    ),
+    "pharmacistsFilterHerbal": MessageLookupByLibrary.simpleMessage(
+      "Herbal",
+    ),
+    "specializationClinical": MessageLookupByLibrary.simpleMessage(
+      "Clinical Pharmacy",
+    ),
+    "specializationHerbal": MessageLookupByLibrary.simpleMessage(
+      "Herbal & Complementary Medicine",
+    ),
+    "pharmacistsEmpty": MessageLookupByLibrary.simpleMessage(
+      "No pharmacists are available right now",
+    ),
+    "pharmacistsLoadError": MessageLookupByLibrary.simpleMessage(
+      "We couldn't load pharmacists",
+    ),
+    "licenseLabel": MessageLookupByLibrary.simpleMessage(
+      "License",
+    ),
+    "pharmacistAvailableNow": MessageLookupByLibrary.simpleMessage(
+      "Available now",
+    ),
+    "currencyEgp": MessageLookupByLibrary.simpleMessage(
+      "EGP",
+    ),
+    "pharmacistsShowing": m10,
+    "pharmacistsLoadMore": MessageLookupByLibrary.simpleMessage(
+      "Load more",
+    ),
+    "pharmacistAvailable": MessageLookupByLibrary.simpleMessage(
+      "Available",
+    ),
+    "pharmacistBusy": MessageLookupByLibrary.simpleMessage(
+      "Busy",
+    ),
+    "pharmacistNotTakingRequests": MessageLookupByLibrary.simpleMessage(
+      "Not taking new requests right now. Check back later.",
+    ),
+    "pharmacistProfileTitle": MessageLookupByLibrary.simpleMessage(
+      "Pharmacist profile",
+    ),
+    "consultationFeeLabel": MessageLookupByLibrary.simpleMessage(
+      "Consultation fee",
+    ),
+    "requestsLabel": MessageLookupByLibrary.simpleMessage(
+      "Requests",
+    ),
+    "acceptingNow": MessageLookupByLibrary.simpleMessage(
+      "Accepting now",
+    ),
+    "notAcceptingNow": MessageLookupByLibrary.simpleMessage(
+      "Not accepting",
+    ),
+    "verifiedPharmacistTitle": MessageLookupByLibrary.simpleMessage(
+      "Verified pharmacist",
+    ),
+    "credentialsApprovedOn": m11,
+    "aboutLabel": MessageLookupByLibrary.simpleMessage(
+      "About",
+    ),
+    "requestConsultationButton": MessageLookupByLibrary.simpleMessage(
+      "Request consultation",
+    ),
+    "noPaymentUntilAccepted": MessageLookupByLibrary.simpleMessage(
+      "No payment until the pharmacist accepts your request",
+    ),
+    "describeSymptomsTitle": MessageLookupByLibrary.simpleMessage(
+      "Describe your symptoms",
+    ),
+    "describeSymptomsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Tell the pharmacist what you're feeling so they can decide whether to accept.",
+    ),
+    "symptomsFieldLabel": MessageLookupByLibrary.simpleMessage(
+      "Main complaint and symptoms",
+    ),
+    "symptomsHint": MessageLookupByLibrary.simpleMessage(
+      "e.g. Headache for 3 days, worse in the evening",
+    ),
+    "symptomsTooShort": MessageLookupByLibrary.simpleMessage(
+      "Please describe your symptoms in at least 10 characters.",
+    ),
+    "reviewRequestTitle": MessageLookupByLibrary.simpleMessage(
+      "Review your request",
+    ),
+    "yourSymptomsLabel": MessageLookupByLibrary.simpleMessage(
+      "YOUR SYMPTOMS",
+    ),
+    "shareSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "Share my clinical summary",
+    ),
+    "shareSummarySubtitle": MessageLookupByLibrary.simpleMessage(
+      "Lets the pharmacist see your allergies, conditions and medications.",
+    ),
+    "requestExpiryNote": MessageLookupByLibrary.simpleMessage(
+      "The request expires in 24 hours if the pharmacist does not respond.",
+    ),
+    "sendRequestButton": MessageLookupByLibrary.simpleMessage(
+      "Send request",
+    ),
+    "requestSentMessage": MessageLookupByLibrary.simpleMessage(
+      "Your request was sent to the pharmacist.",
+    ),
+    "consultationStatusTitle": MessageLookupByLibrary.simpleMessage(
+      "Request status",
+    ),
+    "statusPendingTitle": MessageLookupByLibrary.simpleMessage(
+      "Waiting for the pharmacist",
+    ),
+    "statusPendingBody": MessageLookupByLibrary.simpleMessage(
+      "Your request was sent. This page updates automatically when the pharmacist responds.",
+    ),
+    "statusAcceptedTitle": MessageLookupByLibrary.simpleMessage(
+      "Request accepted",
+    ),
+    "statusAcceptedBody": MessageLookupByLibrary.simpleMessage(
+      "Pay the consultation fee to start your consultation.",
+    ),
+    "statusRejectedTitle": MessageLookupByLibrary.simpleMessage(
+      "Request declined",
+    ),
+    "rejectionReasonLabel": MessageLookupByLibrary.simpleMessage(
+      "Reason",
+    ),
+    "statusExpiredTitle": MessageLookupByLibrary.simpleMessage(
+      "Request expired",
+    ),
+    "statusExpiredBody": MessageLookupByLibrary.simpleMessage(
+      "The pharmacist did not respond in time. You can send a new request.",
+    ),
+    "statusPaidTitle": MessageLookupByLibrary.simpleMessage(
+      "Payment completed",
+    ),
+    "statusPaidBody": MessageLookupByLibrary.simpleMessage(
+      "Your payment was received and the consultation is active.",
+    ),
+    "statusCompletedTitle": MessageLookupByLibrary.simpleMessage(
+      "Consultation completed",
+    ),
+    "payNowButton": MessageLookupByLibrary.simpleMessage(
+      "Pay now",
+    ),
+    "backToPharmacistsButton": MessageLookupByLibrary.simpleMessage(
+      "Back to pharmacists",
+    ),
+    "consultationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Your requests and past consultations",
+    ),
+    "consultationsEmpty": MessageLookupByLibrary.simpleMessage(
+      "No consultations yet. Choose a pharmacist to start.",
+    ),
+    "consultationsLoadError": MessageLookupByLibrary.simpleMessage(
+      "Couldn't load your consultations",
+    ),
+    "statusLabelPending": MessageLookupByLibrary.simpleMessage(
+      "Waiting",
+    ),
+    "statusLabelAccepted": MessageLookupByLibrary.simpleMessage(
+      "Awaiting payment",
+    ),
+    "statusLabelActive": MessageLookupByLibrary.simpleMessage(
+      "Active",
+    ),
+    "statusLabelCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "statusLabelRejected": MessageLookupByLibrary.simpleMessage(
+      "Declined",
+    ),
+    "statusLabelExpired": MessageLookupByLibrary.simpleMessage(
+      "Expired",
+    ),
+    "chatTitle": MessageLookupByLibrary.simpleMessage(
+      "Pharmacist chat",
+    ),
+    "chatEmpty": MessageLookupByLibrary.simpleMessage(
+      "No messages yet. Say hello to your pharmacist.",
+    ),
+    "chatMessageHint": MessageLookupByLibrary.simpleMessage(
+      "Type a message",
+    ),
+    "chatConnecting": MessageLookupByLibrary.simpleMessage(
+      "Connecting…",
+    ),
+    "chatReconnecting": MessageLookupByLibrary.simpleMessage(
+      "Connection lost. Reconnecting…",
+    ),
+    "chatReadOnlyNotice": MessageLookupByLibrary.simpleMessage(
+      "This consultation is completed. The chat is read-only.",
+    ),
+    "chatSendFailed": MessageLookupByLibrary.simpleMessage(
+      "Message could not be sent. Please try again.",
+    ),
+    "chatLoadError": MessageLookupByLibrary.simpleMessage(
+      "Couldn't load the chat",
+    ),
+    "chatAttachTooltip": MessageLookupByLibrary.simpleMessage(
+      "Send a photo",
+    ),
+    "chatImageTooLarge": MessageLookupByLibrary.simpleMessage(
+      "The image is larger than 5 MB.",
+    ),
+    "chatImageUploadFailed": MessageLookupByLibrary.simpleMessage(
+      "The image could not be sent. Please try again.",
+    ),
+    "chatImageLoadFailed": MessageLookupByLibrary.simpleMessage(
+      "Couldn't load the image",
+    ),
+    "symptomsHelper": MessageLookupByLibrary.simpleMessage(
+      "Write in Arabic or English. The pharmacist sees it exactly as you type it.",
+    ),
+    "durationLabel": MessageLookupByLibrary.simpleMessage(
+      "Duration",
+    ),
+    "duration24Hours": MessageLookupByLibrary.simpleMessage(
+      "24 hours",
+    ),
+    "whatHappensNextTitle": MessageLookupByLibrary.simpleMessage(
+      "What happens next",
+    ),
+    "whatHappensStep1": MessageLookupByLibrary.simpleMessage(
+      "The pharmacist reviews your request and accepts or declines it.",
+    ),
+    "whatHappensStep2": MessageLookupByLibrary.simpleMessage(
+      "You pay the fee, which is confirmed when the pharmacist accepts.",
+    ),
+    "whatHappensStep3": MessageLookupByLibrary.simpleMessage(
+      "Your chat with the pharmacist opens.",
+    ),
+    "yourRequestTitle": MessageLookupByLibrary.simpleMessage(
+      "Your request",
+    ),
+    "symptomsSectionLabel": MessageLookupByLibrary.simpleMessage(
+      "Symptoms",
+    ),
+    "consentCheckboxTitle": MessageLookupByLibrary.simpleMessage(
+      "I consent to share my clinical summary",
+    ),
+    "consentCheckboxBody": MessageLookupByLibrary.simpleMessage(
+      "The pharmacist reads it before accepting your request. Every time it is read, this is recorded in an audit log.",
+    ),
+    "consentRequiredNote": MessageLookupByLibrary.simpleMessage(
+      "Consent is needed to send the request. You can untick it before sending.",
+    ),
+    "viewHealthSummaryLink": MessageLookupByLibrary.simpleMessage(
+      "View your health summary",
+    ),
+    "noPaymentNowTitle": MessageLookupByLibrary.simpleMessage(
+      "No payment now",
+    ),
+    "noPaymentNowBody": MessageLookupByLibrary.simpleMessage(
+      "You pay only after the pharmacist accepts. The final fee is confirmed at that point.",
+    ),
+    "timeLeftLabel": MessageLookupByLibrary.simpleMessage(
+      "Time left to respond",
+    ),
+    "expiresAroundLabel": MessageLookupByLibrary.simpleMessage(
+      "Expires around",
+    ),
+    "minutesUnit": MessageLookupByLibrary.simpleMessage(
+      "min",
+    ),
+    "hoursUnit": MessageLookupByLibrary.simpleMessage(
+      "h",
+    ),
+    "timeApproxNote": MessageLookupByLibrary.simpleMessage(
+      "Approximate. The status changes only when the pharmacist responds or the request times out.",
+    ),
+    "stepRequested": MessageLookupByLibrary.simpleMessage(
+      "Requested",
+    ),
+    "stepAccepted": MessageLookupByLibrary.simpleMessage(
+      "Accepted",
+    ),
+    "stepPaid": MessageLookupByLibrary.simpleMessage(
+      "Paid",
+    ),
+    "stepChat": MessageLookupByLibrary.simpleMessage(
+      "Chat",
+    ),
+    "stepCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "yourComplaintLabel": MessageLookupByLibrary.simpleMessage(
+      "Your complaint",
+    ),
+    "requestedLabel": MessageLookupByLibrary.simpleMessage(
+      "Requested",
+    ),
+    "acceptedAtLabel": MessageLookupByLibrary.simpleMessage(
+      "Accepted",
+    ),
+    "referenceLabel": MessageLookupByLibrary.simpleMessage(
+      "Reference",
+    ),
+    "pharmacistLabel": MessageLookupByLibrary.simpleMessage(
+      "Pharmacist",
+    ),
+    "refreshAction": MessageLookupByLibrary.simpleMessage(
+      "Refresh",
+    ),
+    "autoUpdateNote": MessageLookupByLibrary.simpleMessage(
+      "Updates automatically while this screen is open.",
+    ),
+    "paymentNeededNote": MessageLookupByLibrary.simpleMessage(
+      "Payment is needed to open the chat. It opens right after payment is confirmed.",
+    ),
+    "agreedFeeLabel": MessageLookupByLibrary.simpleMessage(
+      "Agreed fee",
+    ),
+    "timelineTitle": MessageLookupByLibrary.simpleMessage(
+      "Timeline",
+    ),
+    "rejectedFinalLabel": MessageLookupByLibrary.simpleMessage(
+      "Rejected · final",
+    ),
+    "expiredFinalLabel": MessageLookupByLibrary.simpleMessage(
+      "Expired · final",
+    ),
+    "reasonFromPharmacist": MessageLookupByLibrary.simpleMessage(
+      "Reason from the pharmacist",
+    ),
+    "shownAsWrittenNote": MessageLookupByLibrary.simpleMessage(
+      "Shown as written by the pharmacist.",
+    ),
+    "findAnotherPharmacistButton": MessageLookupByLibrary.simpleMessage(
+      "Find another pharmacist",
+    ),
+    "backToHomeButton": MessageLookupByLibrary.simpleMessage(
+      "Back to home",
+    ),
+    "statusPendingBodyShort": MessageLookupByLibrary.simpleMessage(
+      "The pharmacist hasn't responded yet. You only pay after your request is accepted.",
+    ),
+    "statusRejectedBodyShort": MessageLookupByLibrary.simpleMessage(
+      "This consultation is closed and you were not charged. You can send a new request to another pharmacist.",
+    ),
+    "paymentTitle": MessageLookupByLibrary.simpleMessage(
+      "Payment",
+    ),
+    "reviewAndPayTitle": MessageLookupByLibrary.simpleMessage(
+      "Review and pay",
+    ),
+    "reviewAndPaySubtitle": MessageLookupByLibrary.simpleMessage(
+      "Check the details, then confirm to open your chat.",
+    ),
+    "consultationLabel": MessageLookupByLibrary.simpleMessage(
+      "Consultation",
+    ),
+    "feeSectionLabel": MessageLookupByLibrary.simpleMessage(
+      "Fee",
+    ),
+    "totalToPayLabel": MessageLookupByLibrary.simpleMessage(
+      "Total to pay",
+    ),
+    "agreedFeeNote": MessageLookupByLibrary.simpleMessage(
+      "Agreed fee set when the pharmacist accepted. It can't be changed here.",
+    ),
+    "securePaymentTitle": MessageLookupByLibrary.simpleMessage(
+      "Secure payment",
+    ),
+    "securePaymentBody": MessageLookupByLibrary.simpleMessage(
+      "Processed by our payment gateway when you confirm.",
+    ),
+    "confirmAndPayButton": MessageLookupByLibrary.simpleMessage(
+      "Confirm and pay",
+    ),
+    "backToConsultationButton": MessageLookupByLibrary.simpleMessage(
+      "Back to consultation",
+    ),
+    "paymentPaidPill": MessageLookupByLibrary.simpleMessage(
+      "Paid",
+    ),
+    "paymentSuccessTitle": MessageLookupByLibrary.simpleMessage(
+      "Payment successful",
+    ),
+    "paymentSuccessBody": MessageLookupByLibrary.simpleMessage(
+      "Your chat is now open. You can start describing how you feel.",
+    ),
+    "amountPaidLabel": MessageLookupByLibrary.simpleMessage(
+      "Amount paid",
+    ),
+    "paymentIdLabel": MessageLookupByLibrary.simpleMessage(
+      "Payment ID",
+    ),
+    "transactionIdLabel": MessageLookupByLibrary.simpleMessage(
+      "Transaction ID",
+    ),
+    "dateLabel": MessageLookupByLibrary.simpleMessage(
+      "Date",
+    ),
+    "goToHomeButton": MessageLookupByLibrary.simpleMessage(
+      "Go to home",
+    ),
+    "paymentFailedPill": MessageLookupByLibrary.simpleMessage(
+      "Failed",
+    ),
+    "paymentFailedTitle": MessageLookupByLibrary.simpleMessage(
+      "Payment failed",
+    ),
+    "paymentFailedBody": MessageLookupByLibrary.simpleMessage(
+      "The payment didn't go through. Your consultation is still accepted, so you can try again.",
+    ),
+    "amountLabel": MessageLookupByLibrary.simpleMessage(
+      "Amount",
+    ),
+    "attemptedLabel": MessageLookupByLibrary.simpleMessage(
+      "Attempted",
+    ),
+    "paymentFailedNote": MessageLookupByLibrary.simpleMessage(
+      "Check your connection, then try again. If you're not sure whether you were charged, go back to the consultation first to see its current status.",
+    ),
+    "continueToPaymentButton": MessageLookupByLibrary.simpleMessage(
+      "Continue to payment",
+    ),
+    "consultationsFilterAll": MessageLookupByLibrary.simpleMessage(
+      "All",
+    ),
+    "consultationsFilterActive": MessageLookupByLibrary.simpleMessage(
+      "Active",
+    ),
+    "consultationsFilterPending": MessageLookupByLibrary.simpleMessage(
+      "Pending",
+    ),
+    "consultationsFilterCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "openChatButton": MessageLookupByLibrary.simpleMessage(
+      "Open chat",
+    ),
+    "joinVideoButton": MessageLookupByLibrary.simpleMessage(
+      "Join video call",
+    ),
+    "videoOpenFailed": MessageLookupByLibrary.simpleMessage(
+      "Couldn't open the video call link.",
+    ),
+    "viewPrescriptionButton": MessageLookupByLibrary.simpleMessage(
+      "View prescription",
+    ),
+    "prescriptionTitle": MessageLookupByLibrary.simpleMessage(
+      "Herbal prescription",
+    ),
+    "prescriptionNumberLabel": MessageLookupByLibrary.simpleMessage(
+      "Prescription no.",
+    ),
+    "prescriptionIssuedLabel": MessageLookupByLibrary.simpleMessage(
+      "Issued on",
+    ),
+    "prescriptionDurationLabel": MessageLookupByLibrary.simpleMessage(
+      "Duration",
+    ),
+    "daysUnit": MessageLookupByLibrary.simpleMessage(
+      "days",
+    ),
+    "diagnosisLabel": MessageLookupByLibrary.simpleMessage(
+      "Diagnosis",
+    ),
+    "herbsLabel": MessageLookupByLibrary.simpleMessage(
+      "Prescribed herbs",
+    ),
+    "dosageLabel": MessageLookupByLibrary.simpleMessage(
+      "Dosage",
+    ),
+    "frequencyLabel": MessageLookupByLibrary.simpleMessage(
+      "Frequency",
+    ),
+    "preparationLabel": MessageLookupByLibrary.simpleMessage(
+      "Preparation",
+    ),
+    "interactionWarningsLabel": MessageLookupByLibrary.simpleMessage(
+      "Interaction warnings",
+    ),
+    "lifestyleLabel": MessageLookupByLibrary.simpleMessage(
+      "Diet and lifestyle",
+    ),
+    "noHerbsListed": MessageLookupByLibrary.simpleMessage(
+      "No herbs listed.",
+    ),
   };
 }

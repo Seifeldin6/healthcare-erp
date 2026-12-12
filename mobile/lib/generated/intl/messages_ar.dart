@@ -41,6 +41,10 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m9(count) => "قائمة العمليات الجراحية (${count})";
 
+  static String m10(shown, total) => "عرض ${shown} من ${total} صيدلي";
+
+  static String m11(date) => "تم اعتماد البيانات في ${date}";
+
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
     "accountDetailsSubtitle": MessageLookupByLibrary.simpleMessage(
@@ -526,5 +530,493 @@ class MessageLookup extends MessageLookupByLibrary {
     "yourAllergiesCount": m7,
     "yourChronicConditionsCount": m8,
     "yourMajorSurgeriesCount": m9,
+    "pharmacistsTitle": MessageLookupByLibrary.simpleMessage(
+      "الصيادلة",
+    ),
+    "pharmacistsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "صيادلة موثّقون يمكنك استشارتهم عبر الإنترنت",
+    ),
+    "pharmacistsFilterAll": MessageLookupByLibrary.simpleMessage(
+      "الكل",
+    ),
+    "pharmacistsFilterClinical": MessageLookupByLibrary.simpleMessage(
+      "إكلينيكي",
+    ),
+    "pharmacistsFilterHerbal": MessageLookupByLibrary.simpleMessage(
+      "أعشاب",
+    ),
+    "specializationClinical": MessageLookupByLibrary.simpleMessage(
+      "الصيدلة الإكلينيكية",
+    ),
+    "specializationHerbal": MessageLookupByLibrary.simpleMessage(
+      "الطب العشبي والتكميلي",
+    ),
+    "pharmacistsEmpty": MessageLookupByLibrary.simpleMessage(
+      "لا يوجد صيادلة متاحون الآن",
+    ),
+    "pharmacistsLoadError": MessageLookupByLibrary.simpleMessage(
+      "تعذّر تحميل الصيادلة",
+    ),
+    "licenseLabel": MessageLookupByLibrary.simpleMessage(
+      "الترخيص",
+    ),
+    "pharmacistAvailableNow": MessageLookupByLibrary.simpleMessage(
+      "متاح الآن",
+    ),
+    "currencyEgp": MessageLookupByLibrary.simpleMessage(
+      "جنيه",
+    ),
+    "pharmacistsShowing": m10,
+    "pharmacistsLoadMore": MessageLookupByLibrary.simpleMessage(
+      "عرض المزيد",
+    ),
+    "pharmacistAvailable": MessageLookupByLibrary.simpleMessage(
+      "متاح",
+    ),
+    "pharmacistBusy": MessageLookupByLibrary.simpleMessage(
+      "مشغول",
+    ),
+    "pharmacistNotTakingRequests": MessageLookupByLibrary.simpleMessage(
+      "لا يستقبل طلبات جديدة حاليًا. عاود المحاولة لاحقًا.",
+    ),
+    "pharmacistProfileTitle": MessageLookupByLibrary.simpleMessage(
+      "ملف الصيدلي",
+    ),
+    "consultationFeeLabel": MessageLookupByLibrary.simpleMessage(
+      "رسوم الاستشارة",
+    ),
+    "requestsLabel": MessageLookupByLibrary.simpleMessage(
+      "الطلبات",
+    ),
+    "acceptingNow": MessageLookupByLibrary.simpleMessage(
+      "يستقبل الآن",
+    ),
+    "notAcceptingNow": MessageLookupByLibrary.simpleMessage(
+      "لا يستقبل حاليًا",
+    ),
+    "verifiedPharmacistTitle": MessageLookupByLibrary.simpleMessage(
+      "صيدلي موثّق",
+    ),
+    "credentialsApprovedOn": m11,
+    "aboutLabel": MessageLookupByLibrary.simpleMessage(
+      "نبذة",
+    ),
+    "requestConsultationButton": MessageLookupByLibrary.simpleMessage(
+      "طلب استشارة",
+    ),
+    "noPaymentUntilAccepted": MessageLookupByLibrary.simpleMessage(
+      "لا دفع حتى يقبل الصيدلي طلبك",
+    ),
+    "describeSymptomsTitle": MessageLookupByLibrary.simpleMessage(
+      "اوصف أعراضك",
+    ),
+    "describeSymptomsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "اكتب للصيدلي ما تشعر به ليتمكن من قبول طلبك.",
+    ),
+    "symptomsFieldLabel": MessageLookupByLibrary.simpleMessage(
+      "الشكوى الرئيسية والأعراض",
+    ),
+    "symptomsHint": MessageLookupByLibrary.simpleMessage(
+      "مثال: صداع منذ 3 أيام يزداد في المساء",
+    ),
+    "symptomsTooShort": MessageLookupByLibrary.simpleMessage(
+      "من فضلك اوصف أعراضك في 10 أحرف على الأقل.",
+    ),
+    "reviewRequestTitle": MessageLookupByLibrary.simpleMessage(
+      "راجع طلبك",
+    ),
+    "yourSymptomsLabel": MessageLookupByLibrary.simpleMessage(
+      "أعراضك",
+    ),
+    "shareSummaryTitle": MessageLookupByLibrary.simpleMessage(
+      "مشاركة ملخصي الصحي",
+    ),
+    "shareSummarySubtitle": MessageLookupByLibrary.simpleMessage(
+      "يتيح للصيدلي الاطلاع على الحساسية والأمراض والأدوية الخاصة بك.",
+    ),
+    "requestExpiryNote": MessageLookupByLibrary.simpleMessage(
+      "ينتهي الطلب خلال 24 ساعة إذا لم يرد الصيدلي.",
+    ),
+    "sendRequestButton": MessageLookupByLibrary.simpleMessage(
+      "إرسال الطلب",
+    ),
+    "requestSentMessage": MessageLookupByLibrary.simpleMessage(
+      "تم إرسال طلبك إلى الصيدلي.",
+    ),
+    "consultationStatusTitle": MessageLookupByLibrary.simpleMessage(
+      "حالة الطلب",
+    ),
+    "statusPendingTitle": MessageLookupByLibrary.simpleMessage(
+      "في انتظار رد الصيدلي",
+    ),
+    "statusPendingBody": MessageLookupByLibrary.simpleMessage(
+      "تم إرسال طلبك. تتحدث هذه الصفحة تلقائيًا عند رد الصيدلي.",
+    ),
+    "statusAcceptedTitle": MessageLookupByLibrary.simpleMessage(
+      "تم قبول طلبك",
+    ),
+    "statusAcceptedBody": MessageLookupByLibrary.simpleMessage(
+      "ادفع رسوم الاستشارة لبدء استشارتك.",
+    ),
+    "statusRejectedTitle": MessageLookupByLibrary.simpleMessage(
+      "تم رفض الطلب",
+    ),
+    "rejectionReasonLabel": MessageLookupByLibrary.simpleMessage(
+      "السبب",
+    ),
+    "statusExpiredTitle": MessageLookupByLibrary.simpleMessage(
+      "انتهت صلاحية الطلب",
+    ),
+    "statusExpiredBody": MessageLookupByLibrary.simpleMessage(
+      "لم يرد الصيدلي في الوقت المحدد. يمكنك إرسال طلب جديد.",
+    ),
+    "statusPaidTitle": MessageLookupByLibrary.simpleMessage(
+      "تم الدفع",
+    ),
+    "statusPaidBody": MessageLookupByLibrary.simpleMessage(
+      "تم استلام الدفع وأصبحت الاستشارة نشطة.",
+    ),
+    "statusCompletedTitle": MessageLookupByLibrary.simpleMessage(
+      "اكتملت الاستشارة",
+    ),
+    "payNowButton": MessageLookupByLibrary.simpleMessage(
+      "ادفع الآن",
+    ),
+    "backToPharmacistsButton": MessageLookupByLibrary.simpleMessage(
+      "العودة إلى الصيادلة",
+    ),
+    "consultationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "طلباتك واستشاراتك السابقة",
+    ),
+    "consultationsEmpty": MessageLookupByLibrary.simpleMessage(
+      "لا توجد استشارات بعد. اختر صيدليًا للبدء.",
+    ),
+    "consultationsLoadError": MessageLookupByLibrary.simpleMessage(
+      "تعذّر تحميل استشاراتك",
+    ),
+    "statusLabelPending": MessageLookupByLibrary.simpleMessage(
+      "في الانتظار",
+    ),
+    "statusLabelAccepted": MessageLookupByLibrary.simpleMessage(
+      "بانتظار الدفع",
+    ),
+    "statusLabelActive": MessageLookupByLibrary.simpleMessage(
+      "نشطة",
+    ),
+    "statusLabelCompleted": MessageLookupByLibrary.simpleMessage(
+      "مكتملة",
+    ),
+    "statusLabelRejected": MessageLookupByLibrary.simpleMessage(
+      "مرفوضة",
+    ),
+    "statusLabelExpired": MessageLookupByLibrary.simpleMessage(
+      "منتهية",
+    ),
+    "chatTitle": MessageLookupByLibrary.simpleMessage(
+      "محادثة الصيدلي",
+    ),
+    "chatEmpty": MessageLookupByLibrary.simpleMessage(
+      "لا توجد رسائل بعد. ابدأ المحادثة مع الصيدلي.",
+    ),
+    "chatMessageHint": MessageLookupByLibrary.simpleMessage(
+      "اكتب رسالة",
+    ),
+    "chatConnecting": MessageLookupByLibrary.simpleMessage(
+      "جارٍ الاتصال…",
+    ),
+    "chatReconnecting": MessageLookupByLibrary.simpleMessage(
+      "انقطع الاتصال. جارٍ إعادة المحاولة…",
+    ),
+    "chatReadOnlyNotice": MessageLookupByLibrary.simpleMessage(
+      "اكتملت الاستشارة. المحادثة للقراءة فقط.",
+    ),
+    "chatSendFailed": MessageLookupByLibrary.simpleMessage(
+      "تعذّر إرسال الرسالة. حاول مرة أخرى.",
+    ),
+    "chatLoadError": MessageLookupByLibrary.simpleMessage(
+      "تعذّر تحميل المحادثة",
+    ),
+    "chatAttachTooltip": MessageLookupByLibrary.simpleMessage(
+      "إرسال صورة",
+    ),
+    "chatImageTooLarge": MessageLookupByLibrary.simpleMessage(
+      "حجم الصورة أكبر من 5 ميجابايت.",
+    ),
+    "chatImageUploadFailed": MessageLookupByLibrary.simpleMessage(
+      "تعذّر إرسال الصورة. حاول مرة أخرى.",
+    ),
+    "chatImageLoadFailed": MessageLookupByLibrary.simpleMessage(
+      "تعذّر تحميل الصورة",
+    ),
+    "symptomsHelper": MessageLookupByLibrary.simpleMessage(
+      "اكتب بالعربية أو الإنجليزية. يرى الصيدلي النص كما كتبته تمامًا.",
+    ),
+    "durationLabel": MessageLookupByLibrary.simpleMessage(
+      "المدة",
+    ),
+    "duration24Hours": MessageLookupByLibrary.simpleMessage(
+      "24 ساعة",
+    ),
+    "whatHappensNextTitle": MessageLookupByLibrary.simpleMessage(
+      "ماذا يحدث بعد ذلك؟",
+    ),
+    "whatHappensStep1": MessageLookupByLibrary.simpleMessage(
+      "يراجع الصيدلي طلبك ثم يقبله أو يرفضه.",
+    ),
+    "whatHappensStep2": MessageLookupByLibrary.simpleMessage(
+      "تدفع الرسوم التي يؤكدها الصيدلي عند القبول.",
+    ),
+    "whatHappensStep3": MessageLookupByLibrary.simpleMessage(
+      "تبدأ محادثتك مع الصيدلي.",
+    ),
+    "yourRequestTitle": MessageLookupByLibrary.simpleMessage(
+      "طلبك",
+    ),
+    "symptomsSectionLabel": MessageLookupByLibrary.simpleMessage(
+      "الأعراض",
+    ),
+    "consentCheckboxTitle": MessageLookupByLibrary.simpleMessage(
+      "أوافق على مشاركة ملخصي الصحي",
+    ),
+    "consentCheckboxBody": MessageLookupByLibrary.simpleMessage(
+      "يطّلع الصيدلي على الملخص قبل قبول طلبك، ويُسجَّل كل اطلاع عليه في سجل التدقيق.",
+    ),
+    "consentRequiredNote": MessageLookupByLibrary.simpleMessage(
+      "الموافقة مطلوبة لإرسال الطلب. يمكنك إلغاء تحديدها قبل الإرسال.",
+    ),
+    "viewHealthSummaryLink": MessageLookupByLibrary.simpleMessage(
+      "عرض ملخصك الصحي",
+    ),
+    "noPaymentNowTitle": MessageLookupByLibrary.simpleMessage(
+      "لا دفع الآن",
+    ),
+    "noPaymentNowBody": MessageLookupByLibrary.simpleMessage(
+      "تدفع فقط بعد أن يقبل الصيدلي طلبك، ويتم تأكيد الرسوم النهائية عندئذ.",
+    ),
+    "timeLeftLabel": MessageLookupByLibrary.simpleMessage(
+      "الوقت المتبقي للرد",
+    ),
+    "expiresAroundLabel": MessageLookupByLibrary.simpleMessage(
+      "ينتهي الطلب نحو",
+    ),
+    "minutesUnit": MessageLookupByLibrary.simpleMessage(
+      "دقيقة",
+    ),
+    "hoursUnit": MessageLookupByLibrary.simpleMessage(
+      "ساعة",
+    ),
+    "timeApproxNote": MessageLookupByLibrary.simpleMessage(
+      "وقت تقريبي. لا تتغير الحالة إلا عند رد الصيدلي أو انتهاء مهلة الطلب.",
+    ),
+    "stepRequested": MessageLookupByLibrary.simpleMessage(
+      "تم الطلب",
+    ),
+    "stepAccepted": MessageLookupByLibrary.simpleMessage(
+      "القبول",
+    ),
+    "stepPaid": MessageLookupByLibrary.simpleMessage(
+      "الدفع",
+    ),
+    "stepChat": MessageLookupByLibrary.simpleMessage(
+      "المحادثة",
+    ),
+    "stepCompleted": MessageLookupByLibrary.simpleMessage(
+      "الإكمال",
+    ),
+    "yourComplaintLabel": MessageLookupByLibrary.simpleMessage(
+      "شكواك",
+    ),
+    "requestedLabel": MessageLookupByLibrary.simpleMessage(
+      "وقت الطلب",
+    ),
+    "acceptedAtLabel": MessageLookupByLibrary.simpleMessage(
+      "وقت القبول",
+    ),
+    "referenceLabel": MessageLookupByLibrary.simpleMessage(
+      "المرجع",
+    ),
+    "pharmacistLabel": MessageLookupByLibrary.simpleMessage(
+      "الصيدلي",
+    ),
+    "refreshAction": MessageLookupByLibrary.simpleMessage(
+      "تحديث",
+    ),
+    "autoUpdateNote": MessageLookupByLibrary.simpleMessage(
+      "تتحدّث الحالة تلقائيًا أثناء فتح هذه الشاشة.",
+    ),
+    "paymentNeededNote": MessageLookupByLibrary.simpleMessage(
+      "الدفع مطلوب لفتح المحادثة، وتُفتح فور تأكيد الدفع.",
+    ),
+    "agreedFeeLabel": MessageLookupByLibrary.simpleMessage(
+      "الرسوم المتفق عليها",
+    ),
+    "timelineTitle": MessageLookupByLibrary.simpleMessage(
+      "المراحل",
+    ),
+    "rejectedFinalLabel": MessageLookupByLibrary.simpleMessage(
+      "مرفوض · حالة نهائية",
+    ),
+    "expiredFinalLabel": MessageLookupByLibrary.simpleMessage(
+      "منتهي · حالة نهائية",
+    ),
+    "reasonFromPharmacist": MessageLookupByLibrary.simpleMessage(
+      "سبب الرفض من الصيدلي",
+    ),
+    "shownAsWrittenNote": MessageLookupByLibrary.simpleMessage(
+      "يظهر كما كتبه الصيدلي دون ترجمة.",
+    ),
+    "findAnotherPharmacistButton": MessageLookupByLibrary.simpleMessage(
+      "ابحث عن صيدلي آخر",
+    ),
+    "backToHomeButton": MessageLookupByLibrary.simpleMessage(
+      "العودة إلى الرئيسية",
+    ),
+    "statusPendingBodyShort": MessageLookupByLibrary.simpleMessage(
+      "لم يردّ الصيدلي على طلبك بعد. لن تدفع إلا بعد قبوله الطلب.",
+    ),
+    "statusRejectedBodyShort": MessageLookupByLibrary.simpleMessage(
+      "أُغلقت هذه الاستشارة ولم يُخصم منك أي مبلغ. يمكنك إرسال طلب جديد إلى صيدلي آخر.",
+    ),
+    "paymentTitle": MessageLookupByLibrary.simpleMessage(
+      "الدفع",
+    ),
+    "reviewAndPayTitle": MessageLookupByLibrary.simpleMessage(
+      "المراجعة والدفع",
+    ),
+    "reviewAndPaySubtitle": MessageLookupByLibrary.simpleMessage(
+      "راجع التفاصيل ثم أكّد الدفع لفتح المحادثة.",
+    ),
+    "consultationLabel": MessageLookupByLibrary.simpleMessage(
+      "الاستشارة",
+    ),
+    "feeSectionLabel": MessageLookupByLibrary.simpleMessage(
+      "الرسوم",
+    ),
+    "totalToPayLabel": MessageLookupByLibrary.simpleMessage(
+      "الإجمالي المستحق",
+    ),
+    "agreedFeeNote": MessageLookupByLibrary.simpleMessage(
+      "الرسوم المتفق عليها عند قبول الصيدلي، ولا يمكن تعديلها هنا.",
+    ),
+    "securePaymentTitle": MessageLookupByLibrary.simpleMessage(
+      "دفع آمن",
+    ),
+    "securePaymentBody": MessageLookupByLibrary.simpleMessage(
+      "تتم معالجة الدفع عبر بوابة الدفع عند التأكيد.",
+    ),
+    "confirmAndPayButton": MessageLookupByLibrary.simpleMessage(
+      "تأكيد والدفع",
+    ),
+    "backToConsultationButton": MessageLookupByLibrary.simpleMessage(
+      "العودة إلى الاستشارة",
+    ),
+    "paymentPaidPill": MessageLookupByLibrary.simpleMessage(
+      "تم الدفع",
+    ),
+    "paymentSuccessTitle": MessageLookupByLibrary.simpleMessage(
+      "تم الدفع بنجاح",
+    ),
+    "paymentSuccessBody": MessageLookupByLibrary.simpleMessage(
+      "المحادثة مفتوحة الآن. يمكنك البدء بوصف ما تشعر به.",
+    ),
+    "amountPaidLabel": MessageLookupByLibrary.simpleMessage(
+      "المبلغ المدفوع",
+    ),
+    "paymentIdLabel": MessageLookupByLibrary.simpleMessage(
+      "رقم الدفع",
+    ),
+    "transactionIdLabel": MessageLookupByLibrary.simpleMessage(
+      "رقم المعاملة",
+    ),
+    "dateLabel": MessageLookupByLibrary.simpleMessage(
+      "التاريخ",
+    ),
+    "goToHomeButton": MessageLookupByLibrary.simpleMessage(
+      "الذهاب إلى الرئيسية",
+    ),
+    "paymentFailedPill": MessageLookupByLibrary.simpleMessage(
+      "فشل الدفع",
+    ),
+    "paymentFailedTitle": MessageLookupByLibrary.simpleMessage(
+      "لم يكتمل الدفع",
+    ),
+    "paymentFailedBody": MessageLookupByLibrary.simpleMessage(
+      "لم تتم عملية الدفع. ما زالت استشارتك مقبولة، ويمكنك المحاولة مرة أخرى.",
+    ),
+    "amountLabel": MessageLookupByLibrary.simpleMessage(
+      "المبلغ",
+    ),
+    "attemptedLabel": MessageLookupByLibrary.simpleMessage(
+      "وقت المحاولة",
+    ),
+    "paymentFailedNote": MessageLookupByLibrary.simpleMessage(
+      "تحقّق من اتصالك ثم حاول مرة أخرى. إذا لم تكن متأكدًا من خصم المبلغ، فارجع إلى الاستشارة أولًا لمعرفة حالتها الحالية.",
+    ),
+    "continueToPaymentButton": MessageLookupByLibrary.simpleMessage(
+      "المتابعة إلى الدفع",
+    ),
+    "consultationsFilterAll": MessageLookupByLibrary.simpleMessage(
+      "الكل",
+    ),
+    "consultationsFilterActive": MessageLookupByLibrary.simpleMessage(
+      "النشطة",
+    ),
+    "consultationsFilterPending": MessageLookupByLibrary.simpleMessage(
+      "قيد الانتظار",
+    ),
+    "consultationsFilterCompleted": MessageLookupByLibrary.simpleMessage(
+      "المكتملة",
+    ),
+    "openChatButton": MessageLookupByLibrary.simpleMessage(
+      "فتح المحادثة",
+    ),
+    "joinVideoButton": MessageLookupByLibrary.simpleMessage(
+      "انضم إلى مكالمة الفيديو",
+    ),
+    "videoOpenFailed": MessageLookupByLibrary.simpleMessage(
+      "تعذّر فتح رابط مكالمة الفيديو.",
+    ),
+    "viewPrescriptionButton": MessageLookupByLibrary.simpleMessage(
+      "عرض الروشتة",
+    ),
+    "prescriptionTitle": MessageLookupByLibrary.simpleMessage(
+      "الروشتة العشبية",
+    ),
+    "prescriptionNumberLabel": MessageLookupByLibrary.simpleMessage(
+      "رقم الروشتة",
+    ),
+    "prescriptionIssuedLabel": MessageLookupByLibrary.simpleMessage(
+      "تاريخ الإصدار",
+    ),
+    "prescriptionDurationLabel": MessageLookupByLibrary.simpleMessage(
+      "المدة",
+    ),
+    "daysUnit": MessageLookupByLibrary.simpleMessage(
+      "يوم",
+    ),
+    "diagnosisLabel": MessageLookupByLibrary.simpleMessage(
+      "التشخيص",
+    ),
+    "herbsLabel": MessageLookupByLibrary.simpleMessage(
+      "الأعشاب الموصوفة",
+    ),
+    "dosageLabel": MessageLookupByLibrary.simpleMessage(
+      "الجرعة",
+    ),
+    "frequencyLabel": MessageLookupByLibrary.simpleMessage(
+      "عدد المرات",
+    ),
+    "preparationLabel": MessageLookupByLibrary.simpleMessage(
+      "طريقة التحضير",
+    ),
+    "interactionWarningsLabel": MessageLookupByLibrary.simpleMessage(
+      "تحذيرات التداخل",
+    ),
+    "lifestyleLabel": MessageLookupByLibrary.simpleMessage(
+      "الغذاء ونمط الحياة",
+    ),
+    "noHerbsListed": MessageLookupByLibrary.simpleMessage(
+      "لا توجد أعشاب مذكورة.",
+    ),
   };
 }

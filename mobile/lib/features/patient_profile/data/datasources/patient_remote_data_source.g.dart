@@ -13,7 +13,7 @@ part of 'patient_remote_data_source.dart';
 
 class _PatientRemoteDataSource implements PatientRemoteDataSource {
   _PatientRemoteDataSource(this._dio, {this.baseUrl, this.errorLogger}) {
-    baseUrl ??= 'https://healthcare-erp-production.up.railway.app';
+    baseUrl ??= 'https://healthcare-erp-production-d9a6c777.up.railway.app';
   }
 
   final Dio _dio;
