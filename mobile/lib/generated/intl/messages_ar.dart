@@ -174,6 +174,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "confirmPasswordRequiredError": MessageLookupByLibrary.simpleMessage(
       "يرجى تأكيد كلمة المرور",
     ),
+    "consultationStatusAcceptedAwaitingPayment":
+        MessageLookupByLibrary.simpleMessage("تم القبول، في انتظار الدفع"),
     "consultationStatusCancelled": MessageLookupByLibrary.simpleMessage(
       "ملغاة",
     ),

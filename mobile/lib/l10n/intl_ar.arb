@@ -279,6 +279,7 @@
     "consultationsFilterActive": "النشطة",
     "consultationsFilterCompleted": "المكتملة",
     "consultationStatusPending": "قيد الانتظار",
+    "consultationStatusAcceptedAwaitingPayment": "تم القبول، في انتظار الدفع",
     "consultationStatusCompleted": "مكتملة",
     "consultationStatusRejected": "مرفوض",
     "consultationStatusExpired": "منتهي الصلاحية",

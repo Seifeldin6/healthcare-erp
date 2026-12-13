@@ -2128,6 +2128,16 @@ class S {
     );
   }
 
+  /// `Accepted, awaiting payment`
+  String get consultationStatusAcceptedAwaitingPayment {
+    return Intl.message(
+      'Accepted, awaiting payment',
+      name: 'consultationStatusAcceptedAwaitingPayment',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Completed`
   String get consultationStatusCompleted {
     return Intl.message(

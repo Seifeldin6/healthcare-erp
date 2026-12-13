@@ -296,6 +296,7 @@
     "consultationsFilterActive": "Active",
     "consultationsFilterCompleted": "Completed",
     "consultationStatusPending": "Pending",
+    "consultationStatusAcceptedAwaitingPayment": "Accepted, awaiting payment",
     "consultationStatusCompleted": "Completed",
     "consultationStatusRejected": "Rejected",
     "consultationStatusExpired": "Expired",

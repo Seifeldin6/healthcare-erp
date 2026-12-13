@@ -15,7 +15,9 @@ import 'package:healthcare_app/features/auth/presentation/cubit/register_patient
 import 'package:healthcare_app/features/consultations/data/datasources/consultation_remote_data_source.dart';
 import 'package:healthcare_app/features/consultations/data/repositories/consultations_repo_impl.dart';
 import 'package:healthcare_app/features/consultations/domain/repositories/consultations_repo.dart';
+import 'package:healthcare_app/features/consultations/domain/usecases/get_consultation_details_use_case.dart';
 import 'package:healthcare_app/features/consultations/domain/usecases/get_consultations_use_case.dart';
+import 'package:healthcare_app/features/consultations/presentation/cubits/consultaion_details_cubit.dart';
 import 'package:healthcare_app/features/consultations/presentation/cubits/consultations_cubit.dart';
 import 'package:healthcare_app/features/patient_profile/data/datasources/patient_remote_data_source.dart';
 import 'package:healthcare_app/features/patient_profile/data/repositories/patient_profile_repo_impl.dart';
@@ -105,5 +107,25 @@ Future<void> setupGetIt() async {
       getIt<GetPatientClinicalProfileUseCase>(),
       getIt<UpdateClinicalSummaryUseCase>(),
     ),
+  );
+
+  // Consultations Feature
+  getIt.registerLazySingleton<ConsultationApiService>(
+    () => ConsultationApiService(getIt<Dio>()),
+  );
+  getIt.registerLazySingleton<ConsultationsRepo>(
+    () => ConsultationsRepoImpl(getIt<ConsultationApiService>()),
+  );
+  getIt.registerLazySingleton<GetConsultationsUseCase>(
+    () => GetConsultationsUseCase(getIt<ConsultationsRepo>()),
+  );
+  getIt.registerFactory<ConsultationsCubit>(
+    () => ConsultationsCubit(getIt<GetConsultationsUseCase>()),
+  );
+  getIt.registerLazySingleton<GetConsultationDetailsUseCase>(
+    () => GetConsultationDetailsUseCase(getIt<ConsultationsRepo>()),
+  );
+  getIt.registerFactory<ConsultationDetailsCubit>(
+    () => ConsultationDetailsCubit(getIt<GetConsultationDetailsUseCase>()),
   );
 }

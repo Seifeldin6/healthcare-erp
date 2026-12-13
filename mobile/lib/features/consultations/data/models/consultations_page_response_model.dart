@@ -54,16 +54,15 @@ class ConsultationModel {
     consultantProfileId: consultantProfileId ?? '',
     consultantName: consultantName,
     symptoms: chiefComplaintAndSymptoms ?? '',
-    status: _parseStatus(status),
+    status: parseStatus(status),
     rawStatus: status ?? '',
     fee: agreedFeeAmount ?? 0,
-    requestedAt: _parseUtc(requestedAtUtc),
+    requestedAt: parseUtc(requestedAtUtc),
   );
 
-  static ConsultationStatus _parseStatus(String? value) => switch (value) {
-    'Pending' ||
-    'PendingApproval' ||
-    'AcceptedAwaitingPayment' => ConsultationStatus.pending,
+  static ConsultationStatus parseStatus(String? value) => switch (value) {
+    'Pending' || 'PendingApproval' => ConsultationStatus.pending,
+    'AcceptedAwaitingPayment' => ConsultationStatus.acceptedAwaitingPayment,
     'Confirmed' ||
     'ActiveChat' ||
     'InVideoCall' => ConsultationStatus.activeChat,
@@ -74,7 +73,7 @@ class ConsultationModel {
     _ => ConsultationStatus.unknown,
   };
 
-  static DateTime? _parseUtc(String? value) {
+  static DateTime? parseUtc(String? value) {
     final date = DateTime.tryParse(value ?? '');
     if (date == null || date.isUtc) return date;
     return DateTime.tryParse('${value}Z');

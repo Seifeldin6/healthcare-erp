@@ -12,7 +12,7 @@ enum ConsultationFilter {
   bool matches(ConsultationStatus status) => switch (this) {
     all => true,
     active => status == ConsultationStatus.activeChat,
-    pending => status == ConsultationStatus.pending,
+    pending => status == ConsultationStatus.pending || status == ConsultationStatus.acceptedAwaitingPayment,
     completed => status == ConsultationStatus.completed,
   };
 }

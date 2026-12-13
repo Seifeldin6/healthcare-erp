@@ -1,5 +1,6 @@
 enum ConsultationStatus {
   pending,
+  acceptedAwaitingPayment,
   activeChat,
   completed,
   rejected,

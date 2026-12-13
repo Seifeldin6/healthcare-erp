@@ -1,6 +1,7 @@
 // import 'package:healthcare_app/core/networking/api_error_handler.dart';
 // import 'package:healthcare_app/core/networking/api_result.dart';
 // import 'package:healthcare_app/features/consultations/data/datasources/consultation_remote_data_source.dart';
+// import 'package:healthcare_app/features/consultations/domain/entities/consultation_details_entity.dart';
 // import 'package:healthcare_app/features/consultations/domain/entities/consultations_page_entity.dart';
 // import 'package:healthcare_app/features/consultations/domain/repositories/consultations_repo.dart';
 
@@ -24,11 +25,24 @@
 //       return ApiResult.failure(ApiErrorHandler.handle(error));
 //     }
 //   }
+
+//   @override
+//   Future<ApiResult<ConsultationDetailsEntity>> getConsultationById(
+//     String id,
+//   ) async {
+//     try {
+//       final response = await _apiService.getConsultationById(id);
+//       return ApiResult.success(response.toEntity());
+//     } catch (error) {
+//       return ApiResult.failure(ApiErrorHandler.handle(error));
+//     }
+//   }
 // }
 
 import 'package:healthcare_app/core/networking/api_error_handler.dart';
 import 'package:healthcare_app/core/networking/api_result.dart';
 import 'package:healthcare_app/features/consultations/data/datasources/consultation_remote_data_source.dart';
+import 'package:healthcare_app/features/consultations/domain/entities/consultation_details_entity.dart';
 import 'package:healthcare_app/features/consultations/domain/entities/consultation_entity.dart';
 import 'package:healthcare_app/features/consultations/domain/entities/consultations_page_entity.dart';
 import 'package:healthcare_app/features/consultations/domain/repositories/consultations_repo.dart';
@@ -146,6 +160,55 @@ class ConsultationsRepoImpl implements ConsultationsRepo {
           items: pageItems,
           pageNumber: pageNumber,
           hasNextPage: hasNextPage,
+        ),
+      );
+    } catch (error) {
+      return ApiResult.failure(ApiErrorHandler.handle(error));
+    }
+  }
+
+  @override
+  Future<ApiResult<ConsultationDetailsEntity>> getConsultationById(
+    String id,
+  ) async {
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+
+      final match = _mockConsultations.where((c) => c.id == id).firstOrNull;
+      final base = match ?? _mockConsultations.first;
+      final now = DateTime.now().toUtc();
+      final requestedAt =
+          base.requestedAt ?? now.subtract(const Duration(minutes: 15));
+
+      return ApiResult.success(
+        ConsultationDetailsEntity(
+          id: base.id,
+          consultantProfileId: base.consultantProfileId,
+          consultantName: base.consultantName ?? 'Dr. Mariam Adel',
+          consultantSpecialization: 'Clinical Pharmacy',
+          symptoms: base.symptoms,
+          clinicalSummaryShared: true,
+          status: base.status,
+          rawStatus: base.rawStatus,
+          agreedFee: base.status == ConsultationStatus.pending
+              ? null
+              : base.fee,
+          rejectionReason: base.status == ConsultationStatus.rejected
+              ? 'Your symptoms need an in-person check first. Please see a doctor before starting any sleep aid.'
+              : null,
+          requestedAt: requestedAt,
+          expiresAt: base.status == ConsultationStatus.pending
+              ? now.add(const Duration(minutes: 18))
+              : null,
+          acceptedAt:
+              base.status == ConsultationStatus.acceptedAwaitingPayment ||
+                  base.status == ConsultationStatus.activeChat ||
+                  base.status == ConsultationStatus.completed
+              ? requestedAt.add(const Duration(minutes: 8))
+              : null,
+          cancelledAt: base.status == ConsultationStatus.rejected
+              ? requestedAt.add(const Duration(minutes: 11))
+              : null,
         ),
       );
     } catch (error) {

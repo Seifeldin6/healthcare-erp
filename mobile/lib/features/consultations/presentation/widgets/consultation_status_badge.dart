@@ -26,6 +26,12 @@ class ConsultationStatusBadge extends StatelessWidget {
         AppColors.warmInk,
         AppColors.warningDot,
       ),
+      ConsultationStatus.acceptedAwaitingPayment => (
+        s.consultationStatusAcceptedAwaitingPayment,
+        AppColors.primaryTint,
+        AppColors.primary,
+        AppColors.primary,
+      ),
       ConsultationStatus.activeChat => (
         s.chatMockupActiveStatus,
         AppColors.successTint,
