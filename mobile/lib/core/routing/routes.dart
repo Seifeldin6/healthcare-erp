@@ -9,4 +9,5 @@ class Routes {
   static const String clinicalSummaryScreen = '/clinicalSummary';
   static const String clinicalCategoryDetailScreen = '/clinicalCategoryDetail';
   static const String editClinicalCategoryScreen = '/editClinicalCategory';
+  static const String consultationDetailsScreen = '/consultationDetails';
 }

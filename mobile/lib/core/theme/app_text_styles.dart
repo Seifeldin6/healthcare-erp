@@ -142,7 +142,7 @@ abstract final class AppTextStyles {
     color: AppColors.surface,
   );
 
-   static TextStyle body16WhiteBold = _base(
+  static TextStyle body16WhiteBold = _base(
     fontSize: 16.sp,
     height: 24 / 16,
     fontWeight: FontWeightHelper.bold,
@@ -408,5 +408,41 @@ abstract final class AppTextStyles {
     fontSize: 14.sp,
     fontWeight: FontWeightHelper.regular,
     color: AppColors.muted,
+  );
+
+  static TextStyle heading22InkExtraBold = _base(
+    fontSize: 22.sp,
+    height: 28 / 22,
+    letterSpacing: -0.3,
+    fontWeight: FontWeightHelper.extraBold,
+    color: AppColors.ink,
+  );
+
+  static TextStyle body14BodyRegular = _base(
+    fontSize: 14.sp,
+    height: 20 / 14,
+    fontWeight: FontWeightHelper.regular,
+    color: AppColors.body,
+  );
+
+  static TextStyle heading20InkExtraBoldLh26 = _base(
+    fontSize: 20.sp,
+    height: 26 / 20,
+    fontWeight: FontWeightHelper.extraBold,
+    color: AppColors.ink,
+  );
+
+  static TextStyle caption13ErrorBold = _base(
+    fontSize: 13.sp,
+    height: 18 / 13,
+    fontWeight: FontWeightHelper.bold,
+    color: AppColors.error,
+  );
+
+  static TextStyle body15InkRegular = _base(
+    fontSize: 15.sp,
+    height: 22 / 15,
+    fontWeight: FontWeightHelper.regular,
+    color: AppColors.ink,
   );
 }

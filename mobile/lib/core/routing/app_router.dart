@@ -6,6 +6,8 @@ import 'package:healthcare_app/features/auth/presentation/cubit/register_patient
 import 'package:healthcare_app/features/auth/presentation/screens/login_screen.dart';
 import 'package:healthcare_app/features/auth/presentation/screens/register_screen.dart';
 import 'package:healthcare_app/features/choose_language/presentation/screens/choose_language_screen.dart';
+import 'package:healthcare_app/features/consultations/presentation/cubits/consultaion_details_cubit.dart';
+import 'package:healthcare_app/features/consultations/presentation/screens/consultation_details_screen.dart';
 import 'package:healthcare_app/features/main_layout/presentation/main_layout_screen.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/screens/clinical_category_detail_screen.dart';
@@ -64,9 +66,7 @@ class AppRouter {
         return MaterialPageRoute(
           builder: (_) => BlocProvider.value(
             value: args.cubit,
-            child: ClinicalCategoryDetailScreen(
-              category: args.category,
-            ),
+            child: ClinicalCategoryDetailScreen(category: args.category),
           ),
         );
       case Routes.editClinicalCategoryScreen:
@@ -78,6 +78,15 @@ class AppRouter {
               category: args.category,
               initialItems: args.initialItems,
             ),
+          ),
+        );
+      case Routes.consultationDetailsScreen:
+        final consultationId = settings.arguments as String;
+        return MaterialPageRoute(
+          builder: (_) => BlocProvider(
+            create: (_) =>
+                getIt<ConsultationDetailsCubit>()..load(consultationId),
+            child: ConsultationDetailsScreen(consultationId: consultationId),
           ),
         );
       default:

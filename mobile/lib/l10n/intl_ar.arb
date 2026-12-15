@@ -274,5 +274,80 @@
     "cancelAction": "إلغاء",
     "saveChangesAction": "حفظ التغييرات",
     "updateAction": "تحديث",
-    "changesSavedSuccess": "تم حفظ التعديلات بنجاح"
+    "changesSavedSuccess": "تم حفظ التعديلات بنجاح",
+    "consultationsSubtitle": "الأحدث أولًا",
+    "consultationsFilterActive": "النشطة",
+    "consultationsFilterCompleted": "المكتملة",
+    "consultationStatusPending": "قيد الانتظار",
+    "consultationStatusAcceptedAwaitingPayment": "تم القبول، في انتظار الدفع",
+    "consultationStatusCompleted": "مكتملة",
+    "consultationStatusRejected": "مرفوض",
+    "consultationStatusExpired": "منتهي الصلاحية",
+    "consultationStatusCancelled": "ملغاة",
+    "consultationTodayAt": "اليوم، {time}",
+    "@consultationTodayAt": {
+        "placeholders": {
+            "time": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationUnknownPharmacist": "صيدلي",
+    "consultationsEmptyTitle": "لا توجد استشارات بعد",
+    "consultationsEmptyFiltered": "لا توجد استشارات في هذا التصنيف",
+    "consultationDetailsTitle": "الاستشارة",
+    "consultationPendingTitle": "بانتظار رد الصيدلي",
+    "consultationPendingSubtitle": "لم تردّ {name} على طلبك بعد. لن تدفع إلا بعد قبولها الطلب.",
+    "@consultationPendingSubtitle": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationTimeLeftToRespond": "الوقت المتبقي للرد",
+    "consultationMinutesRemaining": "{minutes} دقيقة",
+    "@consultationMinutesRemaining": {
+        "placeholders": {
+            "minutes": {
+                "type": "int"
+            }
+        }
+    },
+    "consultationExpiresAround": "ينتهي الطلب نحو",
+    "consultationPendingNote": "وقت تقريبي. لا تتغير الحالة إلا عند رد الصيدلي أو انتهاء مهلة الطلب.",
+    "consultationAcceptedTitle": "تم قبول طلبك",
+    "consultationAcceptedSubtitle": "ادفع الرسوم المتفق عليها لفتح المحادثة مع {name}.",
+    "@consultationAcceptedSubtitle": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationAgreedFee": "الرسوم المتفق عليها",
+    "consultationAcceptedLabel": "وقت القبول",
+    "consultationAcceptedPaymentNote": "الدفع مطلوب لفتح المحادثة، وتُفتح فور تأكيد الدفع.",
+    "consultationRejectedTitle": "تم رفض طلبك",
+    "consultationRejectedSubtitle": "أُغلقت هذه الاستشارة ولم يُخصم منك أي مبلغ. يمكنك إرسال طلب جديد إلى صيدلي آخر.",
+    "consultationReasonFromPharmacist": "سبب الرفض من الصيدلي",
+    "consultationRejectedReasonFootnote": "يظهر كما كتبه الصيدلي دون ترجمة.",
+    "consultationStepRequested": "تم الطلب",
+    "consultationStepAccepted": "القبول",
+    "consultationStepPaid": "الدفع",
+    "consultationStepChat": "المحادثة",
+    "consultationStepCompleted": "الإكمال",
+    "consultationTimelineHeader": "المراحل",
+    "consultationTimelineRejectedFinal": "مرفوض · حالة نهائية",
+    "consultationYourComplaint": "شكواك",
+    "consultationClinicalSummary": "الملخص الصحي",
+    "consultationClinicalSummaryShared": "تمت مشاركته",
+    "consultationClinicalSummaryNotShared": "لم تتم مشاركته",
+    "consultationReference": "المرجع",
+    "consultationRefreshButton": "تحديث",
+    "consultationAutoUpdateFootnote": "تتحدّث الحالة تلقائيًا أثناء فتح هذه الشاشة.",
+    "consultationContinueToPayment": "المتابعة إلى الدفع",
+    "consultationFindAnotherPharmacist": "ابحث عن صيدلي آخر",
+    "consultationBackToHome": "العودة إلى الرئيسية",
+    "consultationDefaultSpecialization": "الصيدلة الإكلينيكية"
 }

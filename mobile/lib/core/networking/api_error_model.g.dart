@@ -10,7 +10,7 @@ ApiErrorModel _$ApiErrorModelFromJson(Map<String, dynamic> json) =>
     ApiErrorModel(
       success: json['success'] as bool?,
       statusCode: (json['statusCode'] as num?)?.toInt(),
-      code: json['code'] as String?,
+      code: ApiErrorModel._codeFromJson(json['code']),
       message: json['message'] as String?,
       errors: (json['errors'] as Map<String, dynamic>?)?.map(
         (k, e) =>

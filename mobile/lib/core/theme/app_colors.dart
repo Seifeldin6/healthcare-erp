@@ -24,6 +24,11 @@ abstract final class AppColors {
   static const Color subtleMuted = Color(0xFF7F8F8B);
   static const Color warmTint = Color(0xFFF3E8D5);
   static const Color warmInk = Color(0xFF8A5A12);
+  static const Color warningTint = Color(0xFFFDF4E3);
+  static const Color warningDot = Color(0xFFD99A2B);
+  static const Color successTint = Color(0xFFE7F5EE);
+  static const Color errorDot = Color(0xFFD92D20);
+  static const Color neutralTint = Color(0xFFF2F6F5);
 
   static const Color skeletonBg = Color(0xFFE8ECEB);
   static const Color skeletonLine = Color(0xFFE2E8E6);

@@ -20,26 +20,36 @@ typedef String MessageIfAbsent(String messageStr, List<dynamic> args);
 class MessageLookup extends MessageLookupByLibrary {
   String get localeName => 'ar';
 
-  static String m0(count) =>
+  static String m0(name) =>
+      "ادفع الرسوم المتفق عليها لفتح المحادثة مع ${name}.";
+
+  static String m1(minutes) => "${minutes} دقيقة";
+
+  static String m2(name) =>
+      "لم تردّ ${name} على طلبك بعد. لن تدفع إلا بعد قبولها الطلب.";
+
+  static String m3(time) => "اليوم، ${time}";
+
+  static String m4(count) =>
       "${Intl.plural(count, zero: '0 عناصر', one: 'عنصر واحد', two: 'عنصران', few: '${count} عناصر', other: '${count} عنصر')}";
 
-  static String m1(date) => "آخر تحديث ${date}";
+  static String m5(date) => "آخر تحديث ${date}";
 
-  static String m2(count) => "+${count} أخرى";
+  static String m6(count) => "+${count} أخرى";
 
-  static String m3(current, total) => "الخطوة ${current} من ${total}";
+  static String m7(current, total) => "الخطوة ${current} من ${total}";
 
-  static String m4(date) => "آخر تحديث ${date}";
+  static String m8(date) => "آخر تحديث ${date}";
 
-  static String m5(age) => "${age} سنة";
+  static String m9(age) => "${age} سنة";
 
-  static String m6(count) => "قائمة الأدوية الحالية (${count})";
+  static String m10(count) => "قائمة الأدوية الحالية (${count})";
 
-  static String m7(count) => "قائمة الحساسية (${count})";
+  static String m11(count) => "قائمة الحساسية (${count})";
 
-  static String m8(count) => "قائمة الأمراض المزمنة (${count})";
+  static String m12(count) => "قائمة الأمراض المزمنة (${count})";
 
-  static String m9(count) => "قائمة العمليات الجراحية (${count})";
+  static String m13(count) => "قائمة العمليات الجراحية (${count})";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -172,6 +182,121 @@ class MessageLookup extends MessageLookupByLibrary {
     "confirmPasswordRequiredError": MessageLookupByLibrary.simpleMessage(
       "يرجى تأكيد كلمة المرور",
     ),
+    "consultationAcceptedLabel": MessageLookupByLibrary.simpleMessage(
+      "وقت القبول",
+    ),
+    "consultationAcceptedPaymentNote": MessageLookupByLibrary.simpleMessage(
+      "الدفع مطلوب لفتح المحادثة، وتُفتح فور تأكيد الدفع.",
+    ),
+    "consultationAcceptedSubtitle": m0,
+    "consultationAcceptedTitle": MessageLookupByLibrary.simpleMessage(
+      "تم قبول طلبك",
+    ),
+    "consultationAgreedFee": MessageLookupByLibrary.simpleMessage(
+      "الرسوم المتفق عليها",
+    ),
+    "consultationAutoUpdateFootnote": MessageLookupByLibrary.simpleMessage(
+      "تتحدّث الحالة تلقائيًا أثناء فتح هذه الشاشة.",
+    ),
+    "consultationBackToHome": MessageLookupByLibrary.simpleMessage(
+      "العودة إلى الرئيسية",
+    ),
+    "consultationClinicalSummary": MessageLookupByLibrary.simpleMessage(
+      "الملخص الصحي",
+    ),
+    "consultationClinicalSummaryNotShared":
+        MessageLookupByLibrary.simpleMessage("لم تتم مشاركته"),
+    "consultationClinicalSummaryShared": MessageLookupByLibrary.simpleMessage(
+      "تمت مشاركته",
+    ),
+    "consultationContinueToPayment": MessageLookupByLibrary.simpleMessage(
+      "المتابعة إلى الدفع",
+    ),
+    "consultationDefaultSpecialization": MessageLookupByLibrary.simpleMessage(
+      "الصيدلة الإكلينيكية",
+    ),
+    "consultationDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "الاستشارة",
+    ),
+    "consultationExpiresAround": MessageLookupByLibrary.simpleMessage(
+      "ينتهي الطلب نحو",
+    ),
+    "consultationFindAnotherPharmacist": MessageLookupByLibrary.simpleMessage(
+      "ابحث عن صيدلي آخر",
+    ),
+    "consultationMinutesRemaining": m1,
+    "consultationPendingNote": MessageLookupByLibrary.simpleMessage(
+      "وقت تقريبي. لا تتغير الحالة إلا عند رد الصيدلي أو انتهاء مهلة الطلب.",
+    ),
+    "consultationPendingSubtitle": m2,
+    "consultationPendingTitle": MessageLookupByLibrary.simpleMessage(
+      "بانتظار رد الصيدلي",
+    ),
+    "consultationReasonFromPharmacist": MessageLookupByLibrary.simpleMessage(
+      "سبب الرفض من الصيدلي",
+    ),
+    "consultationReference": MessageLookupByLibrary.simpleMessage("المرجع"),
+    "consultationRefreshButton": MessageLookupByLibrary.simpleMessage("تحديث"),
+    "consultationRejectedReasonFootnote": MessageLookupByLibrary.simpleMessage(
+      "يظهر كما كتبه الصيدلي دون ترجمة.",
+    ),
+    "consultationRejectedSubtitle": MessageLookupByLibrary.simpleMessage(
+      "أُغلقت هذه الاستشارة ولم يُخصم منك أي مبلغ. يمكنك إرسال طلب جديد إلى صيدلي آخر.",
+    ),
+    "consultationRejectedTitle": MessageLookupByLibrary.simpleMessage(
+      "تم رفض طلبك",
+    ),
+    "consultationStatusAcceptedAwaitingPayment":
+        MessageLookupByLibrary.simpleMessage("تم القبول، في انتظار الدفع"),
+    "consultationStatusCancelled": MessageLookupByLibrary.simpleMessage(
+      "ملغاة",
+    ),
+    "consultationStatusCompleted": MessageLookupByLibrary.simpleMessage(
+      "مكتملة",
+    ),
+    "consultationStatusExpired": MessageLookupByLibrary.simpleMessage(
+      "منتهي الصلاحية",
+    ),
+    "consultationStatusPending": MessageLookupByLibrary.simpleMessage(
+      "قيد الانتظار",
+    ),
+    "consultationStatusRejected": MessageLookupByLibrary.simpleMessage("مرفوض"),
+    "consultationStepAccepted": MessageLookupByLibrary.simpleMessage("القبول"),
+    "consultationStepChat": MessageLookupByLibrary.simpleMessage("المحادثة"),
+    "consultationStepCompleted": MessageLookupByLibrary.simpleMessage(
+      "الإكمال",
+    ),
+    "consultationStepPaid": MessageLookupByLibrary.simpleMessage("الدفع"),
+    "consultationStepRequested": MessageLookupByLibrary.simpleMessage(
+      "تم الطلب",
+    ),
+    "consultationTimeLeftToRespond": MessageLookupByLibrary.simpleMessage(
+      "الوقت المتبقي للرد",
+    ),
+    "consultationTimelineHeader": MessageLookupByLibrary.simpleMessage(
+      "المراحل",
+    ),
+    "consultationTimelineRejectedFinal": MessageLookupByLibrary.simpleMessage(
+      "مرفوض · حالة نهائية",
+    ),
+    "consultationTodayAt": m3,
+    "consultationUnknownPharmacist": MessageLookupByLibrary.simpleMessage(
+      "صيدلي",
+    ),
+    "consultationYourComplaint": MessageLookupByLibrary.simpleMessage("شكواك"),
+    "consultationsEmptyFiltered": MessageLookupByLibrary.simpleMessage(
+      "لا توجد استشارات في هذا التصنيف",
+    ),
+    "consultationsEmptyTitle": MessageLookupByLibrary.simpleMessage(
+      "لا توجد استشارات بعد",
+    ),
+    "consultationsFilterActive": MessageLookupByLibrary.simpleMessage("النشطة"),
+    "consultationsFilterCompleted": MessageLookupByLibrary.simpleMessage(
+      "المكتملة",
+    ),
+    "consultationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "الأحدث أولًا",
+    ),
     "contactNameHint": MessageLookupByLibrary.simpleMessage("مثال: أحمد مصطفى"),
     "contactNameLabel": MessageLookupByLibrary.simpleMessage("اسم جهة الاتصال"),
     "contactPhoneLabel": MessageLookupByLibrary.simpleMessage(
@@ -298,11 +423,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "يرجى إدخال رقم هاتف صحيح",
     ),
     "isThisYourAccount": MessageLookupByLibrary.simpleMessage("هل هذا حسابك؟"),
-    "itemsCount": m0,
+    "itemsCount": m4,
     "kgUnit": MessageLookupByLibrary.simpleMessage("كجم"),
     "languageArabicOption": MessageLookupByLibrary.simpleMessage("العربية"),
     "languageEnglishOption": MessageLookupByLibrary.simpleMessage("English"),
-    "lastUpdatedAt": m1,
+    "lastUpdatedAt": m5,
     "logInAction": MessageLookupByLibrary.simpleMessage("تسجيل الدخول"),
     "loginButton": MessageLookupByLibrary.simpleMessage("تسجيل الدخول"),
     "loginErrorDescription": MessageLookupByLibrary.simpleMessage(
@@ -322,7 +447,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "العمليات الجراحية الكبرى",
     ),
     "maleOption": MessageLookupByLibrary.simpleMessage("ذكر"),
-    "moreItemsCount": m2,
+    "moreItemsCount": m6,
     "nationalIdHint": MessageLookupByLibrary.simpleMessage(
       "مثال: 29801011234568",
     ),
@@ -509,22 +634,22 @@ class MessageLookup extends MessageLookupByLibrary {
     "startWithAllergies": MessageLookupByLibrary.simpleMessage(
       "ابدأ بالحساسية",
     ),
-    "stepOfTotal": m3,
+    "stepOfTotal": m7,
     "tapEditToChangeStep": MessageLookupByLibrary.simpleMessage(
       "اضغط على تعديل لتغيير أي خطوة",
     ),
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("حاول مرة أخرى"),
     "updateAction": MessageLookupByLibrary.simpleMessage("تحديث"),
-    "updatedAtShort": m4,
+    "updatedAtShort": m8,
     "viewOnlyAddedByPharmacist": MessageLookupByLibrary.simpleMessage(
       "للعرض فقط · يضيفها الصيدلي",
     ),
     "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
     "weightLabel": MessageLookupByLibrary.simpleMessage("الوزن"),
-    "yearsOld": m5,
-    "yourActiveMedicationsCount": m6,
-    "yourAllergiesCount": m7,
-    "yourChronicConditionsCount": m8,
-    "yourMajorSurgeriesCount": m9,
+    "yearsOld": m9,
+    "yourActiveMedicationsCount": m10,
+    "yourAllergiesCount": m11,
+    "yourChronicConditionsCount": m12,
+    "yourMajorSurgeriesCount": m13,
   };
 }

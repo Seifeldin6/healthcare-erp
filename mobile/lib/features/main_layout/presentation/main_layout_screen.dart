@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:healthcare_app/core/di/dependency_injection.dart';
 import 'package:healthcare_app/core/theme/app_colors.dart';
+import 'package:healthcare_app/features/consultations/presentation/cubits/consultations_cubit.dart';
+import 'package:healthcare_app/features/consultations/presentation/screens/consultations_screen.dart';
 import 'package:healthcare_app/features/home_screen.dart';
 import 'package:healthcare_app/features/main_layout/presentation/widgets/patient_bottom_nav_bar.dart';
 import 'package:healthcare_app/features/patient_profile/presentation/cubits/patient_profile_cubit.dart';
@@ -46,7 +48,10 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       case 1:
         return const _PlaceholderTab(title: 'Pharmacists');
       case 2:
-        return const _PlaceholderTab(title: 'Consultations');
+        return BlocProvider(
+          create: (_) => getIt<ConsultationsCubit>()..load(),
+          child: const ConsultationsScreen(),
+        );
       case 3:
         return BlocProvider(
           create: (_) => getIt<PatientProfileCubit>()..getPatientProfile(),

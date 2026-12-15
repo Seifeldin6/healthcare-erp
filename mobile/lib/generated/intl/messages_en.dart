@@ -20,26 +20,36 @@ typedef String MessageIfAbsent(String messageStr, List<dynamic> args);
 class MessageLookup extends MessageLookupByLibrary {
   String get localeName => 'en';
 
-  static String m0(count) =>
+  static String m0(name) =>
+      "Pay the agreed fee to open your chat with ${name}.";
+
+  static String m1(minutes) => "${minutes} min";
+
+  static String m2(name) =>
+      "${name} hasn\'t responded yet. You only pay after she accepts your request.";
+
+  static String m3(time) => "Today, ${time}";
+
+  static String m4(count) =>
       "${Intl.plural(count, zero: '0 items', one: '1 item', other: '${count} items')}";
 
-  static String m1(date) => "Last updated ${date}";
+  static String m5(date) => "Last updated ${date}";
 
-  static String m2(count) => "+${count} more";
+  static String m6(count) => "+${count} more";
 
-  static String m3(current, total) => "Step ${current} of ${total}";
+  static String m7(current, total) => "Step ${current} of ${total}";
 
-  static String m4(date) => "Updated ${date}";
+  static String m8(date) => "Updated ${date}";
 
-  static String m5(age) => "${age} years";
+  static String m9(age) => "${age} years";
 
-  static String m6(count) => "Your active medications (${count})";
+  static String m10(count) => "Your active medications (${count})";
 
-  static String m7(count) => "Your allergies (${count})";
+  static String m11(count) => "Your allergies (${count})";
 
-  static String m8(count) => "Your chronic conditions (${count})";
+  static String m12(count) => "Your chronic conditions (${count})";
 
-  static String m9(count) => "Your major surgeries (${count})";
+  static String m13(count) => "Your major surgeries (${count})";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -171,6 +181,127 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "confirmPasswordRequiredError": MessageLookupByLibrary.simpleMessage(
       "Please confirm your password",
+    ),
+    "consultationAcceptedLabel": MessageLookupByLibrary.simpleMessage(
+      "Accepted",
+    ),
+    "consultationAcceptedPaymentNote": MessageLookupByLibrary.simpleMessage(
+      "Payment is needed to open the chat. It opens right after payment is confirmed.",
+    ),
+    "consultationAcceptedSubtitle": m0,
+    "consultationAcceptedTitle": MessageLookupByLibrary.simpleMessage(
+      "Your request was accepted",
+    ),
+    "consultationAgreedFee": MessageLookupByLibrary.simpleMessage("Agreed fee"),
+    "consultationAutoUpdateFootnote": MessageLookupByLibrary.simpleMessage(
+      "Updates automatically while this screen is open.",
+    ),
+    "consultationBackToHome": MessageLookupByLibrary.simpleMessage(
+      "Back to home",
+    ),
+    "consultationClinicalSummary": MessageLookupByLibrary.simpleMessage(
+      "Clinical summary",
+    ),
+    "consultationClinicalSummaryNotShared":
+        MessageLookupByLibrary.simpleMessage("Not shared"),
+    "consultationClinicalSummaryShared": MessageLookupByLibrary.simpleMessage(
+      "Shared",
+    ),
+    "consultationContinueToPayment": MessageLookupByLibrary.simpleMessage(
+      "Continue to payment",
+    ),
+    "consultationDefaultSpecialization": MessageLookupByLibrary.simpleMessage(
+      "Clinical Pharmacy",
+    ),
+    "consultationDetailsTitle": MessageLookupByLibrary.simpleMessage(
+      "Consultation",
+    ),
+    "consultationExpiresAround": MessageLookupByLibrary.simpleMessage(
+      "Expires around",
+    ),
+    "consultationFindAnotherPharmacist": MessageLookupByLibrary.simpleMessage(
+      "Find another pharmacist",
+    ),
+    "consultationMinutesRemaining": m1,
+    "consultationPendingNote": MessageLookupByLibrary.simpleMessage(
+      "Approximate. The status changes only when the pharmacist responds or the request times out.",
+    ),
+    "consultationPendingSubtitle": m2,
+    "consultationPendingTitle": MessageLookupByLibrary.simpleMessage(
+      "Waiting for the pharmacist",
+    ),
+    "consultationReasonFromPharmacist": MessageLookupByLibrary.simpleMessage(
+      "Reason from the pharmacist",
+    ),
+    "consultationReference": MessageLookupByLibrary.simpleMessage("Reference"),
+    "consultationRefreshButton": MessageLookupByLibrary.simpleMessage(
+      "Refresh",
+    ),
+    "consultationRejectedReasonFootnote": MessageLookupByLibrary.simpleMessage(
+      "Shown as written by the pharmacist.",
+    ),
+    "consultationRejectedSubtitle": MessageLookupByLibrary.simpleMessage(
+      "This consultation is closed and you were not charged. You can send a new request to another pharmacist.",
+    ),
+    "consultationRejectedTitle": MessageLookupByLibrary.simpleMessage(
+      "Your request was rejected",
+    ),
+    "consultationStatusAcceptedAwaitingPayment":
+        MessageLookupByLibrary.simpleMessage("Accepted, awaiting payment"),
+    "consultationStatusCancelled": MessageLookupByLibrary.simpleMessage(
+      "Cancelled",
+    ),
+    "consultationStatusCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "consultationStatusExpired": MessageLookupByLibrary.simpleMessage(
+      "Expired",
+    ),
+    "consultationStatusPending": MessageLookupByLibrary.simpleMessage(
+      "Pending",
+    ),
+    "consultationStatusRejected": MessageLookupByLibrary.simpleMessage(
+      "Rejected",
+    ),
+    "consultationStepAccepted": MessageLookupByLibrary.simpleMessage(
+      "Accepted",
+    ),
+    "consultationStepChat": MessageLookupByLibrary.simpleMessage("Chat"),
+    "consultationStepCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "consultationStepPaid": MessageLookupByLibrary.simpleMessage("Paid"),
+    "consultationStepRequested": MessageLookupByLibrary.simpleMessage(
+      "Requested",
+    ),
+    "consultationTimeLeftToRespond": MessageLookupByLibrary.simpleMessage(
+      "Time left to respond",
+    ),
+    "consultationTimelineHeader": MessageLookupByLibrary.simpleMessage(
+      "TIMELINE",
+    ),
+    "consultationTimelineRejectedFinal": MessageLookupByLibrary.simpleMessage(
+      "Rejected · final",
+    ),
+    "consultationTodayAt": m3,
+    "consultationUnknownPharmacist": MessageLookupByLibrary.simpleMessage(
+      "Pharmacist",
+    ),
+    "consultationYourComplaint": MessageLookupByLibrary.simpleMessage(
+      "Your complaint",
+    ),
+    "consultationsEmptyFiltered": MessageLookupByLibrary.simpleMessage(
+      "No consultations in this filter",
+    ),
+    "consultationsEmptyTitle": MessageLookupByLibrary.simpleMessage(
+      "No consultations yet",
+    ),
+    "consultationsFilterActive": MessageLookupByLibrary.simpleMessage("Active"),
+    "consultationsFilterCompleted": MessageLookupByLibrary.simpleMessage(
+      "Completed",
+    ),
+    "consultationsSubtitle": MessageLookupByLibrary.simpleMessage(
+      "Newest first",
     ),
     "contactNameHint": MessageLookupByLibrary.simpleMessage(
       "e.g. Ahmed Mostafa",
@@ -304,11 +435,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "isThisYourAccount": MessageLookupByLibrary.simpleMessage(
       "Is this your account?",
     ),
-    "itemsCount": m0,
+    "itemsCount": m4,
     "kgUnit": MessageLookupByLibrary.simpleMessage("kg"),
     "languageArabicOption": MessageLookupByLibrary.simpleMessage("العربية"),
     "languageEnglishOption": MessageLookupByLibrary.simpleMessage("English"),
-    "lastUpdatedAt": m1,
+    "lastUpdatedAt": m5,
     "logInAction": MessageLookupByLibrary.simpleMessage("Log in"),
     "loginButton": MessageLookupByLibrary.simpleMessage("Log in"),
     "loginErrorDescription": MessageLookupByLibrary.simpleMessage(
@@ -328,7 +459,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Major Surgeries",
     ),
     "maleOption": MessageLookupByLibrary.simpleMessage("Male"),
-    "moreItemsCount": m2,
+    "moreItemsCount": m6,
     "nationalIdHint": MessageLookupByLibrary.simpleMessage(
       "e.g. 29801011234568",
     ),
@@ -513,22 +644,22 @@ class MessageLookup extends MessageLookupByLibrary {
     "startWithAllergies": MessageLookupByLibrary.simpleMessage(
       "Start with allergies",
     ),
-    "stepOfTotal": m3,
+    "stepOfTotal": m7,
     "tapEditToChangeStep": MessageLookupByLibrary.simpleMessage(
       "Tap Edit to change a step",
     ),
     "tryAgainButton": MessageLookupByLibrary.simpleMessage("Try again"),
     "updateAction": MessageLookupByLibrary.simpleMessage("Update"),
-    "updatedAtShort": m4,
+    "updatedAtShort": m8,
     "viewOnlyAddedByPharmacist": MessageLookupByLibrary.simpleMessage(
       "View only · added by your pharmacist",
     ),
     "weightHint": MessageLookupByLibrary.simpleMessage("0.0"),
     "weightLabel": MessageLookupByLibrary.simpleMessage("Weight"),
-    "yearsOld": m5,
-    "yourActiveMedicationsCount": m6,
-    "yourAllergiesCount": m7,
-    "yourChronicConditionsCount": m8,
-    "yourMajorSurgeriesCount": m9,
+    "yearsOld": m9,
+    "yourActiveMedicationsCount": m10,
+    "yourAllergiesCount": m11,
+    "yourChronicConditionsCount": m12,
+    "yourMajorSurgeriesCount": m13,
   };
 }
