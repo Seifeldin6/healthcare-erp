@@ -2217,6 +2217,346 @@ class S {
       args: [],
     );
   }
+
+  /// `Consultation`
+  String get consultationDetailsTitle {
+    return Intl.message(
+      'Consultation',
+      name: 'consultationDetailsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Waiting for the pharmacist`
+  String get consultationPendingTitle {
+    return Intl.message(
+      'Waiting for the pharmacist',
+      name: 'consultationPendingTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{name} hasn't responded yet. You only pay after she accepts your request.`
+  String consultationPendingSubtitle(String name) {
+    return Intl.message(
+      '$name hasn\'t responded yet. You only pay after she accepts your request.',
+      name: 'consultationPendingSubtitle',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Time left to respond`
+  String get consultationTimeLeftToRespond {
+    return Intl.message(
+      'Time left to respond',
+      name: 'consultationTimeLeftToRespond',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{minutes} min`
+  String consultationMinutesRemaining(int minutes) {
+    return Intl.message(
+      '$minutes min',
+      name: 'consultationMinutesRemaining',
+      desc: '',
+      args: [minutes],
+    );
+  }
+
+  /// `Expires around`
+  String get consultationExpiresAround {
+    return Intl.message(
+      'Expires around',
+      name: 'consultationExpiresAround',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Approximate. The status changes only when the pharmacist responds or the request times out.`
+  String get consultationPendingNote {
+    return Intl.message(
+      'Approximate. The status changes only when the pharmacist responds or the request times out.',
+      name: 'consultationPendingNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your request was accepted`
+  String get consultationAcceptedTitle {
+    return Intl.message(
+      'Your request was accepted',
+      name: 'consultationAcceptedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Pay the agreed fee to open your chat with {name}.`
+  String consultationAcceptedSubtitle(String name) {
+    return Intl.message(
+      'Pay the agreed fee to open your chat with $name.',
+      name: 'consultationAcceptedSubtitle',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Agreed fee`
+  String get consultationAgreedFee {
+    return Intl.message(
+      'Agreed fee',
+      name: 'consultationAgreedFee',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Accepted`
+  String get consultationAcceptedLabel {
+    return Intl.message(
+      'Accepted',
+      name: 'consultationAcceptedLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Payment is needed to open the chat. It opens right after payment is confirmed.`
+  String get consultationAcceptedPaymentNote {
+    return Intl.message(
+      'Payment is needed to open the chat. It opens right after payment is confirmed.',
+      name: 'consultationAcceptedPaymentNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your request was rejected`
+  String get consultationRejectedTitle {
+    return Intl.message(
+      'Your request was rejected',
+      name: 'consultationRejectedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This consultation is closed and you were not charged. You can send a new request to another pharmacist.`
+  String get consultationRejectedSubtitle {
+    return Intl.message(
+      'This consultation is closed and you were not charged. You can send a new request to another pharmacist.',
+      name: 'consultationRejectedSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reason from the pharmacist`
+  String get consultationReasonFromPharmacist {
+    return Intl.message(
+      'Reason from the pharmacist',
+      name: 'consultationReasonFromPharmacist',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Shown as written by the pharmacist.`
+  String get consultationRejectedReasonFootnote {
+    return Intl.message(
+      'Shown as written by the pharmacist.',
+      name: 'consultationRejectedReasonFootnote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Requested`
+  String get consultationStepRequested {
+    return Intl.message(
+      'Requested',
+      name: 'consultationStepRequested',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Accepted`
+  String get consultationStepAccepted {
+    return Intl.message(
+      'Accepted',
+      name: 'consultationStepAccepted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Paid`
+  String get consultationStepPaid {
+    return Intl.message(
+      'Paid',
+      name: 'consultationStepPaid',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Chat`
+  String get consultationStepChat {
+    return Intl.message(
+      'Chat',
+      name: 'consultationStepChat',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Completed`
+  String get consultationStepCompleted {
+    return Intl.message(
+      'Completed',
+      name: 'consultationStepCompleted',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `TIMELINE`
+  String get consultationTimelineHeader {
+    return Intl.message(
+      'TIMELINE',
+      name: 'consultationTimelineHeader',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Rejected · final`
+  String get consultationTimelineRejectedFinal {
+    return Intl.message(
+      'Rejected · final',
+      name: 'consultationTimelineRejectedFinal',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Your complaint`
+  String get consultationYourComplaint {
+    return Intl.message(
+      'Your complaint',
+      name: 'consultationYourComplaint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clinical summary`
+  String get consultationClinicalSummary {
+    return Intl.message(
+      'Clinical summary',
+      name: 'consultationClinicalSummary',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Shared`
+  String get consultationClinicalSummaryShared {
+    return Intl.message(
+      'Shared',
+      name: 'consultationClinicalSummaryShared',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Not shared`
+  String get consultationClinicalSummaryNotShared {
+    return Intl.message(
+      'Not shared',
+      name: 'consultationClinicalSummaryNotShared',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reference`
+  String get consultationReference {
+    return Intl.message(
+      'Reference',
+      name: 'consultationReference',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Refresh`
+  String get consultationRefreshButton {
+    return Intl.message(
+      'Refresh',
+      name: 'consultationRefreshButton',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Updates automatically while this screen is open.`
+  String get consultationAutoUpdateFootnote {
+    return Intl.message(
+      'Updates automatically while this screen is open.',
+      name: 'consultationAutoUpdateFootnote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Continue to payment`
+  String get consultationContinueToPayment {
+    return Intl.message(
+      'Continue to payment',
+      name: 'consultationContinueToPayment',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Find another pharmacist`
+  String get consultationFindAnotherPharmacist {
+    return Intl.message(
+      'Find another pharmacist',
+      name: 'consultationFindAnotherPharmacist',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Back to home`
+  String get consultationBackToHome {
+    return Intl.message(
+      'Back to home',
+      name: 'consultationBackToHome',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clinical Pharmacy`
+  String get consultationDefaultSpecialization {
+    return Intl.message(
+      'Clinical Pharmacy',
+      name: 'consultationDefaultSpecialization',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<S> {

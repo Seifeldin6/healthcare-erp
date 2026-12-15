@@ -88,6 +88,12 @@ Future<void> setupGetIt() async {
   getIt.registerFactory<ConsultationsCubit>(
     () => ConsultationsCubit(getIt<GetConsultationsUseCase>()),
   );
+  getIt.registerLazySingleton<GetConsultationDetailsUseCase>(
+    () => GetConsultationDetailsUseCase(getIt<ConsultationsRepo>()),
+  );
+  getIt.registerFactory<ConsultationDetailsCubit>(
+    () => ConsultationDetailsCubit(getIt<GetConsultationDetailsUseCase>()),
+  );
 
   // Patient Profile Feature
   getIt.registerLazySingleton<PatientRemoteDataSource>(
@@ -107,25 +113,5 @@ Future<void> setupGetIt() async {
       getIt<GetPatientClinicalProfileUseCase>(),
       getIt<UpdateClinicalSummaryUseCase>(),
     ),
-  );
-
-  // Consultations Feature
-  getIt.registerLazySingleton<ConsultationApiService>(
-    () => ConsultationApiService(getIt<Dio>()),
-  );
-  getIt.registerLazySingleton<ConsultationsRepo>(
-    () => ConsultationsRepoImpl(getIt<ConsultationApiService>()),
-  );
-  getIt.registerLazySingleton<GetConsultationsUseCase>(
-    () => GetConsultationsUseCase(getIt<ConsultationsRepo>()),
-  );
-  getIt.registerFactory<ConsultationsCubit>(
-    () => ConsultationsCubit(getIt<GetConsultationsUseCase>()),
-  );
-  getIt.registerLazySingleton<GetConsultationDetailsUseCase>(
-    () => GetConsultationDetailsUseCase(getIt<ConsultationsRepo>()),
-  );
-  getIt.registerFactory<ConsultationDetailsCubit>(
-    () => ConsultationDetailsCubit(getIt<GetConsultationDetailsUseCase>()),
   );
 }

@@ -311,5 +311,60 @@
     },
     "consultationUnknownPharmacist": "Pharmacist",
     "consultationsEmptyTitle": "No consultations yet",
-    "consultationsEmptyFiltered": "No consultations in this filter"
+    "consultationsEmptyFiltered": "No consultations in this filter",
+    "consultationDetailsTitle": "Consultation",
+    "consultationPendingTitle": "Waiting for the pharmacist",
+    "consultationPendingSubtitle": "{name} hasn't responded yet. You only pay after she accepts your request.",
+    "@consultationPendingSubtitle": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationTimeLeftToRespond": "Time left to respond",
+    "consultationMinutesRemaining": "{minutes} min",
+    "@consultationMinutesRemaining": {
+        "placeholders": {
+            "minutes": {
+                "type": "int"
+            }
+        }
+    },
+    "consultationExpiresAround": "Expires around",
+    "consultationPendingNote": "Approximate. The status changes only when the pharmacist responds or the request times out.",
+    "consultationAcceptedTitle": "Your request was accepted",
+    "consultationAcceptedSubtitle": "Pay the agreed fee to open your chat with {name}.",
+    "@consultationAcceptedSubtitle": {
+        "placeholders": {
+            "name": {
+                "type": "String"
+            }
+        }
+    },
+    "consultationAgreedFee": "Agreed fee",
+    "consultationAcceptedLabel": "Accepted",
+    "consultationAcceptedPaymentNote": "Payment is needed to open the chat. It opens right after payment is confirmed.",
+    "consultationRejectedTitle": "Your request was rejected",
+    "consultationRejectedSubtitle": "This consultation is closed and you were not charged. You can send a new request to another pharmacist.",
+    "consultationReasonFromPharmacist": "Reason from the pharmacist",
+    "consultationRejectedReasonFootnote": "Shown as written by the pharmacist.",
+    "consultationStepRequested": "Requested",
+    "consultationStepAccepted": "Accepted",
+    "consultationStepPaid": "Paid",
+    "consultationStepChat": "Chat",
+    "consultationStepCompleted": "Completed",
+    "consultationTimelineHeader": "TIMELINE",
+    "consultationTimelineRejectedFinal": "Rejected · final",
+    "consultationYourComplaint": "Your complaint",
+    "consultationClinicalSummary": "Clinical summary",
+    "consultationClinicalSummaryShared": "Shared",
+    "consultationClinicalSummaryNotShared": "Not shared",
+    "consultationReference": "Reference",
+    "consultationRefreshButton": "Refresh",
+    "consultationAutoUpdateFootnote": "Updates automatically while this screen is open.",
+    "consultationContinueToPayment": "Continue to payment",
+    "consultationFindAnotherPharmacist": "Find another pharmacist",
+    "consultationBackToHome": "Back to home",
+    "consultationDefaultSpecialization": "Clinical Pharmacy"
 }

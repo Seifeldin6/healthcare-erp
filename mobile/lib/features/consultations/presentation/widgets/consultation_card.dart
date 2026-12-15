@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:healthcare_app/core/helpers/extensions.dart';
 import 'package:healthcare_app/core/helpers/initials_helper.dart';
+import 'package:healthcare_app/core/routing/routes.dart';
 import 'package:healthcare_app/core/theme/app_colors.dart';
 import 'package:healthcare_app/core/theme/app_text_styles.dart';
 import 'package:healthcare_app/features/consultations/domain/entities/consultation_entity.dart';
@@ -30,7 +32,6 @@ class ConsultationCard extends StatelessWidget {
 
     final apiName = consultation.consultantName?.trim() ?? '';
     final name = apiName.isEmpty ? s.consultationUnknownPharmacist : apiName;
-    // Keeps one colour per pharmacist.
     final colorSeed = consultation.consultantProfileId.codeUnits.fold(
       0,
       (sum, unit) => sum + unit,
@@ -42,97 +43,109 @@ class ConsultationCard extends StatelessWidget {
         consultation.status == ConsultationStatus.activeChat ||
         consultation.status == ConsultationStatus.completed;
 
-    return Container(
-      padding: EdgeInsetsDirectional.all(14.w),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(20.r),
+      child: InkWell(
         borderRadius: BorderRadius.circular(20.r),
-        border: Border.all(color: AppColors.navBorder),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: 22.r,
-            backgroundColor: avatarBackground,
-            child: Text(
-              InitialsHelper.getInitials(name),
-              style: AppTextStyles.label15InkBold.copyWith(
-                color: avatarForeground,
+        onTap: () {
+          context.pushNamed(
+            Routes.consultationDetailsScreen,
+            arguments: consultation.id,
+          );
+        },
+        child: Container(
+          padding: EdgeInsetsDirectional.all(14.w),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20.r),
+            border: Border.all(color: AppColors.navBorder),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 22.r,
+                backgroundColor: avatarBackground,
+                child: Text(
+                  InitialsHelper.getInitials(name),
+                  style: AppTextStyles.label15InkBold.copyWith(
+                    color: avatarForeground,
+                  ),
+                ),
               ),
-            ),
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.label15InkBold,
-                      ),
-                    ),
-                    if (requestedAt != null) ...[
-                      SizedBox(width: 8.w),
-                      Text(
-                        ConsultationFormatters.date(
-                          s,
-                          languageCode,
-                          requestedAt,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.label15InkBold,
+                          ),
                         ),
-                        style: AppTextStyles.caption12MutedRegular,
-                      ),
-                    ],
+                        if (requestedAt != null) ...[
+                          SizedBox(width: 8.w),
+                          Text(
+                            ConsultationFormatters.date(
+                              s,
+                              languageCode,
+                              requestedAt,
+                            ),
+                            style: AppTextStyles.caption12MutedRegular,
+                          ),
+                        ],
+                      ],
+                    ),
+                    Text(
+                      consultation.symptoms.replaceAll('\n', ' '),
+                      textDirection:
+                          Bidi.detectRtlDirectionality(consultation.symptoms)
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      textAlign: isRtl ? TextAlign.right : TextAlign.left,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.caption13BodyRegular,
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ConsultationStatusBadge(
+                              status: consultation.status,
+                              rawStatus: consultation.rawStatus,
+                            ),
+                          ),
+                        ),
+                        if (showPrice) ...[
+                          Text(
+                            ConsultationFormatters.price(s, consultation.fee),
+                            style: AppTextStyles.label15InkBold,
+                          ),
+                          SizedBox(width: 12.w),
+                        ],
+                        Icon(
+                          isRtl
+                              ? LucideIcons.chevronLeft
+                              : LucideIcons.chevronRight,
+                          size: 20.sp,
+                          color: AppColors.subtleMuted,
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-                Text(
-                  consultation.symptoms.replaceAll('\n', ' '),
-                  textDirection:
-                      Bidi.detectRtlDirectionality(consultation.symptoms)
-                      ? TextDirection.rtl
-                      : TextDirection.ltr,
-                  textAlign: isRtl ? TextAlign.right : TextAlign.left,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.caption13BodyRegular,
-                ),
-                SizedBox(height: 8.h),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: ConsultationStatusBadge(
-                          status: consultation.status,
-                          rawStatus: consultation.rawStatus,
-                        ),
-                      ),
-                    ),
-                    if (showPrice) ...[
-                      Text(
-                        ConsultationFormatters.price(s, consultation.fee),
-                        style: AppTextStyles.label15InkBold,
-                      ),
-                      SizedBox(width: 12.w),
-                    ],
-                    Icon(
-                      isRtl
-                          ? LucideIcons.chevronLeft
-                          : LucideIcons.chevronRight,
-                      size: 20.sp,
-                      color: AppColors.subtleMuted,
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
