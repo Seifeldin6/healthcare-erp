@@ -3,6 +3,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/app/store/authStore';
 import { ApiError } from '@/shared/api/errors';
+import { clearSessionNotice } from '@/shared/api/sessionNotice';
+import { clearDeviceKey, DEAD_DEVICE_KEY_CODES } from '@/shared/api/deviceKey';
 import { useToast } from '@/shared/components/toastContext';
 import {
   AccountInactiveError,
@@ -36,11 +38,25 @@ export function loginErrorKey(error: unknown): string {
         return 'auth.login.invalidCredentials';
       case 'SESSION_EXPIRED':
         return 'errors.unauthorized';
+      case 'DEVICE_KEY_INVALID':
+        return 'contractFixes.device.keyInvalid';
+      case 'DEVICE_REVOKED':
+        return 'contractFixes.device.revoked';
+      case 'DEVICE_TENANT_MISMATCH':
+        return 'contractFixes.device.tenantMismatch';
+      case 'DEVICE_NOT_FOR_SIGN_IN':
+        return 'contractFixes.device.notForSignIn';
+      case 'TENANT_DEACTIVATED':
+        return 'contractFixes.session.deactivated';
       case 'FORBIDDEN':
       case 'ACCOUNT_DEACTIVATED':
         // In the login flow a 403 has exactly one meaning per the contract:
         // the account exists but IsActive == false.
         return 'auth.login.accountInactive';
+      case 'TOO_MANY_REQUESTS':
+        // Auth rate limit (10 req/60s per IP): a friendly wait message,
+        // not a generic error.
+        return 'errors.tooManyRequests';
       case 'VALIDATION_ERROR':
         return 'errors.generic';
       default:
@@ -49,6 +65,7 @@ export function loginErrorKey(error: unknown): string {
     if (error.status === 0) return 'errors.network';
     if (error.status === 401) return 'auth.login.invalidCredentials';
     if (error.status === 403) return 'auth.login.accountInactive';
+    if (error.status === 429) return 'errors.tooManyRequests';
   }
   return 'errors.generic';
 }
@@ -71,9 +88,14 @@ export function useLogin() {
       // until Step 9 gives them a home). An explicit `from` still wins.
       const from =
         (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? '/app';
+      clearSessionNotice();
       navigate(from, { replace: true });
       useAuthStore.getState().setSession(session);
     },
-    onError: (error) => notify(t(loginErrorKey(error)), 'error'),
+    onError: (error) => {
+      // A stored device key the backend rejects can never work: forget it so the next sign-in goes through.
+      if (error instanceof ApiError && error.code && DEAD_DEVICE_KEY_CODES.has(error.code)) clearDeviceKey();
+      notify(t(loginErrorKey(error)), 'error');
+    },
   });
 }

@@ -104,4 +104,54 @@ describe('DataTable', () => {
       window.matchMedia = originalMatchMedia;
     }
   });
+  it('marks the selected row and inserts a group row when the key changes', async () => {
+    const grouped: Row[] = [
+      { id: 'a', name: 'أول', at: '2026-11-29T10:00:00Z' },
+      { id: 'b', name: 'ثاني', at: '2026-11-29T12:00:00Z' },
+      { id: 'c', name: 'ثالث', at: '2026-11-30T09:00:00Z' },
+    ];
+    renderWithProviders(
+      <DataTable
+        columns={columns}
+        rows={grouped}
+        getRowId={(r) => r.id}
+        selectedRowId="b"
+        groupRows={(r) => r.at.slice(0, 10)}
+        renderGroupLabel={(k) => `يوم ${k}`}
+      />,
+    );
+
+    const all = await screen.findAllByRole('row');
+    // header + 2 group rows + 3 data rows
+    expect(all).toHaveLength(6);
+    expect(screen.getByRole('columnheader', { name: 'يوم 2026-11-29' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'يوم 2026-11-30' })).toBeTruthy();
+    const selected = all.find((r) => r.getAttribute('aria-current') === 'true');
+    expect(selected?.textContent).toContain('ثاني');
+    expect(selected?.className).toContain('Mui-selected');
+  });
+
+  it('opens a clickable row from the keyboard', async () => {
+    const user = userEvent.setup();
+    const opened: string[] = [];
+    renderWithProviders(<DataTable columns={columns} rows={rows} getRowId={(r) => r.id} onRowClick={(r) => opened.push(r.id)} />);
+
+    const first = (await screen.findAllByRole('row'))[1]!;
+    first.focus();
+    await user.keyboard('{Enter}');
+    expect(opened).toEqual(['a']);
+  });
+
+  it('renders numeric columns with tabular figures', async () => {
+    renderWithProviders(
+      <DataTable
+        columns={[...columns, { id: 'n', header: 'العدد', numeric: true, render: (r) => (r.id === 'a' ? 7 : 1250) }]}
+        rows={rows}
+        getRowId={(r) => r.id}
+      />,
+    );
+
+    const cell = await screen.findByRole('cell', { name: '1250' });
+    expect(getComputedStyle(cell).fontVariantNumeric).toContain('tabular-nums');
+  });
 });

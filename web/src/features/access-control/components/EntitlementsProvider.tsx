@@ -23,7 +23,7 @@ function FullScreen({ children }: { children: ReactNode }) {
 }
 
 /**
- * Server state for GET /core/access/me/entitlements, owned by TanStack Query
+ * Server state for GET /core/me (profile + module access), owned by TanStack Query
  * (never copied into Zustand). Refetches on window focus so a subscription
  * change shows up without a manual reload. UX only — the backend enforces
  * real access on every request.
@@ -77,7 +77,10 @@ export function EntitlementsProvider({ children }: { children: ReactNode }) {
       refresh,
       check: (req) => evaluateAccess(data, role, req),
       hasModule: (m) => evaluateAccess(data, role, { module: m }).allowed,
+      moduleAccess: (m) => data?.moduleAccess?.[m] ?? (data?.modules.includes(m) ? 'Enabled' : 'NotEnabled'),
+      isReadOnly: (m) => data?.moduleAccess?.[m] === 'ReadOnly',
       can: (p) => evaluateAccess(data, role, { permission: p }).allowed,
+      profile: data?.profile ?? null,
     };
   }, [query.data, query.isError, status, role, refresh]);
 

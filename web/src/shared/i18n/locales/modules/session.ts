@@ -1,0 +1,83 @@
+/** Session, branch, legal-acceptance and module-status strings. */
+export const sessionLocale = {
+  en: {
+    branch: {
+      label: 'Branch',
+      none: 'No branch selected',
+      choose: 'Choose branch',
+      switchTitle: 'Switch branch',
+      selectTitle: 'Choose your branch',
+      selectBody: 'Your organization works in branches. Choose the branch you are working in now — bookings, queues and the cash drawer follow it.',
+      empty: 'No active branches were found for your organization.',
+      switched: 'You are now working in {{name}}.',
+      current: 'Current',
+      errors: {
+        notFound: 'That branch is no longer available.',
+        deviceLocked: 'This device is registered to a branch. Ask the administrator to move the device.',
+        forbidden: 'Only organization staff work in a branch.',
+      },
+    },
+    legal: {
+      title: 'Documents to accept',
+      body: 'Before new activity you need to accept the current version of the following documents.',
+      view: 'Read',
+      hide: 'Hide',
+      agree: 'I have read and accept these documents',
+      accept: 'Accept',
+      later: 'Later',
+      accepted: 'Thank you — the documents were accepted.',
+      loadingText: 'Loading the document…',
+      placeholder: 'Draft text published for development.',
+      requiredFor: { NewActivity: 'Required for new activity', ConsultationRequest: 'Required for consultation requests' },
+    },
+    modules: {
+      readOnlyTitle: 'Read-only access',
+      readOnlyBody: 'The subscription for {{modules}} is inactive or expired. You can view records, but new activity is blocked until it is renewed.',
+      names: { consultation: 'Consultations', hospitalBookings: 'Hospital bookings', inpatient: 'Inpatient' },
+    },
+    profile: {
+      tenant: 'Organization',
+      branch: 'Branch',
+    },
+  },
+  ar: {
+    branch: {
+      label: 'الفرع',
+      none: 'لم يتم اختيار فرع',
+      choose: 'اختيار الفرع',
+      switchTitle: 'تبديل الفرع',
+      selectTitle: 'اختر الفرع الذي تعمل به',
+      selectBody: 'مؤسستك تعمل بفروع. اختر الفرع الذي تعمل فيه الآن — الحجوزات والطوابير والخزينة تتبعه.',
+      empty: 'لا توجد فروع نشطة لمؤسستك.',
+      switched: 'أنت الآن تعمل في {{name}}.',
+      current: 'الحالي',
+      errors: {
+        notFound: 'هذا الفرع لم يعد متاحًا.',
+        deviceLocked: 'هذا الجهاز مسجّل على فرع محدد. اطلب من المدير نقل الجهاز.',
+        forbidden: 'العمل بالفروع متاح لموظفي المؤسسة فقط.',
+      },
+    },
+    legal: {
+      title: 'مستندات بانتظار الموافقة',
+      body: 'قبل أي نشاط جديد يجب الموافقة على الإصدار الحالي من المستندات التالية.',
+      view: 'قراءة',
+      hide: 'إخفاء',
+      agree: 'قرأت هذه المستندات وأوافق عليها',
+      accept: 'موافقة',
+      later: 'لاحقًا',
+      accepted: 'شكرًا — تم تسجيل الموافقة على المستندات.',
+      loadingText: 'جارٍ تحميل المستند…',
+      placeholder: 'نص مبدئي منشور لبيئة التطوير.',
+      requiredFor: { NewActivity: 'مطلوب لأي نشاط جديد', ConsultationRequest: 'مطلوب لطلبات الاستشارة' },
+    },
+    modules: {
+      readOnlyTitle: 'وصول للقراءة فقط',
+      readOnlyBody: 'اشتراك {{modules}} غير نشط أو منتهي. يمكنك عرض السجلات، لكن أي نشاط جديد موقوف حتى التجديد.',
+      names: { consultation: 'الاستشارات', hospitalBookings: 'حجوزات المستشفى', inpatient: 'الأقسام الداخلية' },
+    },
+    profile: {
+      tenant: 'المؤسسة',
+      branch: 'الفرع',
+    },
+  },
+} as const;

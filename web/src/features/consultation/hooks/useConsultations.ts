@@ -2,15 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/errors';
 import { useToast } from '@/shared/components/toastContext';
-import { consultationKeys } from '../api/pharmacistApi';
+import { consultationKeys } from '../api/consultantApi';
 import {
   consultationApi,
   resolveListQuery,
   type ConsultationListQuery,
-  type RedFlagReviewDecision,
 } from '../api/consultationApi';
 import { herbApi, resolveHerbQuery, type HerbListQuery } from '../api/herbApi';
-import { prescriptionApi, type IssueHerbalPrescriptionRequest } from '../api/prescriptionApi';
+import { prescriptionApi, type IssuePrescriptionRequest } from '../api/prescriptionApi';
 import {
   videoApi,
   type StartVideoResponse,
@@ -63,11 +62,15 @@ function useInvalidateConsultation() {
  * the consultation to Expired AND saves before returning 409). So a 409
  * invalidates list + detail just like a success — otherwise the UI keeps
  * showing the stale status. Other errors only toast.
+ *
+ * `mapError` (optional) turns a known error into a localized toast
+ * instead of the raw server text — used by cancel, whose 409s have
+ * distinct meanings (already cancelled / completed / wrong status).
  */
 function useConsultationMutation<TInput extends { id: string }>(
   run: (input: TInput) => Promise<unknown>,
   toastKey: string,
-  opts?: { onSuccess?: () => void },
+  opts?: { onSuccess?: () => void; mapError?: (e: unknown) => string | null },
 ) {
   const invalidate = useInvalidateConsultation();
   const { notify } = useToast();
@@ -85,7 +88,8 @@ function useConsultationMutation<TInput extends { id: string }>(
     },
     onError: (e, input) => {
       if (e instanceof ApiError && e.status === 409) invalidate(input.id);
-      notify(e instanceof Error ? e.message : t('errors.generic'), 'error');
+      const mappedKey = opts?.mapError?.(e);
+      notify(mappedKey ? t(mappedKey) : e instanceof Error ? e.message : t('errors.generic'), 'error');
     },
   });
 }
@@ -107,18 +111,31 @@ export function useRejectConsultation(opts?: { onSuccess?: () => void }) {
 }
 
 /**
- * POST /{id}/red-flag-review (guide §3.6, BACKEND_FIXES.md #6) —
- * assigned pharmacist only, Pending + unreviewed flag only (the server
- * 409s otherwise, and a 409 invalidates list + detail like accept/reject
- * — see useConsultationMutation). `Cleared` unblocks accept/prescribe;
- * `EmergencyReferral` rejects the consultation.
+ * Cancel 409s, by backend code (repo backend 679a664): the generic
+ * 409 handler above already invalidates list + detail (so the page
+ * shows the true status), and this maps the code to a friendly message.
  */
-export function useReviewRedFlag(opts?: { onSuccess?: () => void }) {
+export function cancelErrorKey(e: unknown): string | null {
+  if (e instanceof ApiError && e.status === 409) {
+    if (e.code === 'ALREADY_CANCELLED') return 'consultation.cancel.alreadyCancelled';
+    if (e.code === 'CANNOT_CANCEL_COMPLETED') return 'consultation.cancel.cannotCancelCompleted';
+    if (e.code === 'INVALID_STATUS_TRANSITION') return 'consultation.cancel.invalidStatus';
+  }
+  return null;
+}
+
+/**
+ * POST /{id}/cancel — assigned pharmacist only, from any non-terminal
+ * status (Pending, PendingApproval, AcceptedAwaitingPayment, Confirmed,
+ * ActiveChat, InVideoCall). The detail page shows the Cancelled state
+ * + reason afterwards (the DTO carries `cancellationReason` /
+ * `cancelledAtUtc`).
+ */
+export function useCancelConsultation(opts?: { onSuccess?: () => void }) {
   return useConsultationMutation(
-    ({ id, decision, notes }: { id: string; decision: RedFlagReviewDecision; notes?: string | null }) =>
-      consultationApi.reviewRedFlag(id, decision, notes),
-    'consultation.toast.redFlagReviewed',
-    opts,
+    ({ id, reason }: { id: string; reason: string }) => consultationApi.cancelConsultation(id, reason),
+    'consultation.toast.cancelled',
+    { ...opts, mapError: cancelErrorKey },
   );
 }
 
@@ -169,7 +186,7 @@ function useVideoMutation<TResult>(
   });
 }
 
-/** POST /{id}/start-video — pharmacist only, from ActiveChat. Returns the pharmacist's token. */
+/** POST /{id}/start-video — pharmacist only, from ActiveChat or Confirmed. Returns the pharmacist's token. */
 export function useStartVideo(opts?: { onSuccess?: (result: StartVideoResponse) => void }) {
   return useVideoMutation<StartVideoResponse>(
     (id) => videoApi.startVideo(id),
@@ -193,16 +210,16 @@ export function useEndVideo(opts?: { onSuccess?: () => void }) {
 }
 
 /**
- * POST /{id}/herbal-prescription — assigned pharmacist only, in
- * ActiveChat / InVideoCall, gated on `consultation.case.manage` (the
+ * POST /{id}/prescriptions — assigned pharmacist only, in ActiveChat /
+ * InVideoCall / Confirmed, gated on `consultation.case.manage` (the
  * detail page hides the button otherwise). Success closes the chat and
  * completes the consultation — the detail refetch shows the prescription
  * summary and the chat composer locks (live, via PrescriptionIssued).
  */
 export function useIssuePrescription(opts?: { onSuccess?: () => void }) {
   return useConsultationMutation(
-    ({ id, request }: { id: string; request: IssueHerbalPrescriptionRequest }) =>
-      prescriptionApi.issueHerbalPrescription(id, request),
+    ({ id, request }: { id: string; request: IssuePrescriptionRequest }) =>
+      prescriptionApi.issuePrescription(id, request),
     'consultation.toast.prescriptionIssued',
     opts,
   );

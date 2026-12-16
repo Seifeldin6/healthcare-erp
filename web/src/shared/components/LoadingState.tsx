@@ -6,12 +6,13 @@ interface LoadingStateProps {
   minHeight?: number | string;
 }
 
+/** A load in progress: a small spinner and "Loading…", announced politely. */
 export function LoadingState({ label, minHeight = 240 }: LoadingStateProps) {
   const { t } = useTranslation();
   return (
-    <Box role="status" aria-live="polite" sx={{ minHeight, display: 'grid', placeItems: 'center', gap: 1.5, alignContent: 'center' }}>
-      <CircularProgress size={28} />
-      <Typography variant="body2" color="text.secondary">
+    <Box role="status" aria-live="polite" sx={{ minHeight, display: 'grid', placeItems: 'center', gap: 1.25, alignContent: 'center' }}>
+      <CircularProgress size={22} thickness={4.5} aria-hidden />
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {label ?? t('common.loading')}
       </Typography>
     </Box>

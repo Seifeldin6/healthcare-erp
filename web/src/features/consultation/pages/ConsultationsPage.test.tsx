@@ -39,7 +39,7 @@ function consultation(overrides: Partial<ConsultationResponse> = {}): Consultati
   return {
     id: 'c1',
     patientId: '44444444-4444-4444-4444-444444444444',
-    pharmacistProfileId: '55555555-5555-5555-5555-555555555555',
+    consultantProfileId: '55555555-5555-5555-5555-555555555555',
     tenantId: '11111111-1111-1111-1111-111111111111',
     agreedFeeAmount: 150,
     chiefComplaintAndSymptoms: 'صداع مستمر من أسبوع',
@@ -84,15 +84,34 @@ describe('ConsultationsPage', () => {
     await screen.findByText('صداع مستمر من أسبوع');
 
     // The initial fetch has no status param.
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
       query: { pageNumber: 1, pageSize: 20, status: undefined },
     });
 
     await user.click(screen.getByRole('button', { name: 'بانتظار القبول' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
         query: { pageNumber: 1, pageSize: 20, status: 'Pending' },
+      }),
+    );
+  });
+
+  it('the new statuses (PendingApproval / Confirmed / Cancelled) are real filter chips', async () => {
+    const user = userEvent.setup();
+    mockApiFetch.mockResolvedValue(page([consultation()]));
+    renderList(pharmacistEnt, 'Pharmacist');
+
+    await screen.findByText('صداع مستمر من أسبوع');
+    expect(screen.getByRole('button', { name: 'بانتظار الموافقة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'مؤكدة' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ملغاة' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'مؤكدة' }));
+
+    await waitFor(() =>
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
+        query: { pageNumber: 1, pageSize: 20, status: 'Confirmed' },
       }),
     );
   });
@@ -117,7 +136,7 @@ describe('ConsultationsPage', () => {
     await user.click(screen.getByRole('button', { name: 'التالية' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
         query: { pageNumber: 2, pageSize: 20, status: undefined },
       }),
     );
@@ -244,8 +263,8 @@ describe('ConsultationsPage', () => {
     mockApiFetch.mockRejectedValue(new ApiError(404, 'Pharmacist profile not found.'));
     renderList(pharmacistEnt, 'Pharmacist');
 
-    expect(await screen.findByText(/معندكش ملف صيدلي لسه/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'إنشاء ملف الصيدلي' })).toBeTruthy();
+    expect(await screen.findByText(/معندكش ملف استشاري\/صيدلي لسه/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'إنشاء ملف الاستشاري/صيدلي' })).toBeTruthy();
   });
 
   it('a server error shows the error state with retry', async () => {

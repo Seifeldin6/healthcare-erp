@@ -18,14 +18,29 @@ import { useUiStore } from '@/app/store/uiStore';
 import {
   resolveListQuery,
   type ConsultationDetailResponse,
-  type ConsultationResponse,
   type PatientClinicalSummaryDetailResponse,
+  type PrescriptionItemDto,
 } from '../api/consultationApi';
 import type { HerbResponse } from '../api/herbApi';
-import { consultationKeys } from '../api/pharmacistApi';
+import type { AttachmentResponse } from '../api/chatApi';
+import { consultExtraLocale } from '@/shared/i18n/locales/modules/consultExtra';
+import { saveBlob } from '@/features/reports/api/reportsApi';
+import { consultationKeys } from '../api/consultantApi';
 import { ConsultationDetailPage } from './ConsultationDetailPage';
 
 vi.mock('@/shared/api/client', () => ({ apiFetch: vi.fn() }));
+
+// Only the file-save side effect is replaced; the rest of the module is real.
+vi.mock('@/features/reports/api/reportsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/reports/api/reportsApi')>()),
+  saveBlob: vi.fn(),
+}));
+
+// The consultExtra strings are registered by the app's locale index; add
+// them here too (without overwriting) so the Files tab renders real Arabic
+// text whether or not the module is registered yet.
+i18n.addResourceBundle('ar', 'translation', { consultExtra: consultExtraLocale.ar }, true, false);
+i18n.addResourceBundle('en', 'translation', { consultExtra: consultExtraLocale.en }, true, false);
 
 // The real SignalR service is never started in jsdom — the ChatPanel
 // tests (ChatPanel.test.tsx) drive the fake service; here it just needs
@@ -67,7 +82,7 @@ function detail(overrides: Partial<ConsultationDetailResponse> = {}): Consultati
     consultation: {
       id: CONSULTATION_ID,
       patientId: PATIENT_ID,
-      pharmacistProfileId: '55555555-5555-5555-5555-555555555555',
+      consultantProfileId: '55555555-5555-5555-5555-555555555555',
       tenantId: '11111111-1111-1111-1111-111111111111',
       agreedFeeAmount: 150,
       chiefComplaintAndSymptoms: 'صداع مستمر من أسبوع',
@@ -183,7 +198,7 @@ describe('ConsultationDetailPage — accept / reject', () => {
     await user.click(within(dialog).getByRole('button', { name: 'قبول' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/accept', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/accept', {
         method: 'POST',
         body: { fee: 0 },
       }),
@@ -227,7 +242,7 @@ describe('ConsultationDetailPage — accept / reject', () => {
     await user.click(within(dialog).getByRole('button', { name: 'رفض' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/reject', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/reject', {
         method: 'POST',
         body: { rejectionReason: 'خارج تخصصي.' },
       }),
@@ -353,8 +368,8 @@ describe('ConsultationDetailPage — clinical summary', () => {
   });
 });
 
-describe('ConsultationDetailPage — old-style tabs (overview / recommendation)', () => {
-  it('there are only two tabs, overview by default — no conversation tab, no video button anywhere on the detail page', async () => {
+describe('ConsultationDetailPage — tabs (overview / recommendation / files)', () => {
+  it('a pharmacist gets overview, recommendation and files, overview by default — no conversation tab, no video button anywhere on the detail page', async () => {
     const user = userEvent.setup();
     mockApiFetch.mockResolvedValue(
       detail({
@@ -372,13 +387,15 @@ describe('ConsultationDetailPage — old-style tabs (overview / recommendation)'
     expect(within(bar).queryByRole('button', { name: 'الانضمام للمكالمة' })).toBeNull();
     expect(within(bar).getByText('استشارة c1')).toBeTruthy();
 
-    // Two tabs, overview by default: the consultation info (complaint)
-    // is in the overview, and there is no conversation tab at all —
-    // the chat (and its video start) lives on the Messages page only.
+    // Three tabs, overview by default: the consultation info (complaint)
+    // is in the overview, the files tab lists the chat attachments, and
+    // there is no conversation tab at all — the chat (and its video
+    // start) lives on the Messages page only.
     expect(screen.getByRole('tab', { name: 'نظرة عامة' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'التوصية' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'الملفات' })).toBeTruthy();
     expect(screen.queryByRole('tab', { name: 'المحادثة' })).toBeNull();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     expect(screen.getByText('صداع مستمر من أسبوع')).toBeTruthy();
     expect(screen.queryByTestId('detail-chat-card')).toBeNull();
     expect(screen.queryByRole('button', { name: 'بدء مكالمة فيديو' })).toBeNull();
@@ -430,12 +447,12 @@ describe('ConsultationDetailPage — old-style tabs (overview / recommendation)'
           id: 'rx1',
           prescriptionNumber: 'RX-1',
           clinicalDiagnosisSummary: 'صداع مزمن',
-          prescribedHerbsJson: '[]',
-          drugHerbInteractionWarnings: null,
+          interactionWarnings: null,
           dietaryAndLifestyleInstructions: null,
           durationDays: 7,
           pdfDocumentUrl: null,
           issuedAtUtc: '2026-11-30T12:00:00Z',
+          items: [],
         },
       }),
     );
@@ -523,7 +540,7 @@ describe('ConsultationDetailPage — video / prescription', () => {
     expect(screen.getByText('600 ثانية')).toBeTruthy();
   });
 
-  it('parses the prescribed herbs JSON string into a list', async () => {
+  it('renders the prescription items[] directly — Herb and Medication rows with the free-text duration', async () => {
     const user = userEvent.setup();
     mockApiFetch.mockResolvedValue(
       detail({
@@ -532,13 +549,33 @@ describe('ConsultationDetailPage — video / prescription', () => {
           id: 'rx1',
           prescriptionNumber: 'RX-1',
           clinicalDiagnosisSummary: 'صداع مزمن',
-          prescribedHerbsJson:
-            '[{"herbId":"h1","herbName":"Ginger","dosage":"1 tsp","preparationInstructions":null,"frequency":"twice daily","durationDays":7}]',
-          drugHerbInteractionWarnings: null,
+          interactionWarnings: null,
           dietaryAndLifestyleInstructions: null,
           durationDays: 7,
           pdfDocumentUrl: null,
           issuedAtUtc: '2026-11-30T12:00:00Z',
+          items: [
+            {
+              id: 'i1',
+              itemType: 'Herb',
+              herbId: 'h1',
+              name: 'Ginger',
+              dosage: '1 tsp',
+              frequency: 'twice daily',
+              duration: '7 days',
+              instructions: 'Boil in water',
+            },
+            {
+              id: 'i2',
+              itemType: 'Medication',
+              herbId: null,
+              name: 'Paracetamol 500mg',
+              dosage: '1 tablet',
+              frequency: null,
+              duration: '5 days',
+              instructions: 'After meals',
+            },
+          ],
         },
       }),
     );
@@ -547,14 +584,16 @@ describe('ConsultationDetailPage — video / prescription', () => {
     await screen.findByText('صداع مستمر من أسبوع');
     await user.click(screen.getByRole('tab', { name: 'التوصية' }));
 
-    expect(await screen.findByText(/Ginger · 1 tsp · twice daily · 7 يوم/)).toBeTruthy();
+    expect(await screen.findByText(/Ginger · 1 tsp · twice daily · 7 days/)).toBeTruthy();
+    expect(screen.getByText(/Paracetamol 500mg · 1 tablet · 5 days/)).toBeTruthy();
     expect(screen.getByText('RX-1')).toBeTruthy();
+    // No JSON string is ever parsed or shown here.
+    expect(screen.queryByText(/"itemType"/)).toBeNull();
   });
 
-  it('parses PascalCase prescribed-herbs JSON from the backend into a list', async () => {
-    // Live value from RX-20261130-70263328 (2026-11-30): the backend stores
-    // prescribedHerbsJson with PascalCase keys, which used to render as a
-    // raw JSON string on the detail page.
+  it('renders the stored RX-20261130-70263328 herb from items[]', async () => {
+    // Live value from RX-20261130-70263328 (2026-11-30), in the new
+    // unified shape: a Herb item with the catalog ginger id.
     const user = userEvent.setup();
     mockApiFetch.mockResolvedValue(
       detail({
@@ -563,13 +602,23 @@ describe('ConsultationDetailPage — video / prescription', () => {
           id: 'rx1',
           prescriptionNumber: 'RX-20261130-70263328',
           clinicalDiagnosisSummary: null,
-          prescribedHerbsJson:
-            '[{"Dosage": "4", "HerbId": "7d40887b-010a-4736-9b43-f8e721cf9fd1", "HerbName": "زنجبيل", "Frequency": null, "DurationDays": null, "PreparationInstructions": "nj"}]',
-          drugHerbInteractionWarnings: null,
+          interactionWarnings: null,
           dietaryAndLifestyleInstructions: null,
           durationDays: 30,
           pdfDocumentUrl: null,
           issuedAtUtc: '2026-11-30T12:00:00Z',
+          items: [
+            {
+              id: 'i1',
+              itemType: 'Herb',
+              herbId: '7d40887b-010a-4736-9b43-f8e721cf9fd1',
+              name: 'زنجبيل',
+              dosage: '4',
+              frequency: null,
+              duration: null,
+              instructions: 'nj',
+            },
+          ],
         },
       }),
     );
@@ -579,10 +628,10 @@ describe('ConsultationDetailPage — video / prescription', () => {
     await user.click(screen.getByRole('tab', { name: 'التوصية' }));
 
     expect(await screen.findByText('زنجبيل · 4')).toBeTruthy();
-    expect(screen.queryByText(/"HerbName"/)).toBeNull();
+    expect(screen.queryByText(/"herbId"/)).toBeNull();
   });
 
-  it('malformed prescribed-herbs JSON renders the raw string instead of crashing', async () => {
+  it('an empty items list renders as "none", never blank', async () => {
     const user = userEvent.setup();
     mockApiFetch.mockResolvedValue(
       detail({
@@ -591,12 +640,12 @@ describe('ConsultationDetailPage — video / prescription', () => {
           id: 'rx1',
           prescriptionNumber: 'RX-1',
           clinicalDiagnosisSummary: null,
-          prescribedHerbsJson: '{not json',
-          drugHerbInteractionWarnings: null,
+          interactionWarnings: null,
           dietaryAndLifestyleInstructions: null,
           durationDays: 7,
           pdfDocumentUrl: null,
           issuedAtUtc: '2026-11-30T12:00:00Z',
+          items: [],
         },
       }),
     );
@@ -605,7 +654,7 @@ describe('ConsultationDetailPage — video / prescription', () => {
     await screen.findByText('صداع مستمر من أسبوع');
     await user.click(screen.getByRole('tab', { name: 'التوصية' }));
 
-    expect(await screen.findByText('{not json')).toBeTruthy();
+    expect(await screen.findByText('لا يوجد')).toBeTruthy();
   });
 
   it('a missing consultation shows the error state with retry', async () => {
@@ -617,10 +666,11 @@ describe('ConsultationDetailPage — video / prescription', () => {
 });
 
 describe('ConsultationDetailPage — overview layout, patient card & video labels', () => {
-  // The EXACT active-prescriptions string from the live screenshot
-  // (RX-20261130-70263328) + the live patient (seeder values).
+  // The active-prescriptions string from the live screenshot
+  // (RX-20261130-70263328) + the live patient (seeder values),
+  // in the NEW unified shape (`Items`, not the old `Herbs` array).
   const screenshotHerbs =
-    '[{"Herbs":[{"Dosage":"4","HerbId":"7d40887b-010a-4736-9b43-f8e721cf9fd1","HerbName":"زنجبيل","Frequency":null,"DurationDays":null,"PreparationInstructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","PharmacistProfileId":"55555555-5555-5555-5555-555555555555"}]';
+    '[{"Items":[{"ItemType":"Herb","Dosage":"4","HerbId":"7d40887b-010a-4736-9b43-f8e721cf9fd1","Name":"زنجبيل","Frequency":null,"Duration":null,"Instructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","ConsultantProfileId":"55555555-5555-5555-5555-555555555555"}]';
 
   function liveSummary(): PatientClinicalSummaryDetailResponse {
     const base = summary();
@@ -675,12 +725,12 @@ describe('ConsultationDetailPage — overview layout, patient card & video label
             id: 'rx1',
             prescriptionNumber: 'RX-20261130-70263328',
             clinicalDiagnosisSummary: 'صداع مزمن',
-            prescribedHerbsJson: '[]',
-            drugHerbInteractionWarnings: null,
+            interactionWarnings: null,
             dietaryAndLifestyleInstructions: null,
             durationDays: 30,
             pdfDocumentUrl: null,
             issuedAtUtc: '2026-11-30T12:00:00Z',
+            items: [],
           },
         }),
       );
@@ -823,130 +873,159 @@ describe('ConsultationDetailPage — intake (BACKEND_FIXES.md #6)', () => {
   });
 });
 
-describe('ConsultationDetailPage — red flags (BACKEND_FIXES.md #6)', () => {
-  const flagged = (overrides: Partial<ConsultationResponse> = {}) =>
-    detail({
-      consultation: {
-        ...detail().consultation,
-        hasRedFlags: true,
-        redFlags: ['chest-pain'],
-        redFlagDetectedAtUtc: '2026-11-30T10:05:00Z',
-        regulatoryReportReference: 'RPT-20261130-0001',
-        ...overrides,
-      },
-    });
-
-  it('an unreviewed flag shows the banner with Arabic rule labels, detected time and report reference — and Accept is disabled while Reject stays open', async () => {
-    mockApiFetch.mockResolvedValue(flagged());
-    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
-
-    const banner = await screen.findByTestId('red-flag-banner');
-    expect(within(banner).getByText('علامة حمراء — أعراض طارئة')).toBeTruthy();
-    expect(within(banner).getByText('ألم في الصدر')).toBeTruthy();
-    // Label + value share one <p> ("مرجع البلاغ التنظيمي: RPT-…"), so match by regex.
-    expect(within(banner).getByText(/RPT-20261130-0001/)).toBeTruthy();
-    expect(within(banner).getByText(/تم الرصد في/)).toBeTruthy();
-    expect(
-      within(banner).getByText(/الاستشارة دي محتاجة مراجعة قبل القبول أو إصدار الوصفة/),
-    ).toBeTruthy();
-    expect(within(banner).getByRole('button', { name: 'مراجعة العلامة الحمراء' })).toBeTruthy();
-
-    // The server 409s an accept while the flag is unreviewed, so the
-    // button is disabled; rejecting a flagged case stays possible.
-    expect((screen.getByRole('button', { name: 'قبول' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByRole('button', { name: 'رفض' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('reviewing Cleared sends exactly { decision, notes } and toasts', async () => {
-    const user = userEvent.setup();
-    mockApiFetch.mockImplementation((path: string) =>
-      path.includes('/red-flag-review')
-        ? Promise.resolve({
-            ...flagged().consultation,
-            hasRedFlags: true,
-            redFlagReviewedAtUtc: '2026-11-30T11:00:00Z',
-            redFlagReviewDecision: 'Cleared',
-          })
-        : Promise.resolve(flagged()),
-    );
-    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
-
-    await user.click(await screen.findByRole('button', { name: 'مراجعة العلامة الحمراء' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText(/ملاحظات المراجعة/), 'أُعيد التقييم — غير قلبي.');
-    await user.click(within(dialog).getByRole('button', { name: 'تأكيد المراجعة' }));
-
-    await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/red-flag-review', {
-        method: 'POST',
-        body: { decision: 'Cleared', notes: 'أُعيد التقييم — غير قلبي.' },
-      }),
-    );
-    expect(await screen.findByText('تمت مراجعة العلامة الحمراء')).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('reviewing EmergencyReferral sends that decision with notes: null when empty', async () => {
-    const user = userEvent.setup();
-    mockApiFetch.mockImplementation((path: string) =>
-      path.includes('/red-flag-review')
-        ? Promise.resolve({
-            ...flagged().consultation,
-            status: 'Rejected',
-            hasRedFlags: true,
-            redFlagReviewedAtUtc: '2026-11-30T11:00:00Z',
-            redFlagReviewDecision: 'EmergencyReferral',
-          })
-        : Promise.resolve(flagged()),
-    );
-    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
-
-    await user.click(await screen.findByRole('button', { name: 'مراجعة العلامة الحمراء' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: 'تحويل طارئ' }));
-    await user.click(within(dialog).getByRole('button', { name: 'تأكيد المراجعة' }));
-
-    await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/red-flag-review', {
-        method: 'POST',
-        body: { decision: 'EmergencyReferral', notes: null },
-      }),
-    );
-    expect(await screen.findByText('تمت مراجعة العلامة الحمراء')).toBeTruthy();
-  });
-
-  it('a reviewed flag keeps the banner with the decision and time, hides the review button, and re-enables Accept', async () => {
-    mockApiFetch.mockResolvedValue(
-      flagged({
-        redFlagReviewedAtUtc: '2026-11-30T11:00:00Z',
-        redFlagReviewDecision: 'Cleared',
-      }),
-    );
-    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
-
-    const banner = await screen.findByTestId('red-flag-banner');
-    expect(within(banner).getByText('ألم في الصدر')).toBeTruthy();
-    expect(within(banner).getByText(/تمت المراجعة في/)).toBeTruthy();
-    expect(within(banner).getByText(/تمت المراجعة: لا خطر — يمكن المتابعة/)).toBeTruthy();
-    expect(within(banner).queryByRole('button', { name: 'مراجعة العلامة الحمراء' })).toBeNull();
-    expect(within(banner).queryByText('الاستشارة دي محتاجة مراجعة قبل القبول أو إصدار الوصفة.')).toBeNull();
-    expect((screen.getByRole('button', { name: 'قبول' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
-  it('no banner at all when the consultation was never flagged', async () => {
+describe('ConsultationDetailPage — no red-flag review (the backend has none)', () => {
+  it('shows no red-flag banner or review action, and never gates Accept on a red flag', async () => {
     mockApiFetch.mockResolvedValue(detail());
     renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
 
     await screen.findByText('صداع مستمر من أسبوع');
     expect(screen.queryByTestId('red-flag-banner')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'مراجعة العلامة الحمراء' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'قبول' }) as HTMLButtonElement).disabled).toBe(false);
+    // POST /consultations/{id}/red-flag-review does not exist — never called.
+    expect(mockApiFetch.mock.calls.some(([path]) => String(path).includes('red-flag'))).toBe(false);
+  });
+});
+
+describe('ConsultationDetailPage — files tab (GET /consultations/{id}/attachments)', () => {
+  function attachment(overrides: Partial<AttachmentResponse['file']> = {}, ready = true): AttachmentResponse {
+    const id = overrides.id ?? 'f1';
+    return {
+      attachmentUrl: `/api/v1/consultations/${CONSULTATION_ID}/attachments/${id}`,
+      file: {
+        id,
+        scopeType: 'consultation',
+        scopeId: CONSULTATION_ID,
+        uploadedByUserId: 'u1',
+        kind: 'Pdf',
+        fileName: 'lab-results.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 1536,
+        status: 'Ready',
+        rejectionCode: null,
+        durationSeconds: null,
+        width: null,
+        height: null,
+        hasThumbnail: false,
+        hasPreview: false,
+        createdAtUtc: '2026-11-30T11:00:00Z',
+        readyAtUtc: '2026-11-30T11:00:05Z',
+        ...overrides,
+      },
+      links: ready
+        ? { url: 'https://storage.test/list-link', thumbnailUrl: null, previewUrl: null, expiresAtUtc: '2026-11-30T11:05:00Z' }
+        : null,
+    };
+  }
+
+  const filesPage = (items: AttachmentResponse[]) => ({
+    items,
+    totalCount: items.length,
+    pageNumber: 1,
+    pageSize: 20,
+    totalPages: items.length ? 1 : 0,
   });
 
-  it('an unknown rule code renders raw instead of crashing', async () => {
-    mockApiFetch.mockResolvedValue(flagged({ redFlags: ['some-new-rule'] }));
+  function mockWithFiles(items: AttachmentResponse[]) {
+    mockApiFetch.mockImplementation((path: string) => {
+      if (path === `/consultations/${CONSULTATION_ID}`) return Promise.resolve(detail());
+      if (path === `/consultations/${CONSULTATION_ID}/attachments`) return Promise.resolve(filesPage(items));
+      if (path === `/consultations/${CONSULTATION_ID}/attachments/f1`) {
+        return Promise.resolve({
+          ...attachment(),
+          links: { url: 'https://storage.test/fresh-link', thumbnailUrl: null, previewUrl: null, expiresAtUtc: '2026-11-30T11:10:00Z' },
+        });
+      }
+      return Promise.resolve({ items: [], totalCount: 0, pageNumber: 1, pageSize: 50, totalPages: 0 });
+    });
+  }
+
+  it('lists the files only once the tab is opened, with localized type, size and status', async () => {
+    const user = userEvent.setup();
+    mockWithFiles([
+      attachment(),
+      attachment({ id: 'f2', kind: 'Image', fileName: 'rash.jpg', contentType: 'image/jpeg', sizeBytes: 2 * 1024 * 1024, status: 'Processing', readyAtUtc: null }, false),
+    ]);
     renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
 
-    const banner = await screen.findByTestId('red-flag-banner');
-    expect(within(banner).getByText('some-new-rule')).toBeTruthy();
+    await screen.findByText('صداع مستمر من أسبوع');
+    expect(mockApiFetch).not.toHaveBeenCalledWith(`/consultations/${CONSULTATION_ID}/attachments`, expect.anything());
+
+    await user.click(screen.getByRole('tab', { name: 'الملفات' }));
+    expect(await screen.findByText('lab-results.pdf')).toBeTruthy();
+    expect(mockApiFetch).toHaveBeenCalledWith(`/consultations/${CONSULTATION_ID}/attachments`, {
+      query: { pageNumber: 1, pageSize: 20 },
+    });
+    expect(screen.getByText('rash.jpg')).toBeTruthy();
+    expect(screen.getByText('مستند PDF')).toBeTruthy();
+    expect(screen.getByText('صورة')).toBeTruthy();
+    expect(screen.getByText('1.5 كيلوبايت')).toBeTruthy();
+    expect(screen.getByText('2 ميجابايت')).toBeTruthy();
+    expect(screen.getByText('جاهز')).toBeTruthy();
+    expect(screen.getByText('قيد المعالجة')).toBeTruthy();
+    // Only a Ready file can be downloaded.
+    expect((screen.getByRole('button', { name: 'تنزيل lab-results.pdf' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'تنزيل rash.jpg' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('download re-signs the link through GET .../attachments/{fileId} and saves the bytes under the file name', async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(['%PDF'], { type: 'application/pdf' });
+    const fetchMock = vi.fn(async () => new Response(blob, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      mockWithFiles([attachment()]);
+      renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
+      await screen.findByText('صداع مستمر من أسبوع');
+      await user.click(screen.getByRole('tab', { name: 'الملفات' }));
+      await user.click(await screen.findByRole('button', { name: 'تنزيل lab-results.pdf' }));
+
+      await waitFor(() => expect(vi.mocked(saveBlob)).toHaveBeenCalledTimes(1));
+      expect(mockApiFetch).toHaveBeenCalledWith(`/consultations/${CONSULTATION_ID}/attachments/f1`);
+      // The fresh link is used, never the (soon expired) one from the list.
+      expect(fetchMock).toHaveBeenCalledWith('https://storage.test/fresh-link');
+      expect(vi.mocked(saveBlob).mock.calls[0]![1]).toBe('lab-results.pdf');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('an empty list shows the empty state', async () => {
+    const user = userEvent.setup();
+    mockWithFiles([]);
+    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
+    await screen.findByText('صداع مستمر من أسبوع');
+    await user.click(screen.getByRole('tab', { name: 'الملفات' }));
+    expect(await screen.findByText('لا توجد ملفات في هذه الاستشارة بعد')).toBeTruthy();
+  });
+
+  it('?tab=files opens the files tab directly', async () => {
+    mockWithFiles([attachment()]);
+    renderWithProviders(
+      <AccessContext.Provider value={accessValue(pharmacistEnt, 'Pharmacist')}>
+        <Routes>
+          <Route path="/app/consultations/:id" element={<ConsultationDetailPage />} />
+        </Routes>
+      </AccessContext.Provider>,
+      { route: `/app/consultations/${CONSULTATION_ID}?tab=files` },
+    );
+    expect(await screen.findByText('lab-results.pdf')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'الملفات', selected: true })).toBeTruthy();
+  });
+
+  it('a role the attachments endpoint refuses (SuperAdmin) gets no files tab, and ?tab=files falls back to the overview', async () => {
+    mockWithFiles([attachment()]);
+    renderWithProviders(
+      <AccessContext.Provider value={accessValue(pharmacistEnt, 'SuperAdmin')}>
+        <Routes>
+          <Route path="/app/consultations/:id" element={<ConsultationDetailPage />} />
+        </Routes>
+      </AccessContext.Provider>,
+      { route: `/app/consultations/${CONSULTATION_ID}?tab=files` },
+    );
+    expect(await screen.findByText('صداع مستمر من أسبوع')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'الملفات' })).toBeNull();
+    expect(mockApiFetch).not.toHaveBeenCalledWith(`/consultations/${CONSULTATION_ID}/attachments`, expect.anything());
   });
 });
 
@@ -967,16 +1046,38 @@ describe('ConsultationDetailPage — herb names follow the UI language', () => {
     return { items, totalCount: items.length, pageNumber: 1, pageSize: 50, totalPages: 1 };
   }
 
-  // Live stored value: PascalCase keys, Arabic name, catalog ginger id.
-  const SEED_RX_JSON =
-    '[{"Dosage": "4", "HerbId": "7d40887b-010a-4736-9b43-f8e721cf9fd1", "HerbName": "زنجبيل", "Frequency": null, "DurationDays": null, "PreparationInstructions": "nj"}]';
+  // Live stored value: Arabic name, catalog ginger id — now a real
+  // items[] array, not a JSON string.
+  const SEED_RX_ITEMS: PrescriptionItemDto[] = [
+    {
+      id: 'i1',
+      itemType: 'Herb',
+      herbId: '7d40887b-010a-4736-9b43-f8e721cf9fd1',
+      name: 'زنجبيل',
+      dosage: '4',
+      frequency: null,
+      duration: null,
+      instructions: 'nj',
+    },
+  ];
   // Same RX plus a free-text custom herb (null id, typed name).
-  const MIXED_RX_JSON =
-    '[{"Dosage": "4", "HerbId": "7d40887b-010a-4736-9b43-f8e721cf9fd1", "HerbName": "زنجبيل", "Frequency": null, "DurationDays": null, "PreparationInstructions": "nj"}, {"Dosage": "1 tsp", "HerbId": null, "HerbName": "بابونج", "Frequency": null, "DurationDays": null, "PreparationInstructions": "Boil"}]';
+  const MIXED_RX_ITEMS: PrescriptionItemDto[] = [
+    ...SEED_RX_ITEMS,
+    {
+      id: 'i2',
+      itemType: 'Herb',
+      herbId: null,
+      name: 'بابونج',
+      dosage: '1 tsp',
+      frequency: null,
+      duration: null,
+      instructions: 'Boil',
+    },
+  ];
   const screenshotHerbs =
-    '[{"Herbs":[{"Dosage":"4","HerbId":"7d40887b-010a-4736-9b43-f8e721cf9fd1","HerbName":"زنجبيل","Frequency":null,"DurationDays":null,"PreparationInstructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","PharmacistProfileId":"55555555-5555-5555-5555-555555555555"}]';
+    '[{"Items":[{"ItemType":"Herb","Dosage":"4","HerbId":"7d40887b-010a-4736-9b43-f8e721cf9fd1","Name":"زنجبيل","Frequency":null,"Duration":null,"Instructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","ConsultantProfileId":"55555555-5555-5555-5555-555555555555"}]';
 
-  function completedWithRx(prescribedHerbsJson: string) {
+  function completedWithRx(items: PrescriptionItemDto[]) {
     return detail({
       consultation: {
         ...detail().consultation,
@@ -989,8 +1090,8 @@ describe('ConsultationDetailPage — herb names follow the UI language', () => {
         id: 'rx1',
         prescriptionNumber: 'RX-20261130-70263328',
         clinicalDiagnosisSummary: 'صداع مزمن',
-        prescribedHerbsJson,
-        drugHerbInteractionWarnings: null,
+        items,
+        interactionWarnings: null,
         dietaryAndLifestyleInstructions: null,
         durationDays: 30,
         pdfDocumentUrl: null,
@@ -1024,9 +1125,9 @@ describe('ConsultationDetailPage — herb names follow the UI language', () => {
     useUiStore.getState().setLanguage('en');
     try {
       mockApiFetch.mockImplementation((path: string) => {
-        if (path === '/telepharmacy/herbs') return Promise.resolve(herbPage([GINGER]));
+        if (path === '/consultations/herbs') return Promise.resolve(herbPage([GINGER]));
         if (path.includes('/clinical-summary')) return Promise.resolve(liveSummary());
-        return Promise.resolve(completedWithRx(MIXED_RX_JSON));
+        return Promise.resolve(completedWithRx(MIXED_RX_ITEMS));
       });
       renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
 
@@ -1050,9 +1151,9 @@ describe('ConsultationDetailPage — herb names follow the UI language', () => {
   it('Arabic UI shows "زنجبيل" for the same stored RX', async () => {
     const user = userEvent.setup();
     mockApiFetch.mockImplementation((path: string) => {
-      if (path === '/telepharmacy/herbs') return Promise.resolve(herbPage([GINGER]));
+      if (path === '/consultations/herbs') return Promise.resolve(herbPage([GINGER]));
       if (path.includes('/clinical-summary')) return Promise.resolve(liveSummary());
-      return Promise.resolve(completedWithRx(SEED_RX_JSON));
+      return Promise.resolve(completedWithRx(SEED_RX_ITEMS));
     });
     renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
 
@@ -1062,5 +1163,87 @@ describe('ConsultationDetailPage — herb names follow the UI language', () => {
     await user.click(screen.getByRole('tab', { name: 'التوصية' }));
     expect(await screen.findByText('زنجبيل · 4')).toBeTruthy();
     expect(screen.queryByText('Ginger')).toBeNull();
+  });
+});
+
+describe('ConsultationDetailPage — new backend fields and statuses (679a664)', () => {
+  it('shows the new fields when present: names, specialization, schedule, unread count, last message, cancellation reason', async () => {
+    mockApiFetch.mockResolvedValue(
+      detail({
+        consultation: {
+          ...detail().consultation,
+          status: 'Cancelled',
+          patientName: 'Ahmed Mahmoud',
+          consultantName: 'Dr. Sara',
+          consultantSpecialization: 'Cardiology',
+          scheduledStartUtc: '2026-12-01T10:00:00Z',
+          scheduledEndUtc: '2026-12-01T10:30:00Z',
+          cancellationReason: 'Patient asked to cancel',
+          cancelledAtUtc: '2026-11-30T09:00:00Z',
+          unreadMessageCount: 3,
+          lastMessageAtUtc: '2026-11-30T11:05:00Z',
+        },
+      }),
+    );
+    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
+
+    await screen.findByText('صداع مستمر من أسبوع');
+    // Real names from the backend, never fabricated ids.
+    expect(screen.getByText('Ahmed Mahmoud')).toBeTruthy();
+    expect(screen.getByText('Dr. Sara')).toBeTruthy();
+    // Localized specialization label, not the raw enum.
+    expect(screen.getByText('أمراض القلب')).toBeTruthy();
+    expect(screen.queryByText('Cardiology')).toBeNull();
+    // Schedule + last message rows.
+    expect(screen.getByText('بداية الموعد المحدد')).toBeTruthy();
+    expect(screen.getByText('نهاية الموعد المحدد')).toBeTruthy();
+    expect(screen.getByText('آخر رسالة في')).toBeTruthy();
+    // Unread count tile: label + the count.
+    expect(
+      screen.getByText('رسائل غير مقروءة').parentElement?.textContent,
+    ).toContain('3');
+    // Cancellation reason, like the rejection reason.
+    expect(screen.getByText('سبب الإلغاء')).toBeTruthy();
+    expect(screen.getByText('Patient asked to cancel')).toBeTruthy();
+    // Cancelled renders as a real state, not an error.
+    expect(screen.getByText('ملغاة')).toBeTruthy();
+  });
+
+  it('hides every new field row when the backend did not send it', async () => {
+    mockApiFetch.mockResolvedValue(detail());
+    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
+
+    await screen.findByText('صداع مستمر من أسبوع');
+    expect(screen.queryByText('المستشار')).toBeNull();
+    expect(screen.queryByText('تخصص المستشار')).toBeNull();
+    expect(screen.queryByText('رسائل غير مقروءة')).toBeNull();
+    expect(screen.queryByText('آخر رسالة في')).toBeNull();
+    expect(screen.queryByText('بداية الموعد المحدد')).toBeNull();
+    expect(screen.queryByText('سبب الإلغاء')).toBeNull();
+  });
+
+  it('PendingApproval shows the Accept/Reject buttons (the backend accepts from PendingApproval)', async () => {
+    mockApiFetch.mockResolvedValue(
+      detail({ consultation: { ...detail().consultation, status: 'PendingApproval' } }),
+    );
+    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
+
+    expect(await screen.findByRole('button', { name: 'قبول' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'رفض' })).toBeTruthy();
+    expect(screen.getByText('بانتظار الموافقة')).toBeTruthy();
+  });
+
+  it('Confirmed renders as a real state with the prescription button (no invented transition)', async () => {
+    mockApiFetch.mockResolvedValue(
+      detail({ consultation: { ...detail().consultation, status: 'Confirmed' } }),
+    );
+    renderDetail(accessValue(pharmacistEnt, 'Pharmacist'));
+
+    await screen.findByText('صداع مستمر من أسبوع');
+    expect(screen.getByText('مؤكدة')).toBeTruthy();
+    // IssuePrescription accepts Confirmed directly — the button is there.
+    expect(screen.getByRole('button', { name: 'إصدار الوصفة أو الدواء' })).toBeTruthy();
+    // No accept/reject here: Confirmed is past acceptance.
+    expect(screen.queryByRole('button', { name: 'قبول' })).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { consultationKeys } from '../api/pharmacistApi';
+import { consultationKeys } from '../api/consultantApi';
 import { dashboardApi } from '../api/dashboardApi';
 
 /**

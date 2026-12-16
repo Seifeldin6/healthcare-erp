@@ -9,9 +9,9 @@ import { apiFetch } from '@/shared/api/client';
 import { ApiError } from '@/shared/api/errors';
 import {
   consultationKeys,
-  pharmacistProfileKey,
-  type PharmacistResponse,
-} from '../api/pharmacistApi';
+  consultantProfileKey,
+  type ConsultantResponse,
+} from '../api/consultantApi';
 import {
   usePharmacistProfile,
   useSavePharmacistProfile,
@@ -22,7 +22,7 @@ vi.mock('@/shared/api/client', () => ({ apiFetch: vi.fn() }));
 
 const mockApiFetch = vi.mocked(apiFetch);
 
-const approvedProfile: PharmacistResponse = {
+const approvedProfile: ConsultantResponse = {
   id: '55555555-5555-5555-5555-555555555555',
   userId: '22222222-2222-2222-2222-222222222222',
   tenantId: '11111111-1111-1111-1111-111111111111',
@@ -31,6 +31,7 @@ const approvedProfile: PharmacistResponse = {
   licenseDocumentUrl: null,
   verificationStatus: 'Approved',
   specialization: 'HerbalAndComplementaryMedicine',
+  subscriptionStatus: 'Active',
   bio: null,
   consultationFee: 150,
   isAvailableForRequests: true,
@@ -66,7 +67,7 @@ describe('usePharmacistProfile', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data).toEqual(approvedProfile);
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/pharmacists/me');
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/consultants/me');
   });
 
   it('surfaces the 404 (no profile yet) as an ApiError the page can branch on', async () => {
@@ -84,7 +85,7 @@ describe('useUpdateAvailability', () => {
     const client = createClient();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     mockApiFetch.mockResolvedValue({
-      pharmacistProfileId: approvedProfile.id,
+      consultantProfileId: approvedProfile.id,
       isAvailableForRequests: false,
       verificationStatus: 'Approved',
     });
@@ -93,11 +94,11 @@ describe('useUpdateAvailability', () => {
     result.current.mutate(false);
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/pharmacists/me/availability', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/consultants/me/availability', {
       method: 'PUT',
       body: { isAvailable: false },
     });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: pharmacistProfileKey });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: consultantProfileKey });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: consultationKeys.dashboard });
     expect(await screen.findByText('تم تحديث التوفر')).toBeTruthy();
   });
@@ -121,17 +122,17 @@ describe('useSavePharmacistProfile', () => {
     const { result } = renderHook(() => useSavePharmacistProfile(), { wrapper: wrapper(client) });
 
     result.current.mutate({
-      data: { licenseNumber: 'PHARM-EG-2026-9876', specialization: 'ClinicalPharmacy', consultationFee: 100 },
+      data: { syndicateLicenseNumber: 'PHARM-EG-2026-9876', specialization: 'ClinicalPharmacy', consultationFee: 100 },
       isCreate: true,
     });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/pharmacists/me/profile', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/consultants/me/profile', {
       method: 'POST',
-      body: { licenseNumber: 'PHARM-EG-2026-9876', specialization: 'ClinicalPharmacy', consultationFee: 100 },
+      body: { syndicateLicenseNumber: 'PHARM-EG-2026-9876', specialization: 'ClinicalPharmacy', consultationFee: 100 },
     });
-    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: pharmacistProfileKey });
-    expect(await screen.findByText('تم إنشاء ملف الصيدلي')).toBeTruthy();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: consultantProfileKey });
+    expect(await screen.findByText('تم إنشاء ملف الاستشاري/صيدلي')).toBeTruthy();
   });
 
   it('updates with PUT when not creating', async () => {
@@ -141,10 +142,10 @@ describe('useSavePharmacistProfile', () => {
     result.current.mutate({ data: { bio: 'New bio.' }, isCreate: false });
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/pharmacists/me/profile', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/consultants/me/profile', {
       method: 'PUT',
       body: { bio: 'New bio.' },
     });
-    expect(await screen.findByText('تم حفظ ملف الصيدلي')).toBeTruthy();
+    expect(await screen.findByText('تم حفظ ملف الاستشاري/صيدلي')).toBeTruthy();
   });
 });

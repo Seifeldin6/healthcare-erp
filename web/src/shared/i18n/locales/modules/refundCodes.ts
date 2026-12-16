@@ -1,0 +1,100 @@
+/** Refund approval codes (desk booking refund, inpatient deposit refund), PATIENT_MERGED and the 429 rate-limit message. */
+export const refundCodesLocale = {
+  en: {
+    input: {
+      label: 'Approval code',
+      hint: 'Needed only when the organization requires a code. Ask the admin, or a doctor or nurse allowed to issue one, for the 6-digit code.',
+      required: 'Enter the 6-digit approval code.',
+    },
+    issue: {
+      action: 'Issue approval code',
+      title: 'Issue a refund approval code',
+      bookingBody: 'A 6-digit code will be issued for refunding this booking. Reception types it to complete the refund. Issuing a new code replaces any earlier unused one.',
+      depositBody: 'A 6-digit code will be issued for refunding exactly {{amount}} of this admission\'s deposits. It will not work for any other amount.',
+      confirm: 'Issue code',
+      codeTitle: 'Approval code',
+      codeLabel: 'Approval code',
+      singleUse: 'Single use. Tell it to reception now; it cannot be shown again once you close this window.',
+      expiresIn: 'Expires in {{time}}',
+      expiresAt: 'Valid until {{time}}',
+      expired: 'This code has expired. Issue a new one.',
+      again: 'Issue a new code',
+      copy: 'Copy',
+      copied: 'Code copied.',
+      close: 'Close',
+      cancel: 'Cancel',
+      notEnabled: 'Approval codes work only when the refund mode is "{{mode}}". Change it in the refund settings first.',
+      amountLabel: 'Amount',
+    },
+    errors: {
+      APPROVAL_CODE_REQUIRED: 'An approval code is required for this refund. Ask the admin or an authorized doctor or nurse to issue one, then type it here.',
+      APPROVAL_CODE_LOCKED: 'This code is locked after too many wrong attempts. Ask for a new code.',
+      INVALID_APPROVAL_CODE: 'The code is wrong, expired, already used, or was issued for a different refund. Check it or ask for a new code.',
+      CONCURRENCY_CONFLICT: 'The record was changed by someone else a moment ago. Reload the page and try again.',
+      APPROVAL_CODE_NOT_ENABLED: 'Approval codes are not turned on. They work only when the refund mode is "Reception with a one-time approval code".',
+      issuerNotAuthorized: 'You are not allowed to issue approval codes. Ask the organization admin to authorize you.',
+      bookingNotFound: 'This booking no longer exists. Go back to the bookings list.',
+      invalidState: 'A code can be issued only for a cancelled booking whose refund is waiting for approval.',
+    },
+    patientMerged: 'This patient file was merged into another file. Search for the patient again and book on the current file.',
+    rateLimited: 'Too many requests. Wait a moment and try again.',
+    rateLimitedAfter: 'Too many requests. Wait {{seconds}} seconds and try again.',
+  },
+  ar: {
+    input: {
+      label: 'كود الموافقة',
+      hint: 'مطلوب بس لو المؤسسة بتشترط كود. اطلب الكود (6 أرقام) من المدير أو من دكتور أو ممرض مسموح له يصدره.',
+      required: 'اكتب كود الموافقة المكوّن من 6 أرقام.',
+    },
+    issue: {
+      action: 'إصدار كود موافقة',
+      title: 'إصدار كود موافقة على الاسترداد',
+      bookingBody: 'هيتم إصدار كود من 6 أرقام لاسترداد الحجز ده. الاستقبال بيكتبه عشان يكمّل الاسترداد. أي كود جديد بيلغي الكود القديم اللي لسه ما اتستخدمش.',
+      depositBody: 'هيتم إصدار كود من 6 أرقام لاسترداد {{amount}} بالظبط من تأمين الدخول ده. الكود مش هيشتغل مع أي مبلغ تاني.',
+      confirm: 'إصدار الكود',
+      codeTitle: 'كود الموافقة',
+      codeLabel: 'كود الموافقة',
+      singleUse: 'الكود يُستخدم مرة واحدة بس. قوله للاستقبال دلوقتي، ومش هيظهر تاني بعد ما تقفل النافذة.',
+      expiresIn: 'بينتهي بعد {{time}}',
+      expiresAt: 'صالح لحد {{time}}',
+      expired: 'الكود انتهت صلاحيته. اصدر كود جديد.',
+      again: 'إصدار كود جديد',
+      copy: 'نسخ',
+      copied: 'اتنسخ الكود.',
+      close: 'إغلاق',
+      cancel: 'إلغاء',
+      notEnabled: 'أكواد الموافقة بتشتغل بس لما يكون وضع الاسترداد "{{mode}}". غيّره من إعدادات الاسترداد الأول.',
+      amountLabel: 'المبلغ',
+    },
+    errors: {
+      APPROVAL_CODE_REQUIRED: 'لازم كود موافقة لإتمام الاسترداد ده. اطلب من المدير أو من دكتور أو ممرض مصرّح له يصدر كود، وبعدين اكتبه هنا.',
+      APPROVAL_CODE_LOCKED: 'الكود اتقفل بعد محاولات غلط كتير. اطلب كود جديد.',
+      INVALID_APPROVAL_CODE: 'الكود غلط أو انتهت صلاحيته أو اتستخدم قبل كده أو اتصدر لاسترداد تاني. راجعه أو اطلب كود جديد.',
+      CONCURRENCY_CONFLICT: 'حد تاني عدّل السجل ده من لحظات. حدّث الصفحة وحاول تاني.',
+      APPROVAL_CODE_NOT_ENABLED: 'أكواد الموافقة مش مفعّلة. بتشتغل بس لما يكون وضع الاسترداد "الاستقبال بكود موافقة لمرة واحدة".',
+      issuerNotAuthorized: 'مش مسموح لك تصدر أكواد موافقة. اطلب من مدير المؤسسة يدّيك الصلاحية.',
+      bookingNotFound: 'الحجز ده مبقاش موجود. ارجع لقائمة الحجوزات.',
+      invalidState: 'الكود بيتصدر بس لحجز ملغي واسترداده مستني الموافقة.',
+    },
+    patientMerged: 'ملف المريض ده اتدمج في ملف تاني. دوّر على المريض من جديد واحجز على الملف الحالي.',
+    rateLimited: 'طلبات كتير أوي. استنى شوية وحاول تاني.',
+    rateLimitedAfter: 'طلبات كتير أوي. استنى {{seconds}} ثانية وحاول تاني.',
+  },
+} as const;
+
+/** Error code → i18n key for the refund code flows (typing a code, and issuing one). */
+export const REFUND_CODE_ERRORS: Record<string, string> = {
+  APPROVAL_CODE_REQUIRED: 'refundCodes.errors.APPROVAL_CODE_REQUIRED',
+  APPROVAL_CODE_LOCKED: 'refundCodes.errors.APPROVAL_CODE_LOCKED',
+  INVALID_APPROVAL_CODE: 'refundCodes.errors.INVALID_APPROVAL_CODE',
+  CONCURRENCY_CONFLICT: 'refundCodes.errors.CONCURRENCY_CONFLICT',
+};
+
+/** Extra codes of the "issue a code" calls (both flows). */
+export const REFUND_CODE_ISSUE_ERRORS: Record<string, string> = {
+  ...REFUND_CODE_ERRORS,
+  APPROVAL_CODE_NOT_ENABLED: 'refundCodes.errors.APPROVAL_CODE_NOT_ENABLED',
+  FORBIDDEN: 'refundCodes.errors.issuerNotAuthorized',
+  BOOKING_NOT_FOUND: 'refundCodes.errors.bookingNotFound',
+  INVALID_STATUS_TRANSITION: 'refundCodes.errors.invalidState',
+};

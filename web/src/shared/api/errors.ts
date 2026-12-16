@@ -34,13 +34,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly problem?: ProblemDetails;
+  /** Seconds from the `Retry-After` header of a 429 (per-tenant rate limit); undefined when absent. */
+  readonly retryAfterSeconds?: number;
 
-  constructor(status: number, message: string, problem?: ProblemDetails) {
+  constructor(status: number, message: string, problem?: ProblemDetails, retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = problem?.code;
     this.problem = problem;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -52,4 +55,25 @@ export class ApiError extends Error {
  * on HTTP status and treat this as a best-effort check.
  */
 export const isModuleNotEnabled = (e: unknown): boolean =>
-  e instanceof ApiError && (e.status === 403 || e.status === 409) && e.code === 'module_not_enabled';
+  e instanceof ApiError &&
+  (e.status === 403 || e.status === 409) &&
+  (e.code === 'MODULE_NOT_ENABLED' || e.code === 'module_not_enabled');
+
+/**
+ * Seconds to wait from a `Retry-After` header value (delta-seconds or an
+ * HTTP date). Returns undefined when missing or unusable; capped at one
+ * hour so a bad header never shows an absurd wait.
+ */
+export function parseRetryAfter(value: string | null | undefined, now: number = Date.now()): number | undefined {
+  if (!value) return undefined;
+  const v = value.trim();
+  let seconds: number;
+  if (/^\d+$/.test(v)) seconds = Number(v);
+  else {
+    const at = Date.parse(v);
+    if (Number.isNaN(at)) return undefined;
+    seconds = Math.ceil((at - now) / 1000);
+  }
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return Math.min(seconds, 3600);
+}

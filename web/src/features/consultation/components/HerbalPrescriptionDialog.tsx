@@ -1,4 +1,4 @@
-import { useFieldArray, useForm } from 'react-hook-form';
+import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -10,35 +10,46 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
   IconButton,
+  InputLabel,
+  MenuItem,
+  Select,
   Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
-import type { IssueHerbalPrescriptionRequest } from '../api/prescriptionApi';
+import AddOutlined from '@mui/icons-material/AddOutlined';
+import { tokens } from '@/shared/theme/theme';
+import type { IssuePrescriptionRequest } from '../api/prescriptionApi';
+import type { PrescriptionItemType } from '../api/consultationApi';
 
 /**
  * Prescription dialog — ONE way to add a medicine: the pharmacist
- * types its name free-text (contract §6.5: `PrescribedHerbItem`
- * needs `herbName`, `dosage`, `preparationInstructions`; `frequency`
- * and per-herb `durationDays` are optional). There is no catalog
- * search and no choice to pick from — every row is a typed name.
- * Rows are sent with `herbId: null` and the typed name, which the
- * ported backend accepts (its `TryResolveHerbs` serializes the herbs
- * array verbatim and never validates HerbId against the catalog).
+ * types its name free-text. There is no catalog search and no choice
+ * to pick a NAME from — every row is a typed name. The only selection
+ * control per row is the ITEM TYPE (Herb / Medication), which the new
+ * backend (679a664) requires on every item.
  *
- * Validation (the backend returns 400 otherwise, contract §3.5):
- * - at least one medicine,
- * - every medicine has a typed name, a dosage and preparation
- *   instructions,
+ * New request shape (`POST /consultations/{id}/prescriptions`):
+ * `items[] { itemType, herbId, name, dosage, frequency?, duration?,
+ * instructions? }` — `name` replaces `herbName`, `instructions`
+ * replaces `preparationInstructions`, per-row `duration` is a free-text
+ * STRING (was `durationDays` int), `interactionWarnings` replaces
+ * `drugHerbInteractionWarnings`. The overall `durationDays` (int > 0,
+ * default 30) stays. Rows are sent with `herbId: null` and the typed
+ * name; the backend verifies a Herb item's herbId against the catalog
+ * only when one is present.
+ *
+ * Validation (the backend returns 400 otherwise):
+ * - at least one item,
+ * - every item has a type, a typed name, a dosage and instructions,
  * - the overall `durationDays` is an integer > 0 (default 30).
  *
- * The request always sends the `herbs` ARRAY (it wins over
- * `prescribedHerbsJson` — contract §3.5). Issuing closes the chat and
- * completes the consultation — the dialog says so up front.
- * `drugHerbInteractionWarnings` is free text the pharmacist writes.
- * The ported backend DOES run an interaction check at issue time
+ * Issuing closes the chat and completes the consultation — the dialog
+ * says so up front. `interactionWarnings` is free text the pharmacist
+ * writes. The backend DOES run an interaction check at issue time
  * (allergy match against the intake blocks issuing with 400; other
  * matches are appended as system warnings) — a typed medicine is
  * resolved by fuzzy name match when the typed name matches a catalog
@@ -47,37 +58,35 @@ import type { IssueHerbalPrescriptionRequest } from '../api/prescriptionApi';
  * must not imply a check happened for a medicine the backend could
  * not resolve.
  */
-function herbRowSchema(t: TFunction) {
+const ITEM_TYPES: PrescriptionItemType[] = ['Herb', 'Medication'];
+
+function itemRowSchema(t: TFunction) {
   return z.object({
+    itemType: z.enum(['Herb', 'Medication']),
     // Always null: every row is a name typed by the pharmacist.
-    // `.min(1)` still rejects ''.
     herbId: z.string().min(1).nullable(),
-    herbName: z.string().trim().min(1, { error: t('consultation.prescription.medicineNameRequired') }),
+    name: z.string().trim().min(1, { error: t('consultation.prescription.medicineNameRequired') }),
     dosage: z.string().trim().min(1, { error: t('consultation.prescription.dosageRequired') }),
-    preparationInstructions: z
+    instructions: z
       .string()
       .trim()
-      .min(1, { error: t('consultation.prescription.preparationRequired') }),
+      .min(1, { error: t('consultation.prescription.instructionsRequired') }),
     frequency: z.string().optional(),
-    durationDays: z
-      .number()
-      .int({ error: t('consultation.prescription.durationDaysInvalid') })
-      .positive({ error: t('consultation.prescription.durationDaysInvalid') })
-      .nullable(),
+    duration: z.string().optional(),
   });
 }
 
 function prescriptionSchema(t: TFunction) {
   return z.object({
-    herbs: z
-      .array(herbRowSchema(t))
+    items: z
+      .array(itemRowSchema(t))
       .min(1, { error: t('consultation.prescription.atLeastOneMedicine') }),
     durationDays: z
       .number({ error: t('consultation.prescription.durationDaysInvalid') })
       .int({ error: t('consultation.prescription.durationDaysInvalid') })
       .positive({ error: t('consultation.prescription.durationDaysInvalid') }),
     clinicalDiagnosisSummary: z.string().optional(),
-    drugHerbInteractionWarnings: z.string().optional(),
+    interactionWarnings: z.string().optional(),
     dietaryAndLifestyleInstructions: z.string().optional(),
   });
 }
@@ -88,7 +97,7 @@ interface HerbalPrescriptionDialogProps {
   open: boolean;
   loading: boolean;
   onClose: () => void;
-  onConfirm: (request: IssueHerbalPrescriptionRequest) => void;
+  onConfirm: (request: IssuePrescriptionRequest) => void;
 }
 
 export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: HerbalPrescriptionDialogProps) {
@@ -103,46 +112,49 @@ export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: 
   } = useForm<PrescriptionFormValues>({
     resolver: zodResolver(prescriptionSchema(t)),
     defaultValues: {
-      herbs: [],
+      items: [],
       durationDays: 30,
       clinicalDiagnosisSummary: '',
-      drugHerbInteractionWarnings: '',
+      interactionWarnings: '',
       dietaryAndLifestyleInstructions: '',
     },
   });
 
-  const { fields, append, remove } = useFieldArray({ control, name: 'herbs' });
+  const { fields, append, remove } = useFieldArray({ control, name: 'items' });
 
   // `fields` from useFieldArray does NOT live-update on typing — the
   // remove button's label needs the current typed name, so watch the
   // array values (re-renders on change, dialog-sized, fine).
-  const watchedHerbs = watch('herbs');
+  const watchedItems = watch('items');
 
-  // The single way to add a medicine: append a blank typed row.
+  // The single way to add a medicine: append a blank typed row (Herb
+  // by default — the type selector on the row can switch it).
   const addMedicine = () => {
     append({
+      itemType: 'Herb',
       herbId: null,
-      herbName: '',
+      name: '',
       dosage: '',
-      preparationInstructions: '',
+      instructions: '',
       frequency: '',
-      durationDays: null,
+      duration: '',
     });
   };
 
   const submit = (values: PrescriptionFormValues) => {
     onConfirm({
-      herbs: values.herbs.map((h) => ({
-        herbId: h.herbId,
-        herbName: h.herbName.trim(),
-        dosage: h.dosage.trim(),
-        preparationInstructions: h.preparationInstructions.trim(),
-        frequency: h.frequency?.trim() || null,
-        durationDays: h.durationDays ?? null,
+      items: values.items.map((item) => ({
+        itemType: item.itemType,
+        herbId: item.herbId,
+        name: item.name.trim(),
+        dosage: item.dosage.trim(),
+        frequency: item.frequency?.trim() || null,
+        duration: item.duration?.trim() || null,
+        instructions: item.instructions.trim(),
       })),
       durationDays: values.durationDays,
       clinicalDiagnosisSummary: values.clinicalDiagnosisSummary?.trim() || null,
-      drugHerbInteractionWarnings: values.drugHerbInteractionWarnings?.trim() || null,
+      interactionWarnings: values.interactionWarnings?.trim() || null,
       dietaryAndLifestyleInstructions: values.dietaryAndLifestyleInstructions?.trim() || null,
     });
   };
@@ -156,14 +168,14 @@ export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: 
         </Alert>
         <form id="herbal-prescription-form" noValidate onSubmit={(e) => void handleSubmit(submit)(e)}>
           <Stack sx={{ gap: 2 }}>
-            {errors.herbs?.message && (
-              <Alert severity="error">{errors.herbs.message}</Alert>
+            {errors.items?.message && (
+              <Alert severity="error">{errors.items.message}</Alert>
             )}
             <Stack sx={{ gap: 0.5, alignItems: 'flex-start' }}>
-              <Button variant="outlined" size="small" onClick={addMedicine}>
+              <Button variant="outlined" size="small" startIcon={<AddOutlined aria-hidden />} onClick={addMedicine}>
                 {t('consultation.prescription.addMedicine')}
               </Button>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 {t('consultation.prescription.medicineHint')}
               </Typography>
             </Stack>
@@ -171,70 +183,101 @@ export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: 
             {fields.map((field, index) => (
               <Stack
                 key={field.id}
+                role="group"
+                aria-labelledby={`prescription-item-${field.id}`}
                 sx={{
+                  minWidth: 0,
                   gap: 1.5,
                   p: 1.5,
-                  border: 1,
-                  borderColor: 'divider',
-                  borderRadius: '12px',
+                  pt: 1,
+                  border: '1px solid',
+                  borderColor: 'surface.frame',
+                  borderRadius: tokens.radius,
                 }}
               >
-                <Stack direction="row" sx={{ justifyContent: 'flex-end' }}>
+                <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Typography id={`prescription-item-${field.id}`} component="p" sx={{ fontSize: 13.5, fontWeight: 600 }}>
+                    {t('uiConsult.prescription.itemN', { n: index + 1 })}
+                  </Typography>
                   <IconButton
                     size="small"
                     color="error"
                     aria-label={t('consultation.prescription.removeMedicine', {
                       herb:
-                        (watchedHerbs[index]?.herbName ?? '').trim() !== ''
-                          ? (watchedHerbs[index]?.herbName ?? '')
+                        (watchedItems[index]?.name ?? '').trim() !== ''
+                          ? (watchedItems[index]?.name ?? '')
                           : t('consultation.prescription.medicineName'),
                     })}
                     onClick={() => remove(index)}
                   >
-                    <DeleteOutlined />
+                    <DeleteOutlined aria-hidden />
                   </IconButton>
                 </Stack>
-                <TextField
-                  fullWidth
-                  label={t('consultation.prescription.medicineName')}
-                  error={Boolean(errors.herbs?.[index]?.herbName)}
-                  helperText={errors.herbs?.[index]?.herbName?.message}
-                  {...register(`herbs.${index}.herbName`)}
-                />
+                <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5 }}>
+                  <Controller
+                    name={`items.${index}.itemType`}
+                    control={control}
+                    render={({ field: typeField }) => (
+                      <FormControl sx={{ minWidth: { sm: 160 } }}>
+                        <InputLabel id={`prescription-item-type-${field.id}`}>
+                          {t('consultation.prescription.itemType')}
+                        </InputLabel>
+                        <Select
+                          labelId={`prescription-item-type-${field.id}`}
+                          label={t('consultation.prescription.itemType')}
+                          {...typeField}
+                        >
+                          {ITEM_TYPES.map((type) => (
+                            <MenuItem key={type} value={type}>
+                              {t(
+                                type === 'Herb'
+                                  ? 'consultation.prescription.itemTypeHerb'
+                                  : 'consultation.prescription.itemTypeMedication',
+                              )}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    )}
+                  />
+                  <TextField
+                    fullWidth
+                    label={t('consultation.prescription.medicineName')}
+                    error={Boolean(errors.items?.[index]?.name)}
+                    helperText={errors.items?.[index]?.name?.message}
+                    slotProps={{ htmlInput: { maxLength: 256, dir: 'auto', autoComplete: 'off' } }}
+                    {...register(`items.${index}.name`)}
+                  />
+                </Stack>
                 <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5 }}>
                   <TextField
                     fullWidth
                     label={t('consultation.prescription.dosage')}
-                    error={Boolean(errors.herbs?.[index]?.dosage)}
-                    helperText={errors.herbs?.[index]?.dosage?.message}
-                    {...register(`herbs.${index}.dosage`)}
+                    error={Boolean(errors.items?.[index]?.dosage)}
+                    helperText={errors.items?.[index]?.dosage?.message}
+                    slotProps={{ htmlInput: { maxLength: 256, dir: 'auto', autoComplete: 'off' } }}
+                    {...register(`items.${index}.dosage`)}
                   />
                   <TextField
                     fullWidth
                     label={t('consultation.prescription.frequency')}
-                    {...register(`herbs.${index}.frequency`)}
+                    slotProps={{ htmlInput: { maxLength: 256, dir: 'auto', autoComplete: 'off' } }}
+                    {...register(`items.${index}.frequency`)}
                   />
                   <TextField
-                    type="number"
-                    label={t('consultation.prescription.durationDaysPerItem')}
-                    error={Boolean(errors.herbs?.[index]?.durationDays)}
-                    helperText={errors.herbs?.[index]?.durationDays?.message}
-                    slotProps={{ htmlInput: { min: 1, step: 1 } }}
-                    {...register(`herbs.${index}.durationDays`, {
-                      // No valueAsNumber: RHF ignores setValueAs when it is
-                      // set, and an empty field must become null (optional),
-                      // not NaN (which would fail the int check).
-                      setValueAs: (v: unknown) =>
-                        v === '' || v === null || v === undefined ? null : Number(v),
-                    })}
+                    fullWidth
+                    label={t('consultation.prescription.durationPerItem')}
+                    slotProps={{ htmlInput: { maxLength: 128, dir: 'auto', autoComplete: 'off' } }}
+                    {...register(`items.${index}.duration`)}
                   />
                 </Stack>
                 <TextField
                   fullWidth
-                  label={t('consultation.prescription.preparation')}
-                  error={Boolean(errors.herbs?.[index]?.preparationInstructions)}
-                  helperText={errors.herbs?.[index]?.preparationInstructions?.message}
-                  {...register(`herbs.${index}.preparationInstructions`)}
+                  label={t('consultation.prescription.instructions')}
+                  error={Boolean(errors.items?.[index]?.instructions)}
+                  helperText={errors.items?.[index]?.instructions?.message}
+                  slotProps={{ htmlInput: { maxLength: 1024, dir: 'auto', autoComplete: 'off' } }}
+                  {...register(`items.${index}.instructions`)}
                 />
               </Stack>
             ))}
@@ -244,7 +287,8 @@ export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: 
               label={t('consultation.prescription.durationDays')}
               error={Boolean(errors.durationDays)}
               helperText={errors.durationDays?.message}
-              slotProps={{ htmlInput: { min: 1, step: 1 } }}
+              sx={{ maxWidth: { sm: 240 } }}
+              slotProps={{ htmlInput: { min: 1, step: 1, inputMode: 'numeric', dir: 'ltr' } }}
               {...register('durationDays', { valueAsNumber: true })}
             />
             <TextField
@@ -260,7 +304,7 @@ export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: 
               rows={2}
               label={t('consultation.prescription.warnings')}
               helperText={t('consultation.prescription.warningsNote')}
-              {...register('drugHerbInteractionWarnings')}
+              {...register('interactionWarnings')}
             />
             <TextField
               fullWidth

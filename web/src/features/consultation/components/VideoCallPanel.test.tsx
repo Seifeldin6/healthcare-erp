@@ -48,7 +48,8 @@ const videoResponse = {
   token: 'jwt-token',
   status: 'Active',
   startedAtUtc: '2026-11-30T12:00:00Z',
-  expiresAtUtc: '2099-01-01T00:00:00Z',
+  tokenExpiresAtUtc: '2099-01-01T00:00:00Z',
+  isModerator: true,
 };
 
 function renderPanel(props: { status?: string | null; canManage?: boolean; role?: string | null; variant?: 'card' | 'inline' }) {
@@ -68,7 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   chatSignalRFake.listeners.clear();
   mockApiFetch.mockImplementation((path: string) => {
-    if (path.includes('/start-video') || path.includes('/video-token')) {
+    if (path.includes('/start-video') || path.includes('/join-video')) {
       return Promise.resolve(videoResponse);
     }
     if (path.includes('/end-video')) {
@@ -86,13 +87,44 @@ describe('VideoCallPanel — pharmacist start', () => {
     await user.click(screen.getByRole('button', { name: 'بدء مكالمة فيديو' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/start-video', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/start-video', {
         method: 'POST',
+        idempotencyKey: false,
       }),
     );
     expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(screen.getByTestId('jitsi-meeting')).toBeTruthy();
     expect(await screen.findByText('بدأت مكالمة الفيديو')).toBeTruthy();
+  });
+
+  it('a Consultant on ActiveChat also sees Start — provisioned consultants log in with role Consultant', async () => {
+    const user = userEvent.setup();
+    renderPanel({ status: 'ActiveChat', role: 'Consultant', canManage: true });
+
+    await user.click(screen.getByRole('button', { name: 'بدء مكالمة فيديو' }));
+
+    await waitFor(() =>
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/start-video', {
+        method: 'POST',
+        idempotencyKey: false,
+      }),
+    );
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('a pharmacist on Confirmed (paid + slot booked) also sees Start — the backend accepts start-video from Confirmed directly', async () => {
+    const user = userEvent.setup();
+    renderPanel({ status: 'Confirmed', role: 'Pharmacist', canManage: true });
+
+    await user.click(screen.getByRole('button', { name: 'بدء مكالمة فيديو' }));
+
+    await waitFor(() =>
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/start-video', {
+        method: 'POST',
+        idempotencyKey: false,
+      }),
+    );
+    expect(await screen.findByRole('dialog')).toBeTruthy();
   });
 
   it('the Start button is hidden without the case.manage permission', () => {
@@ -127,8 +159,9 @@ describe('VideoCallPanel — inline variant (chat card header)', () => {
     await user.click(screen.getByRole('button', { name: 'بدء مكالمة فيديو' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/start-video', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/start-video', {
         method: 'POST',
+        idempotencyKey: false,
       }),
     );
     expect(await screen.findByRole('dialog')).toBeTruthy();
@@ -179,7 +212,7 @@ describe('VideoCallPanel — no patient join UI (staff-only console)', () => {
   it('a 409 from video-token shows a friendly error and opens no frame', async () => {
     const user = userEvent.setup();
     mockApiFetch.mockImplementation((path: string) => {
-      if (path.includes('/video-token')) {
+      if (path.includes('/join-video')) {
         return Promise.reject(new ApiError(409, 'Video session is not active.'));
       }
       return Promise.reject(new Error(`unexpected call: ${path}`));
@@ -201,7 +234,7 @@ describe('VideoCallPanel — join / end / remote end', () => {
     await user.click(screen.getByRole('button', { name: 'إنهاء المكالمة' }));
 
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/end-video', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/end-video', {
         method: 'POST',
       }),
     );

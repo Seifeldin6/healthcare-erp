@@ -4,9 +4,8 @@ import {
   consultationApi,
   hasNextPage,
   hasPreviousPage,
-  hasUnreviewedRedFlag,
   resolveListQuery,
-  type ConsultationResponse,
+  type CreateConsultationRequest,
 } from './consultationApi';
 
 vi.mock('@/shared/api/client', () => ({ apiFetch: vi.fn() }));
@@ -49,12 +48,12 @@ describe('consultationApi', () => {
   it('listConsultations sends ONLY status + paging (no search/date/sort params)', async () => {
     mockApiFetch.mockResolvedValue({ items: [], totalCount: 0, pageNumber: 1, pageSize: 20, totalPages: 0 });
     await consultationApi.listConsultations({ status: 'Pending', pageNumber: 2 });
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
       query: { pageNumber: 2, pageSize: 20, status: 'Pending' },
     });
     // 'all' omits the status param entirely.
     await consultationApi.listConsultations();
-    expect(mockApiFetch).toHaveBeenLastCalledWith('/telepharmacy/consultations', {
+    expect(mockApiFetch).toHaveBeenLastCalledWith('/consultations', {
       query: { pageNumber: 1, pageSize: 20, status: undefined },
     });
   });
@@ -62,21 +61,21 @@ describe('consultationApi', () => {
   it('listConsultations clamps pageSize to 50 before sending', async () => {
     mockApiFetch.mockResolvedValue({ items: [], totalCount: 0, pageNumber: 1, pageSize: 50, totalPages: 0 });
     await consultationApi.listConsultations({ pageSize: 999 });
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
       query: { pageNumber: 1, pageSize: 50, status: undefined },
     });
   });
 
-  it('getConsultation calls GET /telepharmacy/consultations/{id}', async () => {
+  it('getConsultation calls GET /consultations/{id}', async () => {
     mockApiFetch.mockResolvedValue({ consultation: { id: 'c1' } });
     await consultationApi.getConsultation('c1');
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1');
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1');
   });
 
   it('acceptConsultation POSTs { fee } to /{id}/accept', async () => {
     mockApiFetch.mockResolvedValue({ id: 'c1', status: 'AcceptedAwaitingPayment' });
     await consultationApi.acceptConsultation('c1', 200);
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/accept', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/accept', {
       method: 'POST',
       body: { fee: 200 },
     });
@@ -85,9 +84,18 @@ describe('consultationApi', () => {
   it('rejectConsultation POSTs { rejectionReason } to /{id}/reject', async () => {
     mockApiFetch.mockResolvedValue({ id: 'c1', status: 'Rejected' });
     await consultationApi.rejectConsultation('c1', 'Outside my specialization.');
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/reject', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/reject', {
       method: 'POST',
       body: { rejectionReason: 'Outside my specialization.' },
+    });
+  });
+
+  it('cancelConsultation POSTs { cancellationReason } to /{id}/cancel', async () => {
+    mockApiFetch.mockResolvedValue({ id: 'c1', status: 'Cancelled' });
+    await consultationApi.cancelConsultation('c1', 'Patient asked to cancel.');
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/cancel', {
+      method: 'POST',
+      body: { cancellationReason: 'Patient asked to cancel.' },
     });
   });
 
@@ -97,66 +105,28 @@ describe('consultationApi', () => {
     expect(mockApiFetch).toHaveBeenCalledWith('/core/patients/p1/clinical-summary');
   });
 
-  it('reviewRedFlag POSTs { decision, notes } to /{id}/red-flag-review', async () => {
-    mockApiFetch.mockResolvedValue({ id: 'c1', status: 'Pending' });
-    await consultationApi.reviewRedFlag('c1', 'Cleared', 'Re-assessed, non-cardiac.');
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/red-flag-review', {
-      method: 'POST',
-      body: { decision: 'Cleared', notes: 'Re-assessed, non-cardiac.' },
-    });
-  });
-
-  it('reviewRedFlag sends notes: null when no notes are given (the API field is optional)', async () => {
-    mockApiFetch.mockResolvedValue({ id: 'c1', status: 'Pending' });
-    await consultationApi.reviewRedFlag('c1', 'EmergencyReferral');
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/red-flag-review', {
-      method: 'POST',
-      body: { decision: 'EmergencyReferral', notes: null },
-    });
-    // Whitespace-only notes are also sent as null, never as blank text.
-    await consultationApi.reviewRedFlag('c1', 'Cleared', '   ');
-    expect(mockApiFetch).toHaveBeenLastCalledWith('/telepharmacy/consultations/c1/red-flag-review', {
-      method: 'POST',
-      body: { decision: 'Cleared', notes: null },
-    });
+  it('has no red-flag review call — the backend has no POST /consultations/{id}/red-flag-review', () => {
+    expect('reviewRedFlag' in consultationApi).toBe(false);
   });
 });
 
-describe('hasUnreviewedRedFlag', () => {
-  // The exact server rule: HasRedFlags && RedFlagReviewedAtUtc is null (guide §3.6).
-  const base: ConsultationResponse = {
-    id: 'c1',
-    patientId: 'p1',
-    pharmacistProfileId: 'ph1',
-    tenantId: null,
-    agreedFeeAmount: 0,
-    chiefComplaintAndSymptoms: null,
-    clinicalSummaryConsentGranted: false,
-    status: 'Pending',
-    rejectionReason: null,
-    requestedAtUtc: '2026-11-30T10:00:00Z',
-    expiresAtUtc: '2026-12-07T10:00:00Z',
-    acceptedAtUtc: null,
-    completedAtUtc: null,
-  };
-
-  it('true only while flagged and never reviewed', () => {
-    expect(hasUnreviewedRedFlag({ ...base, hasRedFlags: true, redFlagReviewedAtUtc: null })).toBe(true);
-  });
-
-  it('false once reviewed — the flag stays on the record but no longer blocks', () => {
-    expect(
-      hasUnreviewedRedFlag({
-        ...base,
-        hasRedFlags: true,
-        redFlagReviewedAtUtc: '2026-11-30T11:00:00Z',
-        redFlagReviewDecision: 'Cleared',
-      }),
-    ).toBe(false);
-  });
-
-  it('false when never flagged, and on old servers that omit the fields', () => {
-    expect(hasUnreviewedRedFlag({ ...base, hasRedFlags: false })).toBe(false);
-    expect(hasUnreviewedRedFlag(base)).toBe(false);
+describe('CreateConsultationRequest (new-backend create shape)', () => {
+  it('uses consultantProfileId (not pharmacistProfileId) and keeps chiefComplaintAndSymptoms required', () => {
+    // Compile-time: chiefComplaintAndSymptoms and consultantProfileId are
+    // required, availabilitySlotId is optional — a request without a slot
+    // is valid (the old no-slot flow).
+    const withoutSlot: CreateConsultationRequest = {
+      consultantProfileId: '55555555-5555-5555-5555-555555555555',
+      chiefComplaintAndSymptoms: 'صداع مستمر من أسبوع',
+      clinicalSummaryConsentGranted: true,
+    };
+    const withSlot: CreateConsultationRequest = {
+      ...withoutSlot,
+      availabilitySlotId: 'slot-1',
+    };
+    expect(withSlot.consultantProfileId).toBe('55555555-5555-5555-5555-555555555555');
+    expect(withSlot.chiefComplaintAndSymptoms).toBe('صداع مستمر من أسبوع');
+    expect(withSlot.availabilitySlotId).toBe('slot-1');
+    expect(withoutSlot.availabilitySlotId).toBeUndefined();
   });
 });

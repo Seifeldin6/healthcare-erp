@@ -31,7 +31,7 @@ function renderLogin(route = '/login') {
 
 async function fillAndSubmit(email: string, password: string) {
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText(/البريد الإلكتروني أو رقم الهاتف/), email);
+  await user.type(screen.getByLabelText(/الإيميل أو رقم الموبايل/), email);
   // Exact match: the show-password toggle's aria-label
   // ('إظهار كلمة المرور') also contains this text.
   await user.type(screen.getByLabelText(/^كلمة المرور$/), password);
@@ -94,7 +94,7 @@ describe('LoginPage', () => {
 
     expect(
       await screen.findAllByText(
-        'بيانات الدخول غير صحيحة. تأكد من البريد الإلكتروني أو رقم الهاتف وكلمة المرور.',
+        'البيانات دي مش صح. اتأكد من الإيميل أو رقم الموبايل وكلمة المرور.',
       ),
     ).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'دخول' })).toBeTruthy();
@@ -118,7 +118,7 @@ describe('LoginPage', () => {
 
     await fillAndSubmit('a@erp.local', 'secret');
 
-    expect(await screen.findAllByText('هذا الحساب غير نشط. تواصل مع المسؤول.')).toHaveLength(2);
+    expect(await screen.findAllByText('الحساب ده موقوف. كلّم المسؤول.')).toHaveLength(2);
   });
 
   it('rejects a patient login with the staff-only message and stores NO session', async () => {
@@ -136,7 +136,7 @@ describe('LoginPage', () => {
     await fillAndSubmit('patient@erp.local', 'secret');
 
     expect(
-      await screen.findAllByText('هذه المنصة للطاقم الطبي فقط — المريض يستخدم تطبيق الموبايل.'),
+      await screen.findAllByText('المنصة دي للطاقم الطبي والإداري بس — المريض بيستخدم تطبيق الموبايل.'),
     ).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'دخول' })).toBeTruthy();
     expect(useAuthStore.getState().status).toBe('unauthenticated');
@@ -157,9 +157,51 @@ describe('LoginPage', () => {
     expect(password.type).toBe('password');
   });
 
-  it('shows the dark-mode toggle (light by default)', async () => {
+  it('shows the White/Blue theme switch with White pressed by default', () => {
     renderLogin();
 
-    expect(await screen.findByRole('button', { name: 'التبديل إلى المظهر الداكن' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /أبيض/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /أزرق/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('reports empty fields on submit with a visible message and does not call the API', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    await user.click(screen.getByRole('button', { name: 'دخول' }));
+
+    expect(await screen.findByText('اكتب الإيميل أو رقم الموبايل.')).toBeTruthy();
+    expect(screen.getByText('اكتب كلمة المرور.')).toBeTruthy();
+    expect(mockApiFetch).not.toHaveBeenCalled();
+  });
+
+  it('moves focus to the error alert after a failed login', async () => {
+    mockApiFetch.mockRejectedValue(new ApiError(401, 'Unauthorized'));
+    renderLogin();
+
+    await fillAndSubmit('wrong@erp.local', 'wrong');
+
+    const alerts = await screen.findAllByRole('alert');
+    const inline = alerts.find((el) => el.tagName === 'DIV' && el.className.includes('MuiAlert'));
+    expect(inline).toBeTruthy();
+    expect(document.activeElement).toBe(inline);
+  });
+
+  it('the forgot-password link explains who can reset it', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    expect(screen.queryByText(/مسؤول المؤسسة بتاعتك/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'نسيت كلمة المرور؟' }));
+    expect(await screen.findByText(/مسؤول المؤسسة بتاعتك/)).toBeTruthy();
+  });
+
+  it('shows the brand panel headline and its three facts', () => {
+    renderLogin();
+
+    expect(screen.getByText('كل شغلك الطبي في مكان واحد')).toBeTruthy();
+    expect(screen.getByText('صلاحيات لكل دور')).toBeTruthy();
+    expect(screen.getByText('فرع لكل جلسة')).toBeTruthy();
+    expect(screen.getByText('عربي وإنجليزي')).toBeTruthy();
   });
 });

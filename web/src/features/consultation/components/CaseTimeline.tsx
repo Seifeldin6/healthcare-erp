@@ -1,7 +1,18 @@
-import { Box, Card, CardContent, Typography } from '@mui/material';
+import type { ReactNode } from 'react';
+import { Box, Typography } from '@mui/material';
+import InboxOutlined from '@mui/icons-material/InboxOutlined';
+import CancelOutlined from '@mui/icons-material/CancelOutlined';
+import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
+import ForumOutlined from '@mui/icons-material/ForumOutlined';
+import VideocamOutlined from '@mui/icons-material/VideocamOutlined';
+import VideocamOffOutlined from '@mui/icons-material/VideocamOffOutlined';
+import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
+import TaskAltOutlined from '@mui/icons-material/TaskAltOutlined';
 import { useTranslation } from 'react-i18next';
 import { useUiStore } from '@/app/store/uiStore';
 import { formatDateTime } from '@/shared/utils/format';
+import { ltrIsolateSx, numericSx } from '@/shared/theme/theme';
+import { IconBadge, SectionCard, type Tone } from './detailUi';
 
 export type TimelineEventType =
   | 'received'
@@ -10,7 +21,8 @@ export type TimelineEventType =
   | 'videoStarted'
   | 'videoEnded'
   | 'prescriptionIssued'
-  | 'completed';
+  | 'completed'
+  | 'cancelled';
 export type TimelineActor = 'system' | 'patient' | 'pharmacist';
 
 export interface TimelineEvent {
@@ -21,12 +33,25 @@ export interface TimelineEvent {
   note?: string;
 }
 
-const dot: Record<TimelineActor, string> = { system: 'text.disabled', patient: 'info.main', pharmacist: 'primary.main' };
+const tone: Record<TimelineActor, Tone> = { system: 'secondary', patient: 'info', pharmacist: 'primary' };
+
+const icon: Record<TimelineEventType, ReactNode> = {
+  received: <InboxOutlined />,
+  accepted: <CheckCircleOutlined />,
+  chatOpened: <ForumOutlined />,
+  videoStarted: <VideocamOutlined />,
+  videoEnded: <VideocamOffOutlined />,
+  prescriptionIssued: <ReceiptLongOutlined />,
+  completed: <TaskAltOutlined />,
+  cancelled: <CancelOutlined />,
+};
 
 /**
- * Old-project timeline: newest first, a dot per event, time + actor
- * under the label. Events are built ONLY from real timestamps by the
- * caller — an event with no timestamp is never invented.
+ * Case timeline, newest first: one row per event on the work surface,
+ * divided by inner hairlines. The latest event carries the selection
+ * pattern (blue tint + 3px inline-start bar). Time is tabular and LTR;
+ * the icon colour says who acted. Events are built ONLY from real
+ * timestamps by the caller; an event with no timestamp is never invented.
  */
 export function CaseTimeline({ events }: { events: TimelineEvent[] }) {
   const { t } = useTranslation();
@@ -34,27 +59,44 @@ export function CaseTimeline({ events }: { events: TimelineEvent[] }) {
   const ordered = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent>
-        <Typography variant="h6" sx={{ mb: 2 }}>{t('consultation.detail.timeline.title')}</Typography>
-        <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-          {ordered.map((e, i) => (
-            <Box component="li" key={e.id} sx={{ display: 'flex', gap: 1.5, pb: i === ordered.length - 1 ? 0 : 2, position: 'relative' }}>
-              <Box aria-hidden sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', pt: 0.6 }}>
-                <Box sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: dot[e.actor], flexShrink: 0 }} />
-                {i < ordered.length - 1 && <Box sx={{ width: 2, flex: 1, bgcolor: 'divider', mt: 0.5 }} />}
-              </Box>
-              <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 500 }}>{t(`consultation.detail.timeline.events.${e.type}`)}</Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {formatDateTime(e.at, lang)} · {t(`consultation.detail.timeline.actors.${e.actor}`)}
-                </Typography>
-                {e.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }} dir="auto">{e.note}</Typography>}
-              </Box>
+    <SectionCard title={t('consultation.detail.timeline.title')}>
+      <Box component="ol" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+        {ordered.map((e, i) => (
+          <Box
+            component="li"
+            key={e.id}
+            sx={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 1.25,
+              px: 1.25,
+              py: 1,
+              borderTop: i === 0 ? 0 : '1px solid',
+              borderColor: 'surface.line2',
+              ...(i === 0 && { bgcolor: 'action.selected', borderInlineStart: '3px solid', borderInlineStartColor: 'primary.main' }),
+            }}
+          >
+            <Box sx={{ pt: 0.25, display: 'flex', '& svg': { fontSize: 20 } }}>
+              <IconBadge icon={icon[e.type]} tone={tone[e.actor]} size={20} />
             </Box>
-          ))}
-        </Box>
-      </CardContent>
-    </Card>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography component="p" sx={{ fontSize: 13.5, fontWeight: 600, overflowWrap: 'anywhere' }}>
+                {t(`consultation.detail.timeline.events.${e.type}`)}
+              </Typography>
+              <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
+                <Box component="time" dateTime={e.at} sx={{ ...numericSx, ...ltrIsolateSx }}>{formatDateTime(e.at, lang)}</Box>
+                {' · '}
+                {t(`consultation.detail.timeline.actors.${e.actor}`)}
+              </Typography>
+              {e.note && (
+                <Typography variant="body2" dir="auto" sx={{ mt: 0.25, color: 'text.secondary', overflowWrap: 'anywhere' }}>
+                  {e.note}
+                </Typography>
+              )}
+            </Box>
+          </Box>
+        ))}
+      </Box>
+    </SectionCard>
   );
 }

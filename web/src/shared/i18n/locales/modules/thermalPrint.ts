@@ -1,0 +1,60 @@
+/** On-screen / thermal printing of the backend PrintableDocument (queue tickets, receipts, deposit receipts). */
+export const thermalPrintLocale = {
+  en: {
+    action: 'Thermal print',
+    printTicket: 'Print ticket (thermal)',
+    printReceipt: 'Print receipt (thermal)',
+    printDepositReceipt: 'Print deposit receipt (thermal)',
+    previewTitle: 'Print preview',
+    layout: 'Layout',
+    thermal: 'Thermal roll',
+    a4: 'A4 page',
+    paper: 'Paper width',
+    paper58: '58 mm',
+    paper80: '80 mm',
+    print: 'Print',
+    close: 'Close',
+    documentNo: 'Document no.',
+    issuedAt: 'Issued',
+    email: 'Email',
+    taxNo: 'Tax registration no.',
+    crNo: 'Commercial registration no.',
+    logoAlt: '{{name}} logo',
+    hint: 'Only the document is printed. In the print dialog choose the receipt printer and set the margins to none.',
+    hintA4: 'Only the document is printed, on an A4 page.',
+    errors: {
+      DEPOSIT_NOT_FOUND: 'The deposit could not be found.',
+    },
+  },
+  ar: {
+    action: 'طباعة حرارية',
+    printTicket: 'طباعة التذكرة (حرارية)',
+    printReceipt: 'طباعة الإيصال (حرارية)',
+    printDepositReceipt: 'طباعة إيصال التأمين (حرارية)',
+    previewTitle: 'معاينة الطباعة',
+    layout: 'التنسيق',
+    thermal: 'لفافة حرارية',
+    a4: 'صفحة A4',
+    paper: 'عرض الورق',
+    paper58: '58 مم',
+    paper80: '80 مم',
+    print: 'طباعة',
+    close: 'إغلاق',
+    documentNo: 'رقم المستند',
+    issuedAt: 'تاريخ الإصدار',
+    email: 'البريد الإلكتروني',
+    taxNo: 'رقم التسجيل الضريبي',
+    crNo: 'رقم السجل التجاري',
+    logoAlt: 'شعار {{name}}',
+    hint: 'تتم طباعة المستند فقط. اختر طابعة الإيصالات من نافذة الطباعة واضبط الهوامش على «بدون».',
+    hintA4: 'تتم طباعة المستند فقط على صفحة A4.',
+    errors: {
+      DEPOSIT_NOT_FOUND: 'لم يتم العثور على التأمين.',
+    },
+  },
+} as const;
+
+/** Print error codes → i18n keys (namespace thermalPrint). */
+export const THERMAL_PRINT_ERRORS: Record<string, string> = Object.fromEntries(
+  Object.keys(thermalPrintLocale.en.errors).map((c) => [c, `thermalPrint.errors.${c}`]),
+);

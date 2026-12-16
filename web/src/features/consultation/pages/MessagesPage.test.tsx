@@ -43,12 +43,14 @@ const PATIENT_ID = '44444444-4444-4444-4444-444444444444';
 const pharmacistSession: Session = {
   user: { id: 'user-1', role: 'Pharmacist', tenantId: 'tenant-1', patientId: null },
   accessToken: 'token',
+  refreshToken: null,
   expiresAt: Date.now() + 3600_000,
 };
 
 const doctorSession: Session = {
   user: { id: 'doc-1', role: 'Doctor', tenantId: 'tenant-1', patientId: null },
   accessToken: 'token',
+  refreshToken: null,
   expiresAt: Date.now() + 3600_000,
 };
 
@@ -76,7 +78,7 @@ function consultation(overrides: Partial<ConsultationResponse> = {}): Consultati
   return {
     id: 'c1',
     patientId: PATIENT_ID,
-    pharmacistProfileId: '55555555-5555-5555-5555-555555555555',
+    consultantProfileId: '55555555-5555-5555-5555-555555555555',
     tenantId: '11111111-1111-1111-1111-111111111111',
     agreedFeeAmount: 150,
     chiefComplaintAndSymptoms: 'صداع مستمر من أسبوع',
@@ -161,7 +163,8 @@ const videoResponse: StartVideoResponse = {
   token: 'jwt-token',
   status: 'Active',
   startedAtUtc: '2026-11-30T12:00:00Z',
-  expiresAtUtc: '2099-01-01T00:00:00Z',
+  tokenExpiresAtUtc: '2099-01-01T00:00:00Z',
+  isModerator: true,
 };
 
 beforeEach(() => {
@@ -197,7 +200,7 @@ function mockBackend(
   listItems?: ConsultationResponse[],
 ) {
   mockApiFetch.mockImplementation((path: string) => {
-    if (path.includes('/start-video') || path.includes('/video-token')) {
+    if (path.includes('/start-video') || path.includes('/join-video')) {
       return Promise.resolve(videoResponse);
     }
     if (path.includes('/end-video')) {
@@ -210,8 +213,8 @@ function mockBackend(
     if (path.includes('/clinical-summary')) {
       return summaryImpl ? summaryImpl(path) : Promise.reject(new ApiError(404, 'Not found.'));
     }
-    if (path.includes('/telepharmacy/consultations/c1')) return Promise.resolve(detail(detailOverrides));
-    if (path === '/telepharmacy/consultations') {
+    if (path.includes('/consultations/c1')) return Promise.resolve(detail(detailOverrides));
+    if (path === '/consultations') {
       return Promise.resolve(
         page(
           listItems ?? [
@@ -285,12 +288,12 @@ describe('MessagesPage', () => {
     await waitFor(() => expect(screen.queryByText('أهلا دكتور')).toBeNull());
     expect(screen.getByText('ألم في المعدة')).toBeTruthy();
     // The search never hits the server.
-    expect(mockApiFetch.mock.calls.filter(([p]) => p === '/telepharmacy/consultations')).toHaveLength(1);
+    expect(mockApiFetch.mock.calls.filter(([p]) => p === '/consultations')).toHaveLength(1);
   });
 
   it('an empty list shows the no-conversations state', async () => {
     mockApiFetch.mockImplementation((path: string) =>
-      path === '/telepharmacy/consultations'
+      path === '/consultations'
         ? Promise.resolve(page([]))
         : Promise.reject(new ApiError(404, 'Not found.')),
     );
@@ -339,8 +342,9 @@ describe('MessagesPage — video panel (real start/join in the chat header)', ()
 
     await user.click(start);
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/start-video', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/start-video', {
         method: 'POST',
+        idempotencyKey: false,
       }),
     );
     expect(await screen.findByRole('dialog')).toBeTruthy();
@@ -355,8 +359,9 @@ describe('MessagesPage — video panel (real start/join in the chat header)', ()
     const join = await screen.findByRole('button', { name: 'الانضمام للمكالمة' });
     await user.click(join);
     await waitFor(() =>
-      expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/video-token', {
+      expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/join-video', {
         method: 'POST',
+        idempotencyKey: false,
       }),
     );
     expect(await screen.findByRole('dialog')).toBeTruthy();
@@ -390,14 +395,14 @@ describe('MessagesPage — video panel (real start/join in the chat header)', ()
     expect(screen.getByText('الاستشارة مقفولة — مفيش مكالمة فيديو.')).toBeTruthy();
   });
 
-  it('a doctor on ActiveChat sees no video button — video is for the treating pharmacist', async () => {
+  it('a doctor on ActiveChat sees no video button — video is for the treating consultant', async () => {
     mockBackend();
     renderMessages('/app/messages?caseId=c1', 'Doctor', doctorSession);
 
     await screen.findByLabelText(/اكتب رسالتك/);
     expect(screen.queryByRole('button', { name: 'بدء مكالمة فيديو' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'الانضمام للمكالمة' })).toBeNull();
-    expect(screen.getByText('مكالمة الفيديو للصيدلي المعالج بس.')).toBeTruthy();
+    expect(screen.getByText('مكالمة الفيديو للاستشاري/صيدلي المعالج بس.')).toBeTruthy();
   });
 });
 
@@ -417,7 +422,8 @@ describe('MessagesPage — patient name in the chat header', () => {
     expect(names).toHaveLength(3);
     // The case short id stays visible as secondary info, next to the
     // patient id — nothing is lost by showing the name.
-    expect(screen.getByText('الحالة c1 · معرّف المريض: 44444444')).toBeTruthy();
+    expect(screen.getAllByText('الحالة c1').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('معرّف المريض: 44444444').length).toBeGreaterThanOrEqual(1);
     // The list rows show the name too here (see above): no row summary
     // is FETCHED — the list items carry no consent in this fixture —
     // but the rows read the cached summary the header fetched.
@@ -434,7 +440,9 @@ describe('MessagesPage — patient name in the chat header', () => {
     await screen.findByLabelText(/اكتب رسالتك/);
     expect(screen.queryByText('Ahmed Mahmoud')).toBeNull();
     expect(screen.getAllByText('الحالة c1')).toHaveLength(2);
-    expect(screen.getByText('معرّف المريض: 44444444')).toBeTruthy();
+    // The patient id is its own secondary item: the header plus the two
+    // list rows (both fixture cases belong to the same patient).
+    expect(screen.getAllByText('معرّف المريض: 44444444')).toHaveLength(3);
   });
 
   it('without consent the summary endpoint is NOT called and the header falls back to the case id', async () => {
@@ -466,8 +474,10 @@ describe('MessagesPage — patient name in the conversation list', () => {
     const names = await screen.findAllByText('Ahmed Mahmoud');
     expect(names).toHaveLength(2);
     // The case id stays visible as secondary info on each row.
-    expect(screen.getByText(/الحالة c1 · معرّف المريض: 44444444/)).toBeTruthy();
-    expect(screen.getByText(/الحالة c2 · معرّف المريض: 44444444/)).toBeTruthy();
+    // Case id and patient id are separate secondary items (no middle-dot string).
+    expect(screen.getByText('الحالة c1')).toBeTruthy();
+    expect(screen.getByText('الحالة c2')).toBeTruthy();
+    expect(screen.getAllByText('معرّف المريض: 44444444')).toHaveLength(2);
     expect(mockApiFetch).toHaveBeenCalledWith(`/core/patients/${PATIENT_ID}/clinical-summary`);
   });
 
@@ -492,5 +502,32 @@ describe('MessagesPage — patient name in the conversation list', () => {
     expect(screen.getAllByText('الحالة c1')).toHaveLength(1);
     expect(screen.queryByText('Ahmed Mahmoud')).toBeNull();
     expect(mockApiFetch.mock.calls.map(([p]) => p).filter((p) => p.includes('/clinical-summary'))).toHaveLength(0);
+  });
+
+  it('rows sharing a patient send ONE summary request and register no duplicate queries', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockBackend({}, () => Promise.resolve(summary()), consentedList);
+    renderMessages();
+
+    expect(await screen.findAllByText('Ahmed Mahmoud')).toHaveLength(2);
+    const summaryCalls = mockApiFetch.mock.calls.filter(([p]) => p.includes('/clinical-summary'));
+    expect(summaryCalls).toHaveLength(1);
+    const logged = [...warn.mock.calls, ...error.mock.calls].flat().map(String).join(' ');
+    expect(logged).not.toMatch(/Duplicate Queries/);
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
+  it('does not ask for messages of a consultation that has no chat room yet (Pending)', async () => {
+    mockBackend();
+    renderMessages();
+
+    // c2 is Pending: its row shows the complaint, with no messages request.
+    expect(await screen.findByText('ألم في المعدة')).toBeTruthy();
+    await screen.findByText('أهلا دكتور');
+    const paths = mockApiFetch.mock.calls.map(([p]) => p);
+    expect(paths.some((p) => p.includes('/c1/messages'))).toBe(true);
+    expect(paths.some((p) => p.includes('/c2/messages'))).toBe(false);
   });
 });

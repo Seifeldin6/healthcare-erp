@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HerbResponse } from '../api/herbApi';
-import type { PrescribedHerbItem } from '../api/consultationApi';
+import type { PrescriptionItemDto } from '../api/consultationApi';
 import { buildHerbLookup, herbLabel, resolveHerbName } from './herbs';
 
 const GINGER: HerbResponse = {
@@ -53,39 +53,56 @@ describe('resolveHerbName', () => {
   const byId = buildHerbLookup([GINGER, MINT]);
 
   it('resolves a catalog herbId to the current UI language (fixes old prescriptions)', () => {
-    const stored: PrescribedHerbItem = {
+    const stored: PrescriptionItemDto = {
+      itemType: 'Herb',
       herbId: '7d40887b-010a-4736-9b43-f8e721cf9fd1',
-      herbName: 'زنجبيل',
+      name: 'زنجبيل',
       dosage: '4',
-      preparationInstructions: 'nj',
+      instructions: 'nj',
       frequency: null,
-      durationDays: null,
+      duration: null,
     };
     expect(resolveHerbName(stored, byId, 'en')).toBe('Ginger');
     expect(resolveHerbName(stored, byId, 'ar')).toBe('زنجبيل');
   });
 
   it('a custom herb (null id) shows its typed text in both languages', () => {
-    const custom: PrescribedHerbItem = {
+    const custom: PrescriptionItemDto = {
+      itemType: 'Herb',
       herbId: null,
-      herbName: 'بابونج',
+      name: 'بابونج',
       dosage: '1 tsp',
-      preparationInstructions: 'Boil',
+      instructions: 'Boil',
       frequency: null,
-      durationDays: null,
+      duration: null,
     };
     expect(resolveHerbName(custom, byId, 'en')).toBe('بابونج');
     expect(resolveHerbName(custom, byId, 'ar')).toBe('بابونج');
   });
 
-  it('an unknown herbId falls back to the stored name', () => {
-    const unknown: PrescribedHerbItem = {
-      herbId: 'no-such-herb',
-      herbName: 'زنجبيل',
-      dosage: '4',
-      preparationInstructions: null,
+  it('a Medication item always shows its stored name (no catalog lookup)', () => {
+    const med: PrescriptionItemDto = {
+      itemType: 'Medication',
+      herbId: null,
+      name: 'Paracetamol 500mg',
+      dosage: '1 tablet',
+      instructions: null,
       frequency: null,
-      durationDays: null,
+      duration: null,
+    };
+    expect(resolveHerbName(med, byId, 'en')).toBe('Paracetamol 500mg');
+    expect(resolveHerbName(med, byId, 'ar')).toBe('Paracetamol 500mg');
+  });
+
+  it('an unknown herbId falls back to the stored name', () => {
+    const unknown: PrescriptionItemDto = {
+      itemType: 'Herb',
+      herbId: 'no-such-herb',
+      name: 'زنجبيل',
+      dosage: '4',
+      instructions: null,
+      frequency: null,
+      duration: null,
     };
     expect(resolveHerbName(unknown, byId, 'en')).toBe('زنجبيل');
   });

@@ -26,24 +26,34 @@ describe('HerbalPrescriptionDialog', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it('has no catalog search — every field is typed free text', () => {
+  it('has no catalog search for names — the name is typed free text; only the item type is a selector', async () => {
+    const user = userEvent.setup();
     renderDialog();
-    expect(screen.queryByRole('combobox')).toBeNull();
+    // No name search anywhere.
     expect(screen.queryByLabelText('ابحث عن دواء…')).toBeNull();
     expect(screen.getByRole('button', { name: 'إضافة دواء' })).toBeTruthy();
+
+    await addMedicine(user);
+    // The row's only selector is the Herb/Medication type — the name
+    // itself is a plain typed text field.
+    expect(screen.getByLabelText('نوع العنصر')).toBeTruthy();
+    expect(screen.getByLabelText('اسم الدواء')).toBeTruthy();
   });
 
-  it('add-medicine appends a typed row', async () => {
+  it('add-medicine appends a typed row defaulting to Herb', async () => {
     const user = userEvent.setup();
     renderDialog();
 
     await addMedicine(user);
     expect(screen.getByLabelText('اسم الدواء')).toBeTruthy();
     expect(screen.getByLabelText('الجرعة')).toBeTruthy();
-    expect(screen.getByLabelText('طريقة التحضير')).toBeTruthy();
+    expect(screen.getByLabelText('التعليمات')).toBeTruthy();
+    expect(screen.getByLabelText('المدة (اختياري)')).toBeTruthy();
+    // Default type is Herb.
+    expect(screen.getByText('عشب')).toBeTruthy();
   });
 
-  it('requires a name, dosage and preparation per medicine', async () => {
+  it('requires a name, dosage and instructions per medicine', async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog();
 
@@ -51,7 +61,7 @@ describe('HerbalPrescriptionDialog', () => {
     await user.click(screen.getByRole('button', { name: 'إصدار الوصفة' }));
     expect(await screen.findByText('اسم الدواء مطلوب.')).toBeTruthy();
     expect(await screen.findByText('الجرعة مطلوبة.')).toBeTruthy();
-    expect(await screen.findByText('طريقة التحضير مطلوبة.')).toBeTruthy();
+    expect(await screen.findByText('التعليمات مطلوبة.')).toBeTruthy();
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
@@ -61,7 +71,7 @@ describe('HerbalPrescriptionDialog', () => {
 
     await addMedicine(user);
     await user.type(screen.getByLabelText('الجرعة'), '1 tsp');
-    await user.type(screen.getByLabelText('طريقة التحضير'), 'Boil in water');
+    await user.type(screen.getByLabelText('التعليمات'), 'Boil in water');
     await user.click(screen.getByRole('button', { name: 'إصدار الوصفة' }));
 
     expect(await screen.findByText('اسم الدواء مطلوب.')).toBeTruthy();
@@ -75,7 +85,7 @@ describe('HerbalPrescriptionDialog', () => {
     await addMedicine(user);
     await user.type(screen.getByLabelText('اسم الدواء'), 'بابونج');
     await user.type(screen.getByLabelText('الجرعة'), '1 tsp');
-    await user.type(screen.getByLabelText('طريقة التحضير'), 'Boil in water');
+    await user.type(screen.getByLabelText('التعليمات'), 'Boil in water');
     const duration = screen.getByLabelText('مدة الوصفة (أيام)') as HTMLInputElement;
     await user.clear(duration);
     await user.type(duration, '0');
@@ -84,15 +94,16 @@ describe('HerbalPrescriptionDialog', () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
-  it('submits the medicines array with the duration (never the JSON string)', async () => {
+  it('submits the unified items[] payload (never herbs[] or a JSON string)', async () => {
     const user = userEvent.setup();
     const { onConfirm } = renderDialog();
 
     await addMedicine(user);
     await user.type(screen.getByLabelText('اسم الدواء'), 'بابونج');
     await user.type(screen.getByLabelText('الجرعة'), '1 tsp');
-    await user.type(screen.getByLabelText('طريقة التحضير'), 'Boil in water');
+    await user.type(screen.getByLabelText('التعليمات'), 'Boil in water');
     await user.type(screen.getByLabelText('التكرار (اختياري)'), 'twice daily');
+    await user.type(screen.getByLabelText('المدة (اختياري)'), '7 days');
     const duration = screen.getByLabelText('مدة الوصفة (أيام)') as HTMLInputElement;
     await user.clear(duration);
     await user.type(duration, '7');
@@ -102,21 +113,52 @@ describe('HerbalPrescriptionDialog', () => {
 
     await waitFor(() =>
       expect(onConfirm).toHaveBeenCalledWith({
-        herbs: [
+        items: [
           {
+            itemType: 'Herb',
             herbId: null,
-            herbName: 'بابونج',
+            name: 'بابونج',
             dosage: '1 tsp',
-            preparationInstructions: 'Boil in water',
             frequency: 'twice daily',
-            durationDays: null,
+            duration: '7 days',
+            instructions: 'Boil in water',
           },
         ],
         durationDays: 7,
         clinicalDiagnosisSummary: 'صداع مزمن',
-        drugHerbInteractionWarnings: null,
+        interactionWarnings: null,
         dietaryAndLifestyleInstructions: null,
       }),
+    );
+  });
+
+  it('a row switched to Medication sends itemType Medication with its typed name', async () => {
+    const user = userEvent.setup();
+    const { onConfirm } = renderDialog();
+
+    await addMedicine(user);
+    await user.click(screen.getByLabelText('نوع العنصر'));
+    await user.click(await screen.findByText('دواء'));
+    await user.type(screen.getByLabelText('اسم الدواء'), 'Paracetamol 500mg');
+    await user.type(screen.getByLabelText('الجرعة'), '1 tablet');
+    await user.type(screen.getByLabelText('التعليمات'), 'After meals');
+
+    await user.click(screen.getByRole('button', { name: 'إصدار الوصفة' }));
+
+    await waitFor(() =>
+      expect(onConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          items: [
+            expect.objectContaining({
+              itemType: 'Medication',
+              herbId: null,
+              name: 'Paracetamol 500mg',
+              dosage: '1 tablet',
+              instructions: 'After meals',
+            }),
+          ],
+        }),
+      ),
     );
   });
 
@@ -151,16 +193,15 @@ describe('HerbalPrescriptionDialog', () => {
     useUiStore.getState().setLanguage('en');
     try {
       const { onConfirm } = renderDialog();
-      expect(screen.queryByRole('combobox')).toBeNull();
       await user.click(screen.getByRole('button', { name: 'Add a medicine' }));
       await user.type(screen.getByLabelText('Medicine name'), 'Chamomile');
       await user.type(screen.getByLabelText('Dosage'), '1 tsp');
-      await user.type(screen.getByLabelText('Preparation instructions'), 'Boil in water');
+      await user.type(screen.getByLabelText('Instructions'), 'Boil in water');
       await user.click(screen.getByRole('button', { name: 'Issue prescription' }));
       await waitFor(() =>
         expect(onConfirm).toHaveBeenCalledWith(
           expect.objectContaining({
-            herbs: [expect.objectContaining({ herbId: null, herbName: 'Chamomile' })],
+            items: [expect.objectContaining({ itemType: 'Herb', herbId: null, name: 'Chamomile' })],
           }),
         ),
       );

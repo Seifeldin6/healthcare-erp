@@ -71,7 +71,7 @@ export function AcceptConsultationDialog({
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="xs">
       <DialogTitle>{t('consultation.accept.title')}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+        <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
           {t('consultation.accept.currentFee', { amount: formatFee(agreedFeeAmount, language) })}
         </Typography>
         <form
@@ -84,9 +84,10 @@ export function AcceptConsultationDialog({
             fullWidth
             type="number"
             label={t('consultation.accept.fee')}
+            autoComplete="off"
             error={Boolean(errors.fee)}
             helperText={errors.fee?.message}
-            slotProps={{ htmlInput: { min: 0, step: 0.01 } }}
+            slotProps={{ htmlInput: { min: 0, step: 0.01, inputMode: 'decimal', dir: 'ltr' } }}
             {...register('fee', { valueAsNumber: true })}
           />
         </form>

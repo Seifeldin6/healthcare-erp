@@ -6,11 +6,10 @@ import type { TFunction } from 'i18next';
 import { z } from 'zod';
 import {
   Alert,
+  Box,
   Button,
-  Card,
-  CardContent,
-  Chip,
   FormControl,
+  Grid,
   InputLabel,
   MenuItem,
   Select,
@@ -20,20 +19,37 @@ import {
   Typography,
 } from '@mui/material';
 import { useUiStore } from '@/app/store/uiStore';
-import { formatDateTime } from '@/shared/utils/format';
+import AccountBalanceOutlined from '@mui/icons-material/AccountBalanceOutlined';
+import BadgeOutlined from '@mui/icons-material/BadgeOutlined';
+import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
+import EditOutlined from '@mui/icons-material/EditOutlined';
+import InboxOutlined from '@mui/icons-material/InboxOutlined';
+import LocalPharmacyOutlined from '@mui/icons-material/LocalPharmacyOutlined';
+import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
+import ScheduleOutlined from '@mui/icons-material/ScheduleOutlined';
+import SpaOutlined from '@mui/icons-material/SpaOutlined';
+import VerifiedOutlined from '@mui/icons-material/VerifiedOutlined';
+import { formatDateTime, formatFee } from '@/shared/utils/format';
 import type {
-  PharmacistResponse,
-  PharmacistSpecialization,
-  UpsertPharmacistProfileRequest,
+  ConsultantResponse,
+  ConsultantSpecialization,
+  UpsertConsultantProfileRequest,
   VerificationStatus,
-} from '../api/pharmacistApi';
-import { useSavePharmacistProfile, useUpdateAvailability } from '../hooks/usePharmacistProfile';
+} from '../api/consultantApi';
+import {
+  CONSULTANT_SPECIALIZATIONS,
+  DEFAULT_CONSULTANT_SPECIALIZATION,
+} from '../api/consultantApi';
+import { availabilityErrorKey, useSavePharmacistProfile, useUpdateAvailability } from '../hooks/usePharmacistProfile';
+import { InfoTile, QuoteBlock, SectionCard, SectionHeading } from './detailUi';
+import { StatusBadge, type IndicatorShape } from '@/shared/components/StatusBadge';
+import type { StatusTone } from '@/shared/types/common';
 
 /**
  * Profile form validation (contract §3.6 limits):
  * - licenseNumber is required on CREATE only. The backend does not change
  *   it on update, and the PUT body omits it.
- * - issuingAuthority max 256 chars; licenseDocumentUrl max 2048 chars and
+ * - licenseDocumentUrl max 2048 chars and
  *   http(s) when present; bio max 2000 chars; fee >= 0.
  */
 function profileFormSchema(t: TFunction, requireLicense: boolean) {
@@ -41,13 +57,14 @@ function profileFormSchema(t: TFunction, requireLicense: boolean) {
     licenseNumber: requireLicense
       ? z.string().trim().min(1, t('consultation.profile.required'))
       : z.string(),
-    issuingAuthority: z.string().trim().max(256, t('consultation.profile.tooLong', { max: 256 })),
     licenseDocumentUrl: z
       .string()
       .trim()
       .max(2048, t('consultation.profile.tooLong', { max: 2048 }))
       .refine((v) => !v || /^https?:\/\//i.test(v), t('consultation.profile.urlInvalid')),
-    specialization: z.enum(['ClinicalPharmacy', 'HerbalAndComplementaryMedicine']),
+    specialization: z.enum(
+      CONSULTANT_SPECIALIZATIONS as [ConsultantSpecialization, ...ConsultantSpecialization[]],
+    ),
     bio: z.string().max(2000, t('consultation.profile.tooLong', { max: 2000 })),
     // Plain z.number() (not coerce): the field registers with valueAsNumber,
     // so the schema input and output types stay `number` and the resolver
@@ -71,11 +88,11 @@ function safeDocumentUrl(value: string | null): string | null {
   }
 }
 
-const statusChipColor: Record<VerificationStatus, 'success' | 'warning' | 'error' | 'default'> = {
-  Approved: 'success',
-  PendingReview: 'warning',
-  Rejected: 'error',
-  Suspended: 'default',
+const statusLook: Record<VerificationStatus, { tone: StatusTone; shape: IndicatorShape }> = {
+  Approved: { tone: 'success', shape: 'dot' },
+  PendingReview: { tone: 'warning', shape: 'diamond' },
+  Rejected: { tone: 'neutral', shape: 'square' },
+  Suspended: { tone: 'neutral', shape: 'square' },
 };
 
 const statusKey: Record<VerificationStatus, string> = {
@@ -85,9 +102,32 @@ const statusKey: Record<VerificationStatus, string> = {
   Suspended: 'consultation.profile.status.suspended',
 };
 
+/**
+ * Localized label for a consultant specialization. The 18 values come
+ * from the backend (`ConsultationSpecialization`); an unknown value
+ * passes through raw instead of crashing.
+ */
+export function consultantSpecializationLabel(spec: string, t: TFunction): string {
+  return (CONSULTANT_SPECIALIZATIONS as readonly string[]).includes(spec)
+    ? t(`consultation.profile.specializationNames.${spec as ConsultantSpecialization}`)
+    : spec;
+}
+
+/**
+ * Localized label for a subscription status. The backend sends a plain
+ * string ('Active' when provisioned); known values get a label, an
+ * unknown value passes through raw.
+ */
+export function consultantSubscriptionLabel(status: string, t: TFunction): string {
+  const key = { Pending: 'pending', Active: 'active', Inactive: 'inactive', Expired: 'expired', Suspended: 'suspended' }[
+    status as 'Pending' | 'Active' | 'Inactive' | 'Expired' | 'Suspended'
+  ];
+  return key ? t(`consultation.profile.subscription.${key}`) : status;
+}
+
 interface PharmacistProfileFormProps {
   /** null = no profile yet (create mode). */
-  profile: PharmacistResponse | null;
+  profile: ConsultantResponse | null;
   /**
    * Hide the availability switch inside the form. The Availability page
    * renders its own toggle above the form, so there is exactly one
@@ -135,7 +175,7 @@ function ProfileSummary({
   hideAvailability,
   onEdit,
 }: {
-  profile: PharmacistResponse;
+  profile: ConsultantResponse;
   hideAvailability: boolean;
   onEdit: () => void;
 }) {
@@ -144,79 +184,109 @@ function ProfileSummary({
   const availability = useUpdateAvailability();
   const documentUrl = safeDocumentUrl(profile.licenseDocumentUrl);
   const status = profile.verificationStatus;
+  // The availability toggle error is surfaced with the friendly
+  // mapping (SUBSCRIPTION_INACTIVE / CONSULTANT_NOT_APPROVED) when
+  // the backend sent a code, else the raw message.
+  const availabilityErrorText = availability.isError
+    ? (() => {
+        const key = availabilityErrorKey(availability.error);
+        return key ? t(key) : availability.error.message;
+      })()
+    : null;
 
   return (
-    <Card>
-      <CardContent>
-        <Stack sx={{ gap: 1.5 }}>
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-            <Typography variant="h6">{t('consultation.profile.title')}</Typography>
-            <Chip
-              label={t(statusKey[status])}
-              color={statusChipColor[status]}
-              size="small"
-            />
-          </Stack>
-          <Typography>
-            {t('consultation.profile.specialization')}:{' '}
-            {t(
-              profile.specialization === 'ClinicalPharmacy'
-                ? 'consultation.profile.clinicalPharmacy'
-                : 'consultation.profile.herbalSpecialization',
-            )}
-          </Typography>
-          <Typography>{t('consultation.profile.feeValue', { amount: profile.consultationFee })}</Typography>
-          <Typography>
-            {t('consultation.profile.availabilityValue', {
-              available: profile.isAvailableForRequests
-                ? t('consultation.profile.available')
-                : t('consultation.profile.unavailable'),
-            })}
-          </Typography>
-          <Typography>{t('consultation.profile.licenseNumberValue', { number: profile.syndicateLicenseNumber })}</Typography>
-          {profile.issuingAuthority && (
-            <Typography>
-              {t('consultation.profile.issuingAuthority')}: {profile.issuingAuthority}
-            </Typography>
-          )}
-          {documentUrl && (
-            <Typography component="a" href={documentUrl} target="_blank" rel="noreferrer">
-              {t('consultation.profile.licenseDocumentUrl')}
-            </Typography>
-          )}
-          {profile.bio && <Typography dir="auto">{profile.bio}</Typography>}
-          {profile.verifiedAtUtc && (
-            <Typography variant="caption">
-              {t('consultation.profile.verifiedAt', { date: formatDateTime(profile.verifiedAtUtc, language) })}
-            </Typography>
-          )}
-          {status === 'Rejected' && (
-            <Alert severity="warning" variant="outlined">
-              {t('consultation.profile.rejectedNote')}
-            </Alert>
-          )}
-          {!hideAvailability && (
-            <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
-              <Switch
-                checked={profile.isAvailableForRequests}
-                disabled={availability.isPending || (!profile.isAvailableForRequests && status !== 'Approved')}
-                onChange={(_, checked) => availability.mutate(checked)}
-                slotProps={{ input: { 'aria-label': t('consultation.profile.availabilityToggle') } }}
-              />
-              <Typography>{t('consultation.profile.availabilityToggle')}</Typography>
-            </Stack>
-          )}
-          {!hideAvailability && availability.isError && (
-            <Alert severity="error">{availability.error.message}</Alert>
-          )}
-          <Stack direction="row" sx={{ gap: 1 }}>
-            <Button variant="outlined" onClick={onEdit}>
-              {t('consultation.profile.editProfile')}
-            </Button>
-          </Stack>
+    <SectionCard
+      icon={<BadgeOutlined />}
+      title={t('consultation.profile.title')}
+      action={<StatusBadge tone={statusLook[status].tone} indicator={statusLook[status].shape} label={t(statusKey[status])} />}
+    >
+      <Grid container spacing={1.5}>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <InfoTile
+            icon={profile.specialization === 'ClinicalPharmacy' ? <LocalPharmacyOutlined /> : <SpaOutlined />}
+            label={t('consultation.profile.specialization')}
+            value={consultantSpecializationLabel(profile.specialization, t)}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <InfoTile icon={<PaymentsOutlined />} label={t('consultation.profile.consultationFee')}
+            value={formatFee(profile.consultationFee, language)} />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <InfoTile icon={<BadgeOutlined />} label={t('consultation.profile.licenseNumber')}
+            value={profile.syndicateLicenseNumber} ltr />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <InfoTile
+            icon={<InboxOutlined />}
+            tone={profile.isAvailableForRequests ? 'success' : 'secondary'}
+            label={t('consultation.profile.availabilityToggle')}
+            value={profile.isAvailableForRequests ? t('consultation.profile.available') : t('consultation.profile.unavailable')}
+          />
+        </Grid>
+        {profile.issuingAuthority && (
+          <Grid size={{ xs: 12 }}>
+            <InfoTile icon={<AccountBalanceOutlined />} label={t('consultation.profile.issuingAuthority')}
+              value={profile.issuingAuthority} />
+          </Grid>
+        )}
+        {/* Subscription — read-only display from the profile (new
+            backend 679a664). The toggle needs an active subscription;
+            there is no edit control here — subscriptions are managed
+            by an admin. Hidden when the backend did not send a value. */}
+        {profile.subscriptionStatus && (
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <InfoTile icon={<VerifiedOutlined />} label={t('consultation.profile.subscriptionStatus')}
+              value={consultantSubscriptionLabel(profile.subscriptionStatus, t)} />
+          </Grid>
+        )}
+        {profile.subscriptionExpiresAtUtc && (
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <InfoTile icon={<ScheduleOutlined />} label={t('consultation.profile.subscriptionExpiresAt')}
+              value={formatDateTime(profile.subscriptionExpiresAtUtc, language)} />
+          </Grid>
+        )}
+      </Grid>
+      {profile.bio && <QuoteBlock label={t('consultation.profile.bio')} text={profile.bio} />}
+      {status === 'Rejected' && (
+        <Alert severity="warning" variant="outlined">
+          {t('consultation.profile.rejectedNote')}
+        </Alert>
+      )}
+      {!hideAvailability && (
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 1 }}>
+          <Switch
+            checked={profile.isAvailableForRequests}
+            disabled={availability.isPending || (!profile.isAvailableForRequests && status !== 'Approved')}
+            onChange={(_, checked) => availability.mutate(checked)}
+            slotProps={{ input: { 'aria-label': t('consultation.profile.availabilityToggle') } }}
+          />
+          <Typography>{t('consultation.profile.availabilityToggle')}</Typography>
         </Stack>
-      </CardContent>
-    </Card>
+      )}
+      {!hideAvailability && availability.isError && availabilityErrorText && (
+        <Alert severity="error">{availabilityErrorText}</Alert>
+      )}
+      <Stack direction="row" sx={{ gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+        <Button variant="contained" startIcon={<EditOutlined />} onClick={onEdit}>
+          {t('consultation.profile.editProfile')}
+        </Button>
+        {documentUrl && (
+          <Button component="a" href={documentUrl} target="_blank" rel="noreferrer" variant="outlined" startIcon={<DescriptionOutlined />}>
+            {t('consultation.profile.licenseDocumentUrl')}
+          </Button>
+        )}
+        {profile.verifiedAtUtc && (
+          <Typography
+            variant="caption"
+            sx={{ color: 'text.secondary', display: 'inline-flex', alignItems: 'center', gap: 0.5, marginInlineStart: 'auto', '& svg': { fontSize: 16, color: 'status.ok' } }}
+          >
+            <VerifiedOutlined aria-hidden />
+            {t('consultation.profile.verifiedAt', { date: formatDateTime(profile.verifiedAtUtc, language) })}
+          </Typography>
+        )}
+      </Stack>
+    </SectionCard>
   );
 }
 
@@ -225,7 +295,7 @@ function ProfileForm({
   onCancel,
   saveState,
 }: {
-  profile: PharmacistResponse | null;
+  profile: ConsultantResponse | null;
   /** Undefined in create mode (there is nothing to cancel back to). */
   onCancel?: () => void;
   saveState: ReturnType<typeof useSavePharmacistProfile>;
@@ -241,17 +311,18 @@ function ProfileForm({
     resolver: zodResolver(profileFormSchema(t, isCreate)),
     defaultValues: {
       licenseNumber: profile?.syndicateLicenseNumber ?? '',
-      issuingAuthority: profile?.issuingAuthority ?? '',
       licenseDocumentUrl: profile?.licenseDocumentUrl ?? '',
-      specialization: (profile?.specialization ?? 'ClinicalPharmacy') as PharmacistSpecialization,
+      // The stored value maps directly — the option list is the full
+      // 18-value CONSULTANT_SPECIALIZATIONS from the backend, so any
+      // stored specialization is a valid option here.
+      specialization: profile?.specialization ?? DEFAULT_CONSULTANT_SPECIALIZATION,
       bio: profile?.bio ?? '',
       consultationFee: profile?.consultationFee ?? 0,
     },
   });
 
   const onSubmit = (values: ProfileFormValues) => {
-    const data: UpsertPharmacistProfileRequest = {
-      issuingAuthority: values.issuingAuthority.trim() || null,
+    const data: UpsertConsultantProfileRequest = {
       licenseDocumentUrl: values.licenseDocumentUrl.trim() || null,
       specialization: values.specialization,
       bio: values.bio.trim() || null,
@@ -259,22 +330,19 @@ function ProfileForm({
     };
     // PUT does not change the license number (contract §3.6) — send it on
     // create only.
-    if (isCreate) data.licenseNumber = values.licenseNumber.trim();
+    if (isCreate) data.syndicateLicenseNumber = values.licenseNumber.trim();
     saveState.mutate({ data, isCreate });
   };
 
   return (
-    <Card>
-      <CardContent>
-        <Stack
+    <Box component="section" sx={{ minWidth: 0 }}>
+      <SectionHeading title={t(isCreate ? 'consultation.profile.createTitle' : 'consultation.profile.editTitle')} />
+      <Stack
         component="form"
         noValidate
         onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-        sx={{ gap: 2 }}
+        sx={{ gap: 2, pt: 2, maxWidth: 640 }}
       >
-          <Typography variant="h6">
-            {t(isCreate ? 'consultation.profile.createTitle' : 'consultation.profile.editTitle')}
-          </Typography>
           <TextField
             label={t('consultation.profile.licenseNumber')}
             required={isCreate}
@@ -286,12 +354,6 @@ function ProfileForm({
             }
             error={Boolean(errors.licenseNumber)}
             {...register('licenseNumber')}
-          />
-          <TextField
-            label={t('consultation.profile.issuingAuthority')}
-            error={Boolean(errors.issuingAuthority)}
-            helperText={errors.issuingAuthority?.message}
-            {...register('issuingAuthority')}
           />
           <TextField
             label={t('consultation.profile.licenseDocumentUrl')}
@@ -310,10 +372,11 @@ function ProfileForm({
                   label={t('consultation.profile.specialization')}
                   {...field}
                 >
-                  <MenuItem value="ClinicalPharmacy">{t('consultation.profile.clinicalPharmacy')}</MenuItem>
-                  <MenuItem value="HerbalAndComplementaryMedicine">
-                    {t('consultation.profile.herbalSpecialization')}
-                  </MenuItem>
+                  {CONSULTANT_SPECIALIZATIONS.map((spec) => (
+                    <MenuItem key={spec} value={spec}>
+                      {consultantSpecializationLabel(spec, t)}
+                    </MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             )}
@@ -347,8 +410,7 @@ function ProfileForm({
               </Button>
             )}
           </Stack>
-        </Stack>
-      </CardContent>
-    </Card>
+      </Stack>
+    </Box>
   );
 }
