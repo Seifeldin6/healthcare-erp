@@ -8,30 +8,29 @@ vi.mock('@/shared/api/client', () => ({ apiFetch: vi.fn() }));
 const mockApiFetch = vi.mocked(apiFetch);
 
 describe('entitlementsService', () => {
-  it('loads entitlements from the backend and normalizes the module name', async () => {
+  it('loads /core/me and normalizes module access', async () => {
     mockApiFetch.mockResolvedValue({
-      tenant: { id: 'tenant-1', name: 'Example Clinic' },
-      planName: 'Enterprise',
-      subscriptionStatus: 'active',
-      modules: ['TelePharmacy'],
-      permissions: ['consultation.case.view', 'consultation.case.manage'],
+      userId: 'u1',
+      role: 'ClinicAdmin',
+      fullName: 'Dr Test',
+      tenantId: 'tenant-1',
+      tenantName: 'Example Clinic',
+      modules: [{ name: 'Consultations', access: 'Enabled' }],
     });
 
     const entitlements = await entitlementsService.get();
 
-    expect(mockApiFetch).toHaveBeenCalledWith('/core/access/me/entitlements');
-    expect(entitlements).toEqual({
-      tenant: { id: 'tenant-1', name: 'Example Clinic' },
-      planName: 'Enterprise',
-      subscriptionStatus: 'active',
-      modules: ['consultation'],
-      permissions: ['consultation.case.view', 'consultation.case.manage'],
-    });
+    expect(mockApiFetch).toHaveBeenCalledWith('/core/me');
+    expect(entitlements.tenant).toEqual({ id: 'tenant-1', name: 'Example Clinic' });
+    expect(entitlements.modules).toEqual(['consultation']);
+    expect(entitlements.moduleAccess?.inpatient).toBe('NotEnabled');
   });
 
-  it('propagates backend errors instead of fabricating fallback entitlements', async () => {
+  it('propagates backend errors (no fallback, including 404)', async () => {
     mockApiFetch.mockRejectedValue(new ApiError(500, 'Internal Server Error'));
+    await expect(entitlementsService.get()).rejects.toBeInstanceOf(ApiError);
 
+    mockApiFetch.mockRejectedValue(new ApiError(404, 'Not Found'));
     await expect(entitlementsService.get()).rejects.toBeInstanceOf(ApiError);
   });
 });

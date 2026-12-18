@@ -1,0 +1,52 @@
+# Media worker: its own image and container (heavy media work never runs inside the API).
+# Stage 1: Build & Publish
+FROM mcr.microsoft.com/dotnet/sdk:9.0-alpine AS build
+WORKDIR /app
+
+COPY src/Erp.slnx ./src/
+COPY src/Erp.Api/Erp.Api.csproj ./src/Erp.Api/
+COPY src/Erp.MediaWorker/Erp.MediaWorker.csproj ./src/Erp.MediaWorker/
+COPY src/Erp.SharedKernel/Erp.SharedKernel.csproj ./src/Erp.SharedKernel/
+COPY src/Modules/Erp.Modules.Core/Erp.Modules.Core.csproj ./src/Modules/Erp.Modules.Core/
+COPY src/Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj ./src/Modules/Erp.Modules.Consultations/
+COPY src/Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj ./src/Modules/Erp.Modules.HospitalBookings/
+COPY src/Modules/Erp.Modules.Accounting/Erp.Modules.Accounting.csproj ./src/Modules/Erp.Modules.Accounting/
+COPY src/Modules/Erp.Modules.Inpatient/Erp.Modules.Inpatient.csproj ./src/Modules/Erp.Modules.Inpatient/
+COPY tests/Erp.Tests/Erp.Tests.csproj ./tests/Erp.Tests/
+
+RUN dotnet restore src/Erp.slnx
+
+COPY src/ ./src/
+
+RUN dotnet publish src/Erp.MediaWorker/Erp.MediaWorker.csproj \
+    -c Release \
+    -o /app/publish \
+    --no-restore \
+    /p:UseAppHost=false
+
+# Stage 2: Runtime with the media tools (ffprobe/ffmpeg for video and voice notes, heif-convert for HEIC photos,
+# pdftoppm for PDF previews). They run as separate processes with timeouts.
+FROM mcr.microsoft.com/dotnet/aspnet:9.0-alpine AS runtime
+WORKDIR /app
+
+RUN apk add --no-cache ffmpeg libheif-tools poppler-utils tzdata \
+    && addgroup -S appgroup \
+    && adduser -S appuser -G appgroup \
+    && mkdir -p /tmp/media \
+    && chown -R appuser:appgroup /tmp/media
+
+USER appuser
+
+COPY --from=build --chown=appuser:appgroup /app/publish .
+
+ENV DOTNET_ENVIRONMENT=Production \
+    DOTNET_RUNNING_IN_CONTAINER=true \
+    FileStorage__Provider=S3 \
+    MediaWorker__TempPath=/tmp/media \
+    MediaWorker__HeartbeatFile=/tmp/media/worker.alive
+
+# Healthy while the processing loops keep polling (the heartbeat file is touched after every pass).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD test -n "$(find /tmp/media/worker.alive -mmin -2 2>/dev/null)" || exit 1
+
+ENTRYPOINT ["dotnet", "Erp.MediaWorker.dll"]

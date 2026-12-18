@@ -1,16 +1,5 @@
 import { useState } from 'react';
-import {
-  Alert,
-  Box,
-  Card,
-  CardContent,
-  Chip,
-  Grid,
-  Stack,
-  ToggleButton,
-  ToggleButtonGroup,
-  Typography,
-} from '@mui/material';
+import { Alert, Box, Stack, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
 import PowerSettingsNew from '@mui/icons-material/PowerSettingsNew';
 import { useTranslation } from 'react-i18next';
@@ -19,33 +8,44 @@ import { ConfirmDialog } from '@/shared/components/ConfirmDialog';
 import { ErrorState } from '@/shared/components/ErrorState';
 import { LoadingState } from '@/shared/components/LoadingState';
 import { PageHeader } from '@/shared/components/PageHeader';
+import { StatusBadge } from '@/shared/components/StatusBadge';
 import { useUiStore } from '@/app/store/uiStore';
 import { formatDateTime } from '@/shared/utils/format';
+import { numericSx, tokens } from '@/shared/theme/theme';
 import { PharmacistProfileForm } from '../components/PharmacistProfileForm';
+import { SlotsCard } from '../components/SlotsCard';
+import { GroupLabel, SectionCard } from '../components/detailUi';
+import { WeeklySchedule } from '../components/WeeklySchedule';
 import { usePharmacistProfile, useUpdateAvailability } from '../hooks/usePharmacistProfile';
+import { usePublishSlots } from '../hooks/useSlots';
 
 /**
  * Real (backend) availability — ported from the prepared fix in the old
  * project (`availability-signalr-fix`, `RealAvailabilityPage`).
  *
  * The backend has NO weekly-slot or time-zone endpoints — availability is a
- * single boolean, `PUT /telepharmacy/pharmacists/me/availability` with an
- * EXPLICIT `{ isAvailable }` (see pharmacistApi; an empty body would toggle
- * the current state, BACKEND_FIXES.md #9).
+ * single boolean, `PUT /consultations/consultants/me/availability` with an
+ * EXPLICIT `{ isAvailable }` (see consultantApi; an empty body would toggle
+ * the current state, BACKEND_FIXES.md #9). Weekly slots live in their own
+ * endpoints (`POST/DELETE /consultations/consultants/me/slots`,
+ * `GET /consultations/consultants/{id}/slots` — see slotsApi).
  *
  * Time zone is pinned to Egypt (Africa/Cairo) in the UI only (2026-12-02,
  * user decision) — the backend stores UTC and has no time-zone setting, so
  * the "now" time is formatted with `formatDateTime(..., EGYPT_TIME_ZONE)`.
  * Egypt is the product's market; there is no device-zone or per-user zone.
  *
- * The weekly schedule card was REMOVED 2026-12-02 at the user's request —
- * deferred until the backend supports weekly slots. The `weekly` /
- * `weeklyNote` / `weeklyEmptyTitle` locale keys are kept for reuse when
- * that lands; nothing on this page renders them.
+ * The weekly schedule card is BACKEND-BACKED (P1, 2026-12-09): saving
+ * publishes the pattern as concrete slots for the next 4 weeks (one
+ * slot per range, Cairo wall time → UTC — see `utils/slots.ts`), and
+ * the SlotsCard below it lists the posted slots with delete. The old
+ * device-only localStorage schedule is gone; localStorage now holds
+ * only the draft pattern. See NEWBACKEND-ALIGNMENT-2026-12-08.md §14.
  *
- * Layout: the status card (left) and the profile form (right) are equal
- * height — the grid stretches the row and both cards fill it, so their
- * bottom edges line up. The time-zone strip is a full-width row below them.
+ * Layout: one work surface. The faceplate carries the current status as a
+ * tag; below it the status section (toggle + time zone) sits beside the
+ * profile form, then the weekly schedule and the posted slots, each a
+ * heading over a hairline rule.
  *
  * Two states only: Available (`isAvailableForRequests`) / Offline. There is
  * no `busy` on the backend. Turning availability ON requires an Approved
@@ -78,6 +78,7 @@ export function AvailabilityPage() {
   const [confirmOffline, setConfirmOffline] = useState(false);
   const profile = usePharmacistProfile();
   const availability = useUpdateAvailability();
+  const publishSlots = usePublishSlots(profile.data?.id ?? null);
 
   // A 404 means "no profile yet" — show the create form, not an error screen.
   const noProfile = profile.error instanceof ApiError && profile.error.status === 404;
@@ -95,6 +96,15 @@ export function AvailabilityPage() {
       <PageHeader
         title={t('consultation.availability.title')}
         subtitle={t('consultation.availability.subtitle')}
+        titleAdornment={
+          profile.data ? (
+            <StatusBadge
+              tone={isAvailable ? 'success' : 'neutral'}
+              indicator={isAvailable ? 'dot' : 'square'}
+              label={t(`consultation.availability.status.${isAvailable ? 'available' : 'offline'}`)}
+            />
+          ) : undefined
+        }
       />
       {profile.isLoading && <LoadingState minHeight={220} />}
       {profile.isError && !noProfile && <ErrorState onRetry={() => void profile.refetch()} />}
@@ -107,114 +117,66 @@ export function AvailabilityPage() {
         </Stack>
       )}
       {profile.data && (
-        <Grid container spacing={2.5} sx={{ alignItems: 'stretch' }}>
-          <Grid size={{ xs: 12, lg: 4 }}>
-            <Card sx={{ height: '100%' }}>
-              <CardContent sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                <Typography variant="h6" sx={{ mb: 1.5 }}>
-                  {t('consultation.availability.statusTitle')}
-                </Typography>
-                {/* Status hero: big icon + status + chip, tinted green while
-                    available and neutral while offline. The toggle below
-                    stays the only control; this is display only. */}
-                <Box
-                  sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 1.5,
-                    p: 2,
-                    mb: 1.5,
-                    borderRadius: '14px',
-                    bgcolor: isAvailable ? 'success.light' : 'action.hover',
-                  }}
-                >
-                  {isAvailable ? (
-                    <CheckCircleOutlined sx={{ fontSize: 38, color: 'success.main', flexShrink: 0 }} />
-                  ) : (
-                    <PowerSettingsNew sx={{ fontSize: 38, color: 'text.secondary', flexShrink: 0 }} />
-                  )}
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body1" sx={{ fontWeight: 700, lineHeight: 1.4 }}>
-                      {t(`consultation.availability.status.${isAvailable ? 'available' : 'offline'}`)}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {t('consultation.availability.current')}
-                    </Typography>
-                  </Box>
-                  <Chip
-                    label={t(`consultation.availability.status.${isAvailable ? 'available' : 'offline'}`)}
-                    color={isAvailable ? 'success' : 'default'}
-                    size="small"
-                  />
-                </Box>
-                {/* mt auto pushes the toggle to the bottom of the stretched
-                    card, so the status card ends at the same bottom edge
-                    as the profile form card. */}
-                <ToggleButtonGroup
-                  exclusive
-                  fullWidth
-                  size="small"
-                  value={isAvailable ? 'available' : 'offline'}
-                  onChange={(_, v: string | null) => {
-                    if (v === 'available') change(true);
-                    else if (v === 'offline') change(false);
-                  }}
-                  aria-label={t('consultation.availability.controlLabel')}
-                  disabled={availability.isPending}
-                  sx={{ mt: 'auto' }}
-                >
-                  <ToggleButton
-                    value="available"
-                    disabled={!approved && !isAvailable}
-                    sx={{ gap: 0.75, textTransform: 'none', fontWeight: 600, py: 1 }}
-                  >
-                    <CheckCircleOutlined fontSize="small" />
-                    {t('consultation.availability.status.available')}
-                  </ToggleButton>
-                  <ToggleButton value="offline" sx={{ gap: 0.75, textTransform: 'none', fontWeight: 600, py: 1 }}>
-                    <PowerSettingsNew fontSize="small" />
-                    {t('consultation.availability.status.offline')}
-                  </ToggleButton>
-                </ToggleButtonGroup>
-                {!approved && (
-                  <Alert severity="warning" variant="outlined" sx={{ mt: 1.5 }}>
-                    {t('consultation.availability.needsApproval')}
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-          </Grid>
-          <Grid size={{ xs: 12, lg: 8 }}>
-            {/* The form renders its own Card at the root; the wrapper
-                stretches it to the row height (equal with the status
-                card) without touching the form component. */}
-            <Box sx={{ height: '100%', '& > .MuiCard-root': { height: '100%' } }}>
-              <PharmacistProfileForm profile={profile.data} hideAvailability />
-            </Box>
-          </Grid>
-          {/* Time-zone strip: full-width row below the two cards. The time
-              is rendered once (no ticking interval) in Egypt time. */}
-          <Grid size={{ xs: 12 }}>
-            <Card>
-              <CardContent
-                sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', py: 2 }}
+        <Stack sx={{ gap: tokens.sectionGap }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) minmax(0, 2fr)' },
+              columnGap: 4,
+              rowGap: tokens.sectionGap,
+              alignItems: 'start',
+            }}
+          >
+            <SectionCard title={t('consultation.availability.statusTitle')}>
+              {/* The one availability control; the pressed option is the current state. */}
+              <ToggleButtonGroup
+                exclusive
+                fullWidth
+                value={isAvailable ? 'available' : 'offline'}
+                onChange={(_, v: string | null) => {
+                  if (v === 'available') change(true);
+                  else if (v === 'offline') change(false);
+                }}
+                aria-label={t('consultation.availability.controlLabel')}
+                disabled={availability.isPending}
+                sx={{ '& .MuiToggleButton-root': { gap: 0.75, py: 1 } }}
               >
-                <Typography variant="h6">
-                  {t('consultation.availability.timezoneTitle')}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <ToggleButton value="available" color="success" disabled={!approved && !isAvailable}>
+                  <CheckCircleOutlined fontSize="small" />
+                  {t('consultation.availability.status.available')}
+                </ToggleButton>
+                <ToggleButton value="offline">
+                  <PowerSettingsNew fontSize="small" />
+                  {t('consultation.availability.status.offline')}
+                </ToggleButton>
+              </ToggleButtonGroup>
+              {!approved && (
+                <Alert severity="warning" variant="outlined">
+                  {t('consultation.availability.needsApproval')}
+                </Alert>
+              )}
+              {/* Time zone: the time is rendered once (no ticking interval), in Egypt time. */}
+              <Box sx={{ pt: 1.5, borderTop: '1px solid', borderColor: 'surface.line2' }}>
+                <GroupLabel>{t('consultation.availability.timezoneTitle')}</GroupLabel>
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                   {t('consultation.availability.timezoneNote', { zone: EGYPT_TIME_ZONE })}
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ ms: 'auto' }}>
+                <Typography variant="body2" sx={{ ...numericSx, mt: 0.5, fontWeight: 500 }}>
                   {t('consultation.availability.nowInZone', {
                     time: formatDateTime(new Date().toISOString(), language, EGYPT_TIME_ZONE),
                     zone: EGYPT_TIME_ZONE,
                   })}
                 </Typography>
-              </CardContent>
-            </Card>
-          </Grid>
-        </Grid>
+              </Box>
+            </SectionCard>
+            <PharmacistProfileForm profile={profile.data} hideAvailability />
+          </Box>
+          {/* Weekly schedule — backend-backed: saving publishes slots
+              for the next 4 weeks (see usePublishSlots). */}
+          <WeeklySchedule onPublish={(value) => publishSlots.mutateAsync(value)} publishing={publishSlots.isPending} />
+          {/* Posted slots — the backend list for the next 4 weeks, with delete. */}
+          <SlotsCard profileId={profile.data.id} />
+        </Stack>
       )}
       <ConfirmDialog
         open={confirmOffline}

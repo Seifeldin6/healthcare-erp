@@ -4,6 +4,5 @@ public enum HospitalSlotStatus
 {
     Available,
     Held,
-    Booked,
-    Blocked
+    Booked
 }

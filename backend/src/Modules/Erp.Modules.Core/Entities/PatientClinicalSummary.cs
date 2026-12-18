@@ -10,7 +10,8 @@ public class PatientClinicalSummary : BaseEntity
     public string ActiveMedicationsJson { get; private set; } = "[]";
     public string ActiveHerbalPrescriptionsJson { get; private set; } = "[]";
     public string MajorSurgeriesJson { get; private set; } = "[]";
-    public DateTime LastUpdatedAtUtc { get; private set; } = DateTime.UtcNow;
+    public DateTimeOffset LastUpdatedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
+    public uint RowVersion { get; private set; }
 
     private PatientClinicalSummary() { }
 
@@ -31,6 +32,6 @@ public class PatientClinicalSummary : BaseEntity
         ActiveMedicationsJson = activeMedicationsJson;
         ActiveHerbalPrescriptionsJson = activeHerbalPrescriptionsJson;
         MajorSurgeriesJson = majorSurgeriesJson;
-        LastUpdatedAtUtc = DateTime.UtcNow;
+        LastUpdatedAtUtc = DateTimeOffset.UtcNow;
     }
 }

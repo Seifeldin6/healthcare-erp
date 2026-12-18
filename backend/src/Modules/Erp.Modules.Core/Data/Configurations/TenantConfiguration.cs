@@ -23,27 +23,17 @@ public class TenantConfiguration : IEntityTypeConfiguration<Tenant>
             .IsRequired()
             .HasConversion<string>();
 
-        builder.Property(t => t.SubscriptionPlan)
-            .IsRequired()
-            .HasConversion<string>();
-
-        builder.Property(t => t.SubscriptionStatus)
-            .IsRequired()
-            .HasConversion<string>()
-            .HasDefaultValue(Erp.SharedKernel.Enums.SubscriptionStatus.Pending);
-
-        builder.Property(t => t.EnabledModulesJson)
-            .IsRequired()
-            .HasColumnType("jsonb");
-
         builder.Property(t => t.IsActive)
             .IsRequired();
 
+        builder.Property(t => t.RefundApprovalMode)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .HasDefaultValue(Erp.Modules.Core.Enums.RefundApprovalMode.AdminOnly);
+
         builder.Property(t => t.IsDeleted)
             .IsRequired();
-
-        builder.Property(t => t.SubscriptionExpiresAtUtc)
-            .HasColumnType("timestamptz");
 
         builder.Property(t => t.CreatedAtUtc)
             .IsRequired()

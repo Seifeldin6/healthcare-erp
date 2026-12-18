@@ -5,7 +5,7 @@ namespace Erp.Modules.HospitalBookings.Entities;
 
 public class HospitalCenter : BaseEntity
 {
-    public Guid? TenantId { get; private set; }
+    public Guid TenantId { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public HospitalCenterType CenterType { get; private set; } = HospitalCenterType.Hospital;
     public string? Address { get; private set; }
@@ -17,7 +17,7 @@ public class HospitalCenter : BaseEntity
     private HospitalCenter() { }
 
     public static HospitalCenter Create(
-        Guid? tenantId,
+        Guid tenantId,
         string name,
         HospitalCenterType centerType,
         string? address,
@@ -37,7 +37,7 @@ public class HospitalCenter : BaseEntity
 
     public static HospitalCenter Create(
         Guid id,
-        Guid? tenantId,
+        Guid tenantId,
         string name,
         HospitalCenterType centerType,
         string? address,

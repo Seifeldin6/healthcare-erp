@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Alert, Box, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Stack, Typography } from '@mui/material';
+import { tokens } from '@/shared/theme/theme';
 import { JitsiMeeting } from '@jitsi/react-sdk';
 import { useTranslation } from 'react-i18next';
+import { env } from '@/shared/config/env';
 
 type JitsiApi = Parameters<NonNullable<ComponentProps<typeof JitsiMeeting>['onApiReady']>>[0];
 type MeetingError = 'load' | 'meeting' | 'media';
+
+/** Phone: viewport minus the full-screen dialog's title, actions and status line. */
+const FRAME_HEIGHT = { xs: 'calc(100dvh - 230px)', sm: 'min(65vh, 620px)' };
+const FRAME_MIN_HEIGHT = { xs: 320, sm: 420 };
 
 interface JitsiMeetingFrameProps {
   /** Bare host parsed out of the backend's serverUrl — never hardcoded. */
@@ -27,6 +33,9 @@ interface JitsiMeetingFrameProps {
  *   responses; nothing here knows a Jitsi server of its own.
  * - `prejoinConfig` stays enabled so the user picks camera/mic before
  *   joining; audio and video start muted.
+ * - `useStunTurn` comes from `env.jitsiUseStunTurn` (see the inline
+ *   comment at the flag): off for the local stack, which has no TURN
+ *   server, and on for a public deployment.
  * - The iframe is disposed on unmount, and a 30s load timeout shows a
  *   "load" error instead of spinning forever.
  * - The frame never calls the backend itself — starting / ending the
@@ -90,15 +99,26 @@ export function JitsiMeetingFrame({
     iframe?.setAttribute('allow', 'camera; microphone; fullscreen; display-capture');
     if (iframe) {
       iframe.style.width = '100%';
-      iframe.style.height = 'min(65vh, 620px)';
-      iframe.style.minHeight = '420px';
       iframe.style.border = '0';
     }
   }, []);
 
   return (
     <Stack sx={{ gap: 1.5 }}>
-      <Paper variant="outlined" sx={{ minHeight: 420, overflow: 'hidden', position: 'relative' }}>
+      <Box
+        sx={{
+          border: '1px solid',
+          borderColor: 'surface.frame',
+          borderRadius: tokens.radius,
+          minHeight: FRAME_MIN_HEIGHT,
+          overflow: 'hidden',
+          position: 'relative',
+          // Height lives here (not inline on the iframe) so it can follow
+          // the breakpoint: on a phone the dialog is full-screen and the
+          // call takes the whole viewport minus the title/actions bars.
+          '& iframe': { display: 'block', height: FRAME_HEIGHT, minHeight: FRAME_MIN_HEIGHT },
+        }}
+      >
         <JitsiMeeting
           domain={domain}
           roomName={roomName}
@@ -109,17 +129,26 @@ export function JitsiMeetingFrame({
             startWithAudioMuted: true,
             startWithVideoMuted: true,
             disableDeepLinking: true,
+            // The local self-hosted stack has no TURN server, so the client
+            // must NOT ask Prosody for STUN/TURN credentials (XEP-0215): with
+            // true, Prosody answers service-unavailable and the join dies at
+            // that step (observed 2026-12-03). On localhost host candidates
+            // are enough. A public deployment has a real TURN server + Prosody
+            // external_services and needs true — so this comes from env
+            // (VITE_JITSI_USE_STUN_TURN; default off in dev, on in builds)
+            // instead of being hard-coded off for production too.
+            useStunTurn: env.jitsiUseStunTurn,
           }}
           getIFrameRef={onIFrameReady}
           onApiReady={onApiReady}
           onReadyToClose={() => closeRef.current()}
           spinner={() => (
-            <Box sx={{ minHeight: 420, display: 'grid', placeItems: 'center' }}>
+            <Box sx={{ minHeight: FRAME_MIN_HEIGHT, display: 'grid', placeItems: 'center' }}>
               <CircularProgress aria-label={t('consultation.video.jitsi.loading')} />
             </Box>
           )}
         />
-      </Paper>
+      </Box>
 
       <Typography variant="body2" role="status" aria-live="polite">
         {phase === 'joined'

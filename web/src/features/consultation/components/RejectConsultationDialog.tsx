@@ -64,6 +64,7 @@ export function RejectConsultationDialog({
             multiline
             minRows={3}
             label={t('consultation.reject.reason')}
+            autoComplete="off"
             error={Boolean(errors.reason)}
             helperText={errors.reason?.message}
             sx={{ mt: 1 }}

@@ -49,7 +49,8 @@ public class ConsultationUpgradeTests
                 SubscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddDays(30),
                 Bio: "Orthopedic spine and joint specialist.",
                 AutoApprove: true,
-                Reason: "Integration test provisioning"),
+                Reason: "Integration test provisioning",
+                CommissionPercent: 12.5m),
             TestAuthHelper.JsonOptions);
 
         Assert.Equal(HttpStatusCode.Created, docRes.StatusCode);
@@ -67,7 +68,7 @@ public class ConsultationUpgradeTests
 
         var orthoListRes = await patientClient.GetAsync("/api/consultations/consultants?specialization=Orthopedics&pageNumber=1&pageSize=20");
         Assert.Equal(HttpStatusCode.OK, orthoListRes.StatusCode);
-        var orthoList = await orthoListRes.Content.ReadFromJsonAsync<PagedResult<ConsultantEndpoints.ConsultantResponse>>(TestAuthHelper.JsonOptions);
+        var orthoList = await orthoListRes.Content.ReadFromJsonAsync<PagedResult<ConsultantEndpoints.PublicConsultantResponse>>(TestAuthHelper.JsonOptions);
         Assert.NotNull(orthoList);
         Assert.Contains(orthoList.Items, p => p.Id == docProfile.Id);
         Assert.DoesNotContain(orthoList.Items, p => p.Id == ConsultationsDbSeeder.DefaultConsultantProfileId);
@@ -190,39 +191,24 @@ public class ConsultationUpgradeTests
         Assert.Equal("Confirmed", confirmedDetail.Consultation.Status);
         Assert.NotNull(confirmedDetail.ChatRoomId);
 
-        using var badTypeContent = new MultipartFormDataContent();
-        var badBytes = new ByteArrayContent(Encoding.UTF8.GetBytes("not an image"));
-        badBytes.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        badTypeContent.Add(badBytes, "file", "malware.exe");
-
-        var badTypeRes = await patientClient.PostAsync(
-            $"/api/consultations/{bookedConsultation.Id}/attachments",
-            badTypeContent);
+        var badTypeRes = await MediaTestHelper.RequestUploadAsync(patientClient, bookedConsultation.Id, "malware.exe", "application/octet-stream", 12);
         Assert.Equal(HttpStatusCode.BadRequest, badTypeRes.StatusCode);
         var badTypeErr = await badTypeRes.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(badTypeErr);
         Assert.Equal("INVALID_FILE_TYPE", badTypeErr.Code);
 
-        var pngHeader = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4 };
-        using var validContent = new MultipartFormDataContent();
-        var pngBytes = new ByteArrayContent(pngHeader);
-        pngBytes.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-        validContent.Add(pngBytes, "file", "xray-scan.png");
+        var uploaded = await MediaTestHelper.UploadAndConfirmAsync(_factory, patientClient, bookedConsultation.Id, "xray-scan.png", "image/png", MediaTestHelper.Png(16, 16));
+        Assert.Equal("xray-scan.png", uploaded.File.FileName);
+        Assert.Equal("image/png", uploaded.File.ContentType);
+        Assert.Equal(Erp.SharedKernel.Media.MediaFileStatus.Ready, await MediaTestHelper.ProcessAsync(_factory.Services, uploaded.File.Id));
 
-        var uploadRes = await patientClient.PostAsync(
-            $"/api/consultations/{bookedConsultation.Id}/attachments",
-            validContent);
-        Assert.Equal(HttpStatusCode.OK, uploadRes.StatusCode);
-        var uploaded = await uploadRes.Content.ReadFromJsonAsync<ConsultationEndpoints.AttachmentUploadResponse>(TestAuthHelper.JsonOptions);
-        Assert.NotNull(uploaded);
-        Assert.Equal("xray-scan.png", uploaded.FileName);
-        Assert.Equal("image/png", uploaded.ContentType);
-
-        var docDownloadRes = await docClient.GetAsync(uploaded.AttachmentUrl);
+        var docAttachment = await docClient.GetFromJsonAsync<ConsultationEndpoints.AttachmentResponse>(uploaded.AttachmentUrl, TestAuthHelper.JsonOptions);
+        Assert.NotNull(docAttachment?.Links);
+        var docDownloadRes = await _factory.CreateClient().GetAsync(docAttachment.Links.Url);
         Assert.Equal(HttpStatusCode.OK, docDownloadRes.StatusCode);
         Assert.Equal("image/png", docDownloadRes.Content.Headers.ContentType?.MediaType);
         var downloadedBytes = await docDownloadRes.Content.ReadAsByteArrayAsync();
-        Assert.Equal(pngHeader, downloadedBytes);
+        Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, downloadedBytes[..8]);
 
         var idorDownloadRes = await otherPatientClient.GetAsync(uploaded.AttachmentUrl);
         Assert.Equal(HttpStatusCode.Forbidden, idorDownloadRes.StatusCode);

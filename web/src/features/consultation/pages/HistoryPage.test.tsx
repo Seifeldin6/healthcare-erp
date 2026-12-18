@@ -41,7 +41,7 @@ function consultation(overrides: Partial<ConsultationResponse> = {}): Consultati
   return {
     id: 'c1',
     patientId: PATIENT_ID,
-    pharmacistProfileId: '55555555-5555-5555-5555-555555555555',
+    consultantProfileId: '55555555-5555-5555-5555-555555555555',
     tenantId: '11111111-1111-1111-1111-111111111111',
     agreedFeeAmount: 150,
     chiefComplaintAndSymptoms: 'صداع مستمر من أسبوع',
@@ -66,12 +66,12 @@ function detail(overrides: Partial<ConsultationDetailResponse> = {}): Consultati
       id: 'rx1',
       prescriptionNumber: 'RX-1',
       clinicalDiagnosisSummary: 'صداع مزمن',
-      prescribedHerbsJson: '[]',
-      drugHerbInteractionWarnings: null,
+      interactionWarnings: null,
       dietaryAndLifestyleInstructions: null,
       durationDays: 7,
       pdfDocumentUrl: null,
       issuedAtUtc: '2026-11-30T12:00:00Z',
+      items: [],
     },
     videoSession: null,
     ...overrides,
@@ -96,8 +96,10 @@ function renderHistory() {
 
 describe('HistoryPage', () => {
   it('shows the recommendation summary and the honest duration per row', async () => {
-    mockApiFetch.mockImplementation((path: string) => {
-      if (path === '/telepharmacy/consultations') {
+    mockApiFetch.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/consultations') {
+        // The default "closed" view also fetches Cancelled in parallel.
+        if (options?.query?.status === 'Cancelled') return Promise.resolve(page([]));
         return Promise.resolve(
           page([
             consultation(),
@@ -109,8 +111,8 @@ describe('HistoryPage', () => {
           ]),
         );
       }
-      if (path.includes('/telepharmacy/consultations/c1')) return Promise.resolve(detail());
-      if (path.includes('/telepharmacy/consultations/c2')) {
+      if (path.includes('/consultations/c1')) return Promise.resolve(detail());
+      if (path.includes('/consultations/c2')) {
         // No prescription, no chat room — the duration falls back to the
         // video duration (600s = 10 minutes).
         return Promise.resolve(
@@ -147,17 +149,24 @@ describe('HistoryPage', () => {
     // c2: no recommendation recorded, duration from the video (10 min).
     expect(screen.getByText('لم تُسجَّل توصية')).toBeTruthy();
     expect(screen.getByText('10 دقائق')).toBeTruthy();
-    // Both rows are completed.
-    expect(screen.getAllByText('مكتملة')).toHaveLength(2);
-    // The list is fetched with the Completed status filter only.
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations', {
+    // Both rows are completed (2 row chips + the Completed filter chip).
+    expect(screen.getAllByText('مكتملة')).toHaveLength(3);
+    // The list is fetched with the Completed status filter, and the
+    // default "closed" view also fetches Cancelled in parallel.
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
       query: { pageNumber: 1, pageSize: 20, status: 'Completed' },
+    });
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
+      query: { pageNumber: 1, pageSize: 20, status: 'Cancelled' },
     });
   });
 
   it('a row links to the consultation detail', async () => {
-    mockApiFetch.mockImplementation((path: string) => {
-      if (path === '/telepharmacy/consultations') return Promise.resolve(page([consultation()]));
+    mockApiFetch.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/consultations') {
+        if (options?.query?.status === 'Cancelled') return Promise.resolve(page([]));
+        return Promise.resolve(page([consultation()]));
+      }
       return Promise.resolve(detail());
     });
     renderHistory();
@@ -168,8 +177,9 @@ describe('HistoryPage', () => {
 
   it('the search box filters the loaded page client-side', async () => {
     const user = userEvent.setup();
-    mockApiFetch.mockImplementation((path: string) => {
-      if (path === '/telepharmacy/consultations') {
+    mockApiFetch.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/consultations') {
+        if (options?.query?.status === 'Cancelled') return Promise.resolve(page([]));
         return Promise.resolve(
           page([
             consultation(),
@@ -177,7 +187,7 @@ describe('HistoryPage', () => {
           ]),
         );
       }
-      if (path.includes('/telepharmacy/consultations/c2')) {
+      if (path.includes('/consultations/c2')) {
         return Promise.resolve(
           detail({
             consultation: consultation({ id: 'c2', chiefComplaintAndSymptoms: 'ألم في المعدة' }),
@@ -197,7 +207,9 @@ describe('HistoryPage', () => {
 
     await waitFor(() => expect(screen.queryByText('صداع مزمن')).toBeNull());
     expect(screen.getByText('لم تُسجَّل توصية')).toBeTruthy();
-    expect(mockApiFetch.mock.calls.filter(([p]) => p === '/telepharmacy/consultations')).toHaveLength(1);
+    // Typing in the search box refetches nothing: the two list calls
+    // are the initial Completed + Cancelled fetches of the closed view.
+    expect(mockApiFetch.mock.calls.filter(([p]) => p === '/consultations')).toHaveLength(2);
   });
 
   it('an empty list shows the empty state', async () => {
@@ -205,6 +217,110 @@ describe('HistoryPage', () => {
     renderHistory();
 
     expect(await screen.findByText('لا توجد استشارات مغلقة بعد')).toBeTruthy();
-    expect(screen.getByText('تظهر هنا الحالات المكتملة.')).toBeTruthy();
+    expect(screen.getByText('تظهر هنا الحالات المكتملة والملغاة.')).toBeTruthy();
+  });
+
+  it('the default closed view shows cancelled consultations too', async () => {
+    mockApiFetch.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/consultations') {
+        if (options?.query?.status === 'Cancelled') {
+          return Promise.resolve(
+            page([
+              consultation({
+                id: 'c3',
+                status: 'Cancelled',
+                chiefComplaintAndSymptoms: 'طلب إلغاء',
+                completedAtUtc: null,
+                cancelledAtUtc: '2026-11-30T14:00:00Z',
+              }),
+            ]),
+          );
+        }
+        return Promise.resolve(page([consultation()]));
+      }
+      if (path.includes('/consultations/c3')) {
+        return Promise.resolve(
+          detail({
+            consultation: consultation({
+              id: 'c3',
+              status: 'Cancelled',
+              chiefComplaintAndSymptoms: 'طلب إلغاء',
+              completedAtUtc: null,
+              cancelledAtUtc: '2026-11-30T14:00:00Z',
+            }),
+            chatRoomId: null,
+            chatRoom: null,
+            prescription: null,
+            videoSession: null,
+          }),
+        );
+      }
+      return Promise.resolve(detail());
+    });
+    renderHistory();
+
+    // Both the completed row and the cancelled row are visible by default.
+    expect(await screen.findByRole('link', { name: 'فتح الحالة c1' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'فتح الحالة c3' })).toBeTruthy();
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
+      query: { pageNumber: 1, pageSize: 20, status: 'Completed' },
+    });
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations', {
+      query: { pageNumber: 1, pageSize: 20, status: 'Cancelled' },
+    });
+  });
+
+  it('the status filter switches between closed, completed and cancelled', async () => {
+    const user = userEvent.setup();
+    mockApiFetch.mockImplementation((path: string, options?: { query?: Record<string, unknown> }) => {
+      if (path === '/consultations') {
+        if (options?.query?.status === 'Cancelled') {
+          return Promise.resolve(
+            page([
+              consultation({
+                id: 'c3',
+                status: 'Cancelled',
+                chiefComplaintAndSymptoms: 'طلب إلغاء',
+                completedAtUtc: null,
+                cancelledAtUtc: '2026-11-30T14:00:00Z',
+              }),
+            ]),
+          );
+        }
+        return Promise.resolve(page([consultation()]));
+      }
+      if (path.includes('/consultations/c3')) {
+        return Promise.resolve(
+          detail({
+            consultation: consultation({
+              id: 'c3',
+              status: 'Cancelled',
+              chiefComplaintAndSymptoms: 'طلب إلغاء',
+              completedAtUtc: null,
+              cancelledAtUtc: '2026-11-30T14:00:00Z',
+            }),
+            chatRoomId: null,
+            chatRoom: null,
+            prescription: null,
+            videoSession: null,
+          }),
+        );
+      }
+      return Promise.resolve(detail());
+    });
+    renderHistory();
+
+    await screen.findByRole('link', { name: 'فتح الحالة c1' });
+    expect(screen.getByRole('link', { name: 'فتح الحالة c3' })).toBeTruthy();
+
+    // Completed only: the cancelled row disappears.
+    await user.click(screen.getByRole('button', { name: 'مكتملة' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'فتح الحالة c3' })).toBeNull());
+    expect(screen.getByRole('link', { name: 'فتح الحالة c1' })).toBeTruthy();
+
+    // Cancelled only: the completed row disappears.
+    await user.click(screen.getByRole('button', { name: 'ملغاة' }));
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'فتح الحالة c1' })).toBeNull());
+    expect(screen.getByRole('link', { name: 'فتح الحالة c3' })).toBeTruthy();
   });
 });

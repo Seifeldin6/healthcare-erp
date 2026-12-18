@@ -15,26 +15,28 @@ const mockApiFetch = vi.mocked(apiFetch);
 const pharmacistSession: Session = {
   user: { id: 'user-1', role: 'Pharmacist', tenantId: 'tenant-1', patientId: null },
   accessToken: 'token',
+  refreshToken: null,
   expiresAt: Date.now() + 3600_000,
 };
 
 const pharmacistPayload = {
-  tenant: { id: 'tenant-1', name: 'Example Clinic' },
-  planName: 'Pro',
-  subscriptionStatus: 'active',
-  modules: ['TelePharmacy'],
-  permissions: ['consultation.case.view', 'consultation.case.manage'],
+  userId: 'user-1',
+  role: 'Pharmacist',
+  fullName: 'Pharma Cist',
+  tenantId: 'tenant-1',
+  tenantName: 'Example Clinic',
+  modules: [{ name: 'Consultations', access: 'Enabled' }],
 };
 
 function Probe() {
-  const { status, entitlements, hasModule, can } = useAccess();
+  const { status, entitlements, hasModule, moduleAccess } = useAccess();
   return (
     <div>
       <div>status:{status}</div>
       <div>modules:{entitlements?.modules.join(',')}</div>
-      <div>plan:{entitlements?.planName}</div>
+      <div>tenant:{entitlements?.tenant?.name}</div>
       <div>hasConsultation:{String(hasModule('consultation'))}</div>
-      <div>canManage:{String(can('consultation.case.manage'))}</div>
+      <div>inpatient:{moduleAccess?.('inpatient')}</div>
     </div>
   );
 }
@@ -58,10 +60,10 @@ describe('EntitlementsProvider', () => {
 
     expect(await screen.findByText('status:ready')).toBeTruthy();
     expect(screen.getByText('modules:consultation')).toBeTruthy();
-    expect(screen.getByText('plan:Pro')).toBeTruthy();
+    expect(screen.getByText('tenant:Example Clinic')).toBeTruthy();
     expect(screen.getByText('hasConsultation:true')).toBeTruthy();
-    expect(screen.getByText('canManage:true')).toBeTruthy();
-    expect(mockApiFetch).toHaveBeenCalledWith('/core/access/me/entitlements');
+    expect(screen.getByText('inpatient:NotEnabled')).toBeTruthy();
+    expect(mockApiFetch).toHaveBeenCalledWith('/core/me');
   });
 
   it('shows a loading state while the query is pending', async () => {

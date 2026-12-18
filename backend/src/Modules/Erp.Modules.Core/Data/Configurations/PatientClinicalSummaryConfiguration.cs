@@ -44,5 +44,22 @@ public class PatientClinicalSummaryConfiguration : IEntityTypeConfiguration<Pati
         builder.Property(pcs => pcs.LastUpdatedAtUtc)
             .IsRequired()
             .HasColumnType("timestamptz");
+
+        builder.Property(pcs => pcs.RowVersion).IsRowVersion();
+    }
+}
+
+public class PatientSummaryMergeEntryConfiguration : IEntityTypeConfiguration<PatientSummaryMergeEntry>
+{
+    public void Configure(EntityTypeBuilder<PatientSummaryMergeEntry> builder)
+    {
+        builder.ToTable("patient_summary_merge_entries", "core");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).ValueGeneratedNever();
+        builder.Property(e => e.ListName).IsRequired().HasMaxLength(64);
+        builder.Property(e => e.ElementJson).IsRequired();
+        builder.Property(e => e.AddedAtUtc).IsRequired().HasColumnType("timestamptz");
+        builder.Property(e => e.RevertedAtUtc).HasColumnType("timestamptz");
+        builder.HasIndex(e => e.MergeId);
     }
 }

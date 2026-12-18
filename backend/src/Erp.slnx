@@ -3,10 +3,13 @@
     <Project Path="Modules/Erp.Modules.Core/Erp.Modules.Core.csproj" />
     <Project Path="Modules/Erp.Modules.Consultations/Erp.Modules.Consultations.csproj" />
     <Project Path="Modules/Erp.Modules.HospitalBookings/Erp.Modules.HospitalBookings.csproj" />
+    <Project Path="Modules/Erp.Modules.Accounting/Erp.Modules.Accounting.csproj" />
+    <Project Path="Modules/Erp.Modules.Inpatient/Erp.Modules.Inpatient.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="../tests/Erp.Tests/Erp.Tests.csproj" />
   </Folder>
   <Project Path="Erp.Api/Erp.Api.csproj" />
+  <Project Path="Erp.MediaWorker/Erp.MediaWorker.csproj" />
   <Project Path="Erp.SharedKernel/Erp.SharedKernel.csproj" />
 </Solution>

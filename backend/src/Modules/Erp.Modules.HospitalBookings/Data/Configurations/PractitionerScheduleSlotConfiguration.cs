@@ -1,4 +1,5 @@
 using Erp.Modules.HospitalBookings.Entities;
+using Erp.SharedKernel.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,8 @@ public class PractitionerScheduleSlotConfiguration : IEntityTypeConfiguration<Pr
         builder.ToTable("schedule_slots", "hospital_bookings");
 
         builder.HasKey(s => s.Id);
+
+        builder.IsSyncTracked("hospital_bookings");
         builder.Property(s => s.Id).ValueGeneratedNever();
 
         builder.Property(s => s.HospitalCenterId).IsRequired();
@@ -21,6 +24,8 @@ public class PractitionerScheduleSlotConfiguration : IEntityTypeConfiguration<Pr
         builder.Property(s => s.StartAtUtc).IsRequired().HasColumnType("timestamptz");
         builder.Property(s => s.EndAtUtc).IsRequired().HasColumnType("timestamptz");
         builder.Property(s => s.ConsultationFee).IsRequired().HasPrecision(18, 2);
+        builder.Property(s => s.FeeServiceCode).HasMaxLength(50);
+        builder.Property(s => s.FeeServiceName).HasMaxLength(256);
         builder.Property(s => s.Status).IsRequired().HasConversion<string>();
         builder.Property(s => s.HeldUntilUtc).HasColumnType("timestamptz");
         builder.Property(s => s.HeldByPatientId);
@@ -40,6 +45,8 @@ public class PractitionerScheduleSlotConfiguration : IEntityTypeConfiguration<Pr
         builder.HasIndex(s => new { s.HospitalCenterId, s.DepartmentId, s.StartAtUtc });
         builder.HasIndex(s => new { s.DoctorUserId, s.StartAtUtc, s.EndAtUtc });
         builder.HasIndex(s => s.Status);
+        // Reporting engine: slot utilization per tenant center and period.
+        builder.HasIndex(s => new { s.HospitalCenterId, s.StartAtUtc });
 
         builder.HasQueryFilter(s => !s.IsDeleted);
     }

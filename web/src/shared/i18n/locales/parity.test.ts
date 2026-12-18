@@ -36,6 +36,9 @@ describe('translations', () => {
     for (const k of enFlat.filter((x) => x.endsWith('_one'))) {
       const base = k.replace(/_one$/, '');
       expect(enFlat, base).toContain(`${base}_other`);
+      // Arabic either defines every CLDR form, or one count-neutral string under the base key
+      // (i18next falls back to the base key for any count).
+      if (arFlat.includes(base)) continue;
       for (const f of ['one', 'two', 'few', 'many', 'other']) expect(arFlat, `${base}_${f}`).toContain(`${base}_${f}`);
     }
   });
@@ -44,5 +47,40 @@ describe('translations', () => {
     const empties = (tree: Tree, prefix = ''): string[] =>
       Object.entries(tree).flatMap(([k, v]) => (typeof v === 'string' ? (v.trim() === '' ? [`${prefix}${k}`] : []) : empties(v, `${prefix}${k}.`)));
     expect([...empties(en as Tree), ...empties(ar as Tree)]).toEqual([]);
+  });
+});
+
+describe('walk-in display labels (حجز مباشر / Direct booking)', () => {
+  const at = (tree: Tree, path: string): string => {
+    let node: string | Tree | undefined = tree;
+    for (const part of path.split('.')) {
+      node = typeof node === 'object' && node !== undefined ? node[part] : undefined;
+    }
+    return node as string;
+  };
+
+  /** [dotted key, Arabic, English] — the walk-in label translates cleanly ar ↔ en. */
+  const pairs: Array<[string, string, string]> = [
+    ['hospitalBookings.analytics.bySpecialty.columns.walkIn', 'حجز مباشر', 'Direct booking'],
+    ['hospitalBookings.analytics.dailyTrends.columns.walkIn', 'حجز مباشر', 'Direct booking'],
+    ['hospitalBookings.analytics.stats.walkInBookings', 'حجوزات مباشرة', 'Direct bookings'],
+    ['hospitalBookings.bookings.walkIn', 'حجز مباشر جديد', 'New direct booking'],
+    ['hospitalBookings.dashboards.reception.walkInButton', 'حجز مباشر جديد', 'New direct booking'],
+    ['hospitalBookings.dashboards.reception.walkInTitle', 'حجز مباشر جديد', 'New direct booking'],
+    ['hospitalBookings.toast.walkInCreated', 'تم إنشاء حجز مباشر.', 'Direct booking created.'],
+    ['hospitalBookings.type.WalkIn', 'حجز مباشر', 'Direct booking'],
+    ['hospitalBookings.walkIn.referral.WalkIn', 'حجز مباشر', 'Direct booking'],
+    ['hospitalBookings.walkIn.title', 'حجز مباشر جديد', 'New direct booking'],
+  ];
+
+  it.each(pairs)('%s: ar %s ↔ en %s', (path, arValue, enValue) => {
+    expect(at(ar as Tree, path)).toBe(arValue);
+    expect(at(en as Tree, path)).toBe(enValue);
+  });
+
+  it('no Arabic walk-in string contains Latin "walk-in"', () => {
+    for (const [path] of pairs) {
+      expect(at(ar as Tree, path)).not.toMatch(/walk-in/i);
+    }
   });
 });

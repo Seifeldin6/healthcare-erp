@@ -128,7 +128,7 @@ describe('chatSignalR', () => {
     unsubscribe();
   });
 
-  it('sendMessage invokes SendMessage with Text + null attachment — never a file', async () => {
+  it('sendMessage invokes SendMessage with Text + null attachment for plain text', async () => {
     const unsubscribe = chatSignalR.subscribe('room-3', () => undefined);
     await flush();
     const conn = getConn();
@@ -140,16 +140,33 @@ describe('chatSignalR', () => {
     unsubscribe();
   });
 
-  it('sendMessage surfaces the server HubException (rate limit / read-only) without retrying', async () => {
+  it('sendMessage invokes SendMessage with the type + attachmentUrl for a file', async () => {
+    const unsubscribe = chatSignalR.subscribe('room-3', () => undefined);
+    await flush();
+    const conn = getConn();
+    conn.invoke.mockClear();
+
+    await chatSignalR.sendMessage('room-3', 'lab.png', 'Image', '/api/consultations/c1/attachments/stored.png');
+    expect(conn.invoke).toHaveBeenCalledWith(
+      'SendMessage',
+      'room-3',
+      'lab.png',
+      'Image',
+      '/api/consultations/c1/attachments/stored.png',
+    );
+    expect(conn.invoke).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('sendMessage surfaces the server HubException (closed room) without retrying', async () => {
     const unsubscribe = chatSignalR.subscribe('room-4', () => undefined);
     await flush();
     const conn = getConn();
     conn.invoke.mockClear();
-    conn.invoke.mockRejectedValueOnce(new Error('Message rate limit exceeded. Try again later.'));
+    // The hub's text for a closed room (ChatService ChatError.HubMessage).
+    conn.invoke.mockRejectedValueOnce(new Error('Chat room is closed.'));
 
-    await expect(chatSignalR.sendMessage('room-4', 'hello')).rejects.toThrow(
-      'Message rate limit exceeded. Try again later.',
-    );
+    await expect(chatSignalR.sendMessage('room-4', 'hello')).rejects.toThrow('Chat room is closed.');
     // One attempt only — no retry loop (the hub has no idempotency key).
     expect(conn.invoke).toHaveBeenCalledTimes(1);
     unsubscribe();
@@ -182,17 +199,19 @@ describe('chatSignalR', () => {
     unsubscribe();
   });
 
-  it('a re-join that fails with "already joining or joined" counts as connected', async () => {
+  it('a re-join the hub refuses is reported as failed (ConsultationHub.JoinRoom never answers "already joined")', async () => {
     const events: ChatEvent[] = [];
     const unsubscribe = chatSignalR.subscribe('room-7', (e) => events.push(e));
     await flush();
     const conn = getConn();
-    conn.invoke.mockRejectedValueOnce(new Error('The connection is already joining or joined to this room.'));
+    events.length = 0;
+    // JoinRoom's own refusals: FindRoomAsync / AuthorizeAsync HubExceptions.
+    conn.invoke.mockRejectedValueOnce(new Error('Access denied.'));
 
     const reconnected = conn.onreconnected.mock.calls[0]?.[0] as (() => Promise<void>) | undefined;
     await reconnected?.();
-    expect(events).toContainEqual({ type: 'connection', status: 'connected' });
-    expect(events.filter((e) => e.type === 'connection' && e.status === 'failed')).toHaveLength(0);
+    expect(events).toContainEqual({ type: 'connection', status: 'failed', error: 'Access denied.' });
+    expect(events.filter((e) => e.type === 'connection' && e.status === 'connected')).toHaveLength(0);
     unsubscribe();
   });
 
@@ -226,6 +245,93 @@ describe('chatSignalR', () => {
         isChatClosed: true,
       },
     });
+    unsubscribe();
+  });
+
+  it('markMessagesRead invokes MarkMessagesRead with the chatRoomId on the subscribed room', async () => {
+    const unsubscribe = chatSignalR.subscribe('room-5', () => undefined);
+    await flush();
+    const conn = getConn();
+    conn.invoke.mockClear();
+
+    await chatSignalR.markMessagesRead('room-5');
+    expect(conn.invoke).toHaveBeenCalledWith('MarkMessagesRead', 'room-5');
+    expect(conn.invoke).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it('markMessagesRead on a room that was never subscribed resolves silently and creates no connection', async () => {
+    await expect(chatSignalR.markMessagesRead('room-never-subscribed')).resolves.toBeUndefined();
+    expect(createdConnections).toHaveLength(0);
+  });
+
+  it('markMessagesRead swallows a hub failure (not joined / room gone) instead of throwing', async () => {
+    const unsubscribe = chatSignalR.subscribe('room-6', () => undefined);
+    await flush();
+    const conn = getConn();
+    conn.invoke.mockRejectedValueOnce(new Error('Chat room not found.'));
+
+    await expect(chatSignalR.markMessagesRead('room-6')).resolves.toBeUndefined();
+    unsubscribe();
+  });
+
+  it('MarkMessagesDelivered, StartTyping and StopTyping are invoked with the chatRoomId', async () => {
+    const unsubscribe = chatSignalR.subscribe('room-9', () => undefined);
+    await flush();
+    const conn = getConn();
+    conn.invoke.mockClear();
+
+    await chatSignalR.markMessagesDelivered('room-9');
+    await chatSignalR.startTyping('room-9');
+    await chatSignalR.stopTyping('room-9');
+    expect(conn.invoke.mock.calls).toEqual([
+      ['MarkMessagesDelivered', 'room-9'],
+      ['StartTyping', 'room-9'],
+      ['StopTyping', 'room-9'],
+    ]);
+    unsubscribe();
+  });
+
+  it('typing on a room that was never subscribed creates no connection, and a hub refusal is swallowed', async () => {
+    await expect(chatSignalR.startTyping('room-none')).resolves.toBeUndefined();
+    expect(createdConnections).toHaveLength(0);
+
+    const unsubscribe = chatSignalR.subscribe('room-10', () => undefined);
+    await flush();
+    getConn().invoke.mockRejectedValueOnce(new Error('Access denied.'));
+    await expect(chatSignalR.startTyping('room-10')).resolves.toBeUndefined();
+    unsubscribe();
+  });
+
+  it('receipt, typing and attachment events are forwarded for this room only', async () => {
+    const events: ChatEvent[] = [];
+    const unsubscribe = chatSignalR.subscribe('room-11', (e) => events.push(e));
+    await flush();
+    const conn = getConn();
+
+    const read = { chatRoomId: 'room-11', readByUserId: 'u2', markedCount: 3, readAtUtc: '2026-12-01T10:00:00Z', upToMessageId: null };
+    const delivered = { chatRoomId: 'room-11', deliveredToUserId: 'u2', markedCount: 1, deliveredAtUtc: '2026-12-01T09:59:00Z', upToMessageId: null };
+    const typing = { chatRoomId: 'room-11', userId: 'u2', senderRole: 'Patient', isTyping: true, atUtc: '2026-12-01T10:00:01Z' };
+    const attachment = {
+      consultationId: 'c1',
+      chatRoomId: 'room-11',
+      fileId: 'f1',
+      status: 'Ready',
+      rejectionCode: null,
+      processedAtUtc: '2026-12-01T10:00:02Z',
+    };
+    conn.emit('MessagesRead', read);
+    conn.emit('MessagesDelivered', delivered);
+    conn.emit('UserTyping', typing);
+    conn.emit('AttachmentStatusChanged', attachment);
+    conn.emit('UserTyping', { ...typing, chatRoomId: 'room-other' });
+
+    expect(events.filter((e) => e.type !== 'connection')).toEqual([
+      { type: 'messagesRead', payload: read },
+      { type: 'messagesDelivered', payload: delivered },
+      { type: 'userTyping', payload: typing },
+      { type: 'attachmentStatusChanged', payload: attachment },
+    ]);
     unsubscribe();
   });
 });

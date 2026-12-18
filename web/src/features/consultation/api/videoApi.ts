@@ -6,42 +6,38 @@ import { apiFetch } from '@/shared/api/client';
  *
  * - `start-video` is PharmacistOnly + `consultation.case.manage`, from
  *   `ActiveChat` only; it returns the PHARMACIST's Jitsi token.
- * - `video-token` is for the pharmacist's (re)join, only while
+ * - `join-video` is for the pharmacist's (re)join, only while
  *   `InVideoCall`; the patient fetches their own token from the Flutter
  *   app after the `IncomingVideoCall` event — the event carries NO token
  *   (contract §3.5). This console never handles that event.
  * - `end-video` is PharmacistOnly + `case.manage`, from `InVideoCall`
  *   only, and returns the consultation to `ActiveChat`.
- * - `serverUrl` / `roomName` / `joinUrl` / `token` / `expiresAtUtc`
+ * - `serverUrl` / `roomName` / `joinUrl` / `token` / `tokenExpiresAtUtc`
  *   ALWAYS come from the API responses — the UI never hardcodes a Jitsi
  *   domain (no `meet.jit.si` anywhere). The domain the Jitsi SDK needs
  *   is parsed out of `serverUrl` (`getJitsiDomain`).
  */
-export interface StartVideoResponse {
+/**
+ * `start-video` and `join-video` both answer `VideoJoinResponse`
+ * (`ConsultationDtos.cs`): the caller's own token and its expiry
+ * (`tokenExpiresAtUtc`).
+ */
+export interface VideoJoinResponse {
   videoSessionId: string;
   consultationId: string;
   provider: string | null;
   serverUrl: string | null;
   roomName: string | null;
   joinUrl: string | null;
-  /** The pharmacist's Jitsi JWT (15 min by default, contract §6.4). */
   token: string | null;
+  tokenExpiresAtUtc: string;
+  isModerator: boolean;
   status: string | null;
   startedAtUtc: string | null;
-  expiresAtUtc: string;
 }
 
-export interface VideoTokenResponse {
-  videoSessionId: string;
-  consultationId: string;
-  provider: string | null;
-  serverUrl: string | null;
-  roomName: string | null;
-  joinUrl: string | null;
-  /** The caller's own Jitsi JWT (pharmacist = moderator, patient = not). */
-  token: string | null;
-  expiresAtUtc: string;
-}
+export type StartVideoResponse = VideoJoinResponse;
+export type VideoTokenResponse = VideoJoinResponse;
 
 export interface EndVideoResponse {
   consultationId: string;
@@ -81,7 +77,7 @@ export function videoSessionUsable(
   return Number.isFinite(expiresAt) && expiresAt > Date.now();
 }
 
-const base = '/telepharmacy/consultations';
+const base = '/consultations';
 
 export const videoApi = {
   /**
@@ -90,15 +86,15 @@ export const videoApi = {
    * server-side state changed, fix #10 pattern).
    */
   startVideo(id: string): Promise<StartVideoResponse> {
-    return apiFetch<StartVideoResponse>(`${base}/${id}/start-video`, { method: 'POST' });
+    return apiFetch<StartVideoResponse>(`${base}/${id}/start-video`, { method: 'POST', idempotencyKey: false });
   },
 
   /**
-   * POST /{id}/video-token — NO body. 409 when the consultation is not
-   * InVideoCall or there is no active session.
+   * POST /{id}/join-video — NO body. 409 VIDEO_CALL_NOT_ACTIVE when no
+   * call is running. Idempotency is ignored server-side (token response).
    */
   getVideoToken(id: string): Promise<VideoTokenResponse> {
-    return apiFetch<VideoTokenResponse>(`${base}/${id}/video-token`, { method: 'POST' });
+    return apiFetch<VideoTokenResponse>(`${base}/${id}/join-video`, { method: 'POST', idempotencyKey: false });
   },
 
   /**

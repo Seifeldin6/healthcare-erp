@@ -28,6 +28,11 @@ describe('loginErrorKey', () => {
     expect(loginErrorKey(new ApiError(500, 'Internal Server Error'))).toBe('errors.generic');
   });
 
+  it('maps a 429 (auth rate limit) to the friendly wait message', () => {
+    expect(loginErrorKey(codeError(429, 'TOO_MANY_REQUESTS'))).toBe('errors.tooManyRequests');
+    expect(loginErrorKey(new ApiError(429, 'Too many requests.'))).toBe('errors.tooManyRequests');
+  });
+
   it('falls back to the generic key for anything else', () => {
     expect(loginErrorKey(new Error('boom'))).toBe('errors.generic');
     expect(loginErrorKey(undefined)).toBe('errors.generic');

@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -10,4 +10,4 @@ public sealed record PrescriptionIssuedIntegrationEvent(
     string PrescriptionNumber,
     string PrescribedHerbsJson,
     DateTimeOffset IssuedAtUtc,
-    string PrescribedMedicationsJson = "[]") : INotification;
+    string PrescribedMedicationsJson = "[]") : IntegrationEvent;

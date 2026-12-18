@@ -19,10 +19,12 @@ public class VisitPrescriptionItem : BaseEntity
         string dosage,
         string? frequency,
         string? duration,
-        string? instructions)
+        string? instructions,
+        Guid? id = null)
     {
         return new VisitPrescriptionItem
         {
+            Id = id ?? Guid.NewGuid(),
             VisitPrescriptionId = visitPrescriptionId,
             MedicationName = medicationName,
             Dosage = dosage,

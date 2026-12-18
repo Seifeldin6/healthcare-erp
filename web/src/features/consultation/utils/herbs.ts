@@ -1,6 +1,6 @@
 import type { Language } from '@/shared/types/common';
 import type { HerbResponse } from '../api/herbApi';
-import type { PrescribedHerbItem } from '../api/consultationApi';
+import type { PrescriptionItemDto } from '../api/consultationApi';
 
 /**
  * Language-aware catalog herb name.
@@ -26,23 +26,24 @@ export function buildHerbLookup(
 }
 
 /**
- * Display name for a stored prescribed-herb item in the CURRENT UI
+ * Display name for a stored prescription item in the CURRENT UI
  * language.
  *
- * Items whose herbId resolves in the catalog show the catalog name in
- * the current language — this fixes OLD prescriptions too, e.g.
+ * Herb items whose herbId resolves in the catalog show the catalog name
+ * in the current language — this fixes OLD prescriptions too, e.g.
  * RX-20261130-70263328 was stored as "زنجبيل" but shows "Ginger" in
  * the English UI because its herbId points at catalog ginger.
- * Custom/typed herbs (herbId null) and unknown ids fall back to the
- * stored name verbatim — free text cannot be translated, and showing
- * the typed text is the correct behavior in both languages.
+ * Medication items, custom/typed herbs (herbId null) and unknown ids
+ * fall back to the stored name verbatim — free text cannot be
+ * translated, and showing the typed text is the correct behavior in
+ * both languages.
  */
 export function resolveHerbName(
-  item: PrescribedHerbItem,
+  item: PrescriptionItemDto,
   byId: Map<string, HerbResponse>,
   language: Language,
 ): string {
   const catalog = item.herbId ? byId.get(item.herbId) : undefined;
   if (catalog) return herbLabel(catalog, language);
-  return item.herbName ?? '';
+  return item.name ?? '';
 }

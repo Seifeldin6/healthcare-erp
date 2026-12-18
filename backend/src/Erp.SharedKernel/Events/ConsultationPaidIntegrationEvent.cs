@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -9,4 +9,4 @@ public sealed record ConsultationPaidIntegrationEvent(
     decimal Amount,
     DateTimeOffset PaidAtUtc,
     Guid? ProviderUserId = null,
-    Guid? TenantId = null) : INotification;
+    Guid? TenantId = null) : IntegrationEvent;

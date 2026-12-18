@@ -44,5 +44,18 @@ public class ChatMessageConfiguration : IEntityTypeConfiguration<ChatMessage>
         builder.Property(m => m.SentAtUtc)
             .IsRequired()
             .HasColumnType("timestamptz");
+
+        builder.Property(m => m.DeliveredAtUtc).HasColumnType("timestamptz");
+        builder.Property(m => m.ReadAtUtc).HasColumnType("timestamptz");
+
+        builder.Ignore(m => m.Status);
+
+        // History paging walks (SentAtUtc, Id) backwards within one room.
+        builder.HasIndex(m => new { m.ChatRoomId, m.SentAtUtc, m.Id });
+
+        // A stored file is attached to at most one message.
+        builder.HasIndex(m => m.AttachmentFileId)
+            .IsUnique()
+            .HasFilter("\"AttachmentFileId\" IS NOT NULL");
     }
 }

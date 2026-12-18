@@ -1,31 +1,24 @@
 import type { ReactNode } from 'react';
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Grid,
-  Link as MuiLink,
-  Stack,
-  Typography,
-} from '@mui/material';
-import CheckCircleOutlined from '@mui/icons-material/CheckCircleOutlined';
+import { Box, Button, Link as MuiLink, Stack, Typography } from '@mui/material';
+import AssignmentOutlined from '@mui/icons-material/AssignmentOutlined';
 import ForumOutlined from '@mui/icons-material/ForumOutlined';
-import HourglassEmptyOutlined from '@mui/icons-material/HourglassEmptyOutlined';
-import InboxOutlined from '@mui/icons-material/InboxOutlined';
-import InsightsOutlined from '@mui/icons-material/InsightsOutlined';
-import MarkEmailUnreadOutlined from '@mui/icons-material/MarkEmailUnreadOutlined';
-import PowerSettingsNew from '@mui/icons-material/PowerSettingsNew';
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import { Link as RouterLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/errors';
+import { EmptyState } from '@/shared/components/EmptyState';
 import { ErrorState } from '@/shared/components/ErrorState';
 import { LoadingState } from '@/shared/components/LoadingState';
 import { PageHeader } from '@/shared/components/PageHeader';
+import { Readout, ReadoutStrip } from '@/shared/components/Readout';
+import { StatusIndicator } from '@/shared/components/StatusBadge';
+import type { Language } from '@/shared/types/common';
 import { useUiStore } from '@/app/store/uiStore';
 import { formatFee } from '@/shared/utils/format';
+import { numericSx, readoutSx, tokens } from '@/shared/theme/theme';
 import { useDashboard } from '../hooks/useDashboard';
 import { ConsultationRow } from '../components/ConsultationRow';
+import { SectionCard, SectionHeading } from '../components/detailUi';
 
 /**
  * Pharmacist dashboard — the console home at /app (Step 8, replaces the
@@ -62,6 +55,7 @@ export function DashboardPage() {
   const stats = dashboard.data?.stats;
   const cases = dashboard.data?.recentCases ?? [];
   const isAvailable = dashboard.data?.isAvailableForRequests ?? false;
+  const fullName = dashboard.data?.fullName ?? null;
   const allPlaceholdersNull =
     stats != null &&
     stats.awaitingPatient == null &&
@@ -70,143 +64,127 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader
-        title={t('consultation.dashboard.title')}
-        subtitle={t('consultation.dashboard.subtitle')}
+      <Header
+        fullName={fullName}
+        instrument={
+          dashboard.isSuccess && stats ? (
+            // The page's instrument: the four live counts, each label a link
+            // to the list it counts.
+            <ReadoutStrip variant="inline" aria-label={t('consultation.dashboard.title')}>
+              <Readout
+                testId="stat-card"
+                size="lg"
+                label={<StatLink to="/app/consultations">{t('consultation.dashboard.waiting')}</StatLink>}
+                value={stats.waiting}
+              />
+              <Readout
+                testId="stat-card"
+                size="lg"
+                label={<StatLink to="/app/consultations">{t('consultation.dashboard.inProgress')}</StatLink>}
+                value={stats.inProgress}
+              />
+              <Readout
+                testId="stat-card"
+                size="lg"
+                label={<StatLink to="/app/history">{t('consultation.dashboard.completedToday')}</StatLink>}
+                value={stats.completedToday}
+              />
+              <Readout
+                testId="stat-card"
+                size="lg"
+                label={<StatLink to="/app/messages">{t('consultation.dashboard.unreadMessages')}</StatLink>}
+                value={stats.unreadMessages}
+              />
+            </ReadoutStrip>
+          ) : undefined
+        }
       />
 
       {dashboard.isLoading && <LoadingState minHeight={220} />}
 
       {dashboard.isError && notAvailable && (
-        <Card>
-          <CardContent>
-            <Typography variant="body1" sx={{ mb: 1 }}>
-              {t('consultation.dashboard.notAvailable')}
-            </Typography>
-            <MuiLink component={RouterLink} to="/app/availability">
+        <EmptyState
+          title={t('consultation.dashboard.notAvailable')}
+          action={
+            <Button component={RouterLink} to="/app/availability" variant="contained">
               {t('consultation.dashboard.availabilityLink')}
-            </MuiLink>
-          </CardContent>
-        </Card>
+            </Button>
+          }
+        />
       )}
       {dashboard.isError && !notAvailable && <ErrorState onRetry={() => void dashboard.refetch()} />}
 
       {dashboard.isSuccess && stats && (
-        <Stack sx={{ gap: 2.5 }}>
-          <Grid container spacing={2.5}>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatCard
-                icon={<HourglassEmptyOutlined />}
-                label={t('consultation.dashboard.waiting')}
-                value={stats.waiting}
-              />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatCard
-                icon={<ForumOutlined />}
-                label={t('consultation.dashboard.inProgress')}
-                value={stats.inProgress}
-              />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatCard
-                icon={<CheckCircleOutlined />}
-                label={t('consultation.dashboard.completedToday')}
-                value={stats.completedToday}
-              />
-            </Grid>
-            <Grid size={{ xs: 6, md: 3 }}>
-              <StatCard
-                icon={<MarkEmailUnreadOutlined />}
-                label={t('consultation.dashboard.unreadMessages')}
-                value={stats.unreadMessages}
-              />
-            </Grid>
-          </Grid>
-
-          <Grid container spacing={2.5}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Card sx={{ height: '100%' }}>
-                <CardContent sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                  <Typography variant="h6" sx={{ mb: 1.5 }}>
-                    {t('consultation.availability.title')}
+        <Stack sx={{ gap: tokens.sectionGap }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
+              columnGap: 4,
+              rowGap: tokens.sectionGap,
+            }}
+          >
+            <SectionCard title={t('consultation.availability.title')}>
+              <AvailabilityStatus available={isAvailable} />
+              <Box>
+                <Button component={RouterLink} to="/app/availability" variant="outlined">
+                  {t('consultation.dashboard.availabilityLink')}
+                </Button>
+              </Box>
+            </SectionCard>
+            <SectionCard title={t('consultation.dashboard.notYetTitle')}>
+              <Box component="dl" sx={{ m: 0 }}>
+                <PlaceholderRow
+                  label={t('consultation.dashboard.awaitingPatient')}
+                  display={stats.awaitingPatient == null ? '—' : String(stats.awaitingPatient)}
+                />
+                <PlaceholderRow
+                  label={t('consultation.dashboard.rating')}
+                  display={stats.rating == null ? '—' : stats.rating.toFixed(1)}
+                />
+                <PlaceholderRow
+                  label={t('consultation.dashboard.pendingEarnings')}
+                  display={stats.pendingEarnings == null ? '—' : formatFee(stats.pendingEarnings, language)}
+                />
+              </Box>
+              {allPlaceholdersNull && (
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start', color: 'text.secondary' }}>
+                  <InfoOutlined aria-hidden sx={{ fontSize: 18, mt: 0.25 }} />
+                  <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                    {t('consultation.dashboard.notComputedNote')}
                   </Typography>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 1.5,
-                      p: 2,
-                      mb: 1.5,
-                      borderRadius: '12px',
-                      bgcolor: isAvailable ? 'success.light' : 'action.hover',
-                    }}
-                  >
-                    {isAvailable ? (
-                      <CheckCircleOutlined sx={{ fontSize: 38, color: 'success.main', flexShrink: 0 }} />
-                    ) : (
-                      <PowerSettingsNew sx={{ fontSize: 38, color: 'text.secondary', flexShrink: 0 }} />
-                    )}
-                    <Typography variant="body1" sx={{ fontWeight: 700, lineHeight: 1.4 }}>
-                      {t(`consultation.availability.status.${isAvailable ? 'available' : 'offline'}`)}
-                    </Typography>
-                  </Box>
-                  <Box sx={{ mt: 'auto', pt: 1.5 }}>
-                    <Button component={RouterLink} to="/app/availability" variant="outlined">
-                      {t('consultation.dashboard.availabilityLink')}
-                    </Button>
-                  </Box>
-                </CardContent>
-              </Card>
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Card sx={{ height: '100%' }}>
-                <CardContent sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                    <InsightsOutlined sx={{ color: 'primary.main' }} />
-                    <Typography variant="h6">{t('consultation.dashboard.notYetTitle')}</Typography>
-                  </Box>
-                  <PlaceholderRow
-                    label={t('consultation.dashboard.awaitingPatient')}
-                    display={stats.awaitingPatient == null ? '—' : String(stats.awaitingPatient)}
-                  />
-                  <PlaceholderRow
-                    label={t('consultation.dashboard.rating')}
-                    display={stats.rating == null ? '—' : stats.rating.toFixed(1)}
-                  />
-                  <PlaceholderRow
-                    label={t('consultation.dashboard.pendingEarnings')}
-                    display={stats.pendingEarnings == null ? '—' : formatFee(stats.pendingEarnings, language)}
-                  />
-                  {allPlaceholdersNull && (
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 'auto', pt: 1 }}>
-                      {t('consultation.dashboard.notComputedNote')}
-                    </Typography>
-                  )}
-                </CardContent>
-              </Card>
-            </Grid>
-          </Grid>
+                </Box>
+              )}
+            </SectionCard>
+          </Box>
 
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 2, mb: 1.5 }}>
-              <Typography variant="h6">{t('consultation.dashboard.recentCases')}</Typography>
-              <MuiLink component={RouterLink} to="/app/consultations" variant="body2">
-                {t('consultation.dashboard.viewAll')}
-              </MuiLink>
-            </Box>
+          <Box component="section">
+            <SectionHeading
+              title={t('consultation.dashboard.recentCases')}
+              action={
+                <MuiLink component={RouterLink} to="/app/consultations" variant="body2" sx={{ fontWeight: 600 }}>
+                  {t('consultation.dashboard.viewAll')}
+                </MuiLink>
+              }
+            />
             {cases.length === 0 && (
-              <Card>
-                <CardContent>
-                  <Stack sx={{ alignItems: 'center', textAlign: 'center', gap: 1, py: 4 }}>
-                    <InboxOutlined sx={{ fontSize: 44, color: 'primary.light' }} />
-                    <Typography color="text.secondary">{t('consultation.dashboard.noRecentCases')}</Typography>
-                  </Stack>
-                </CardContent>
-              </Card>
+              <EmptyState
+                title={t('consultation.dashboard.noRecentCases')}
+                description={t(
+                  isAvailable ? 'consultExtra.ui.dashboard.noRecentAvailable' : 'consultExtra.ui.dashboard.noRecentOffline',
+                )}
+                minHeight={180}
+                action={
+                  isAvailable ? undefined : (
+                    <Button component={RouterLink} to="/app/availability" variant="outlined">
+                      {t('consultExtra.ui.dashboard.goOnline')}
+                    </Button>
+                  )
+                }
+              />
             )}
             {cases.length > 0 && (
-              <Stack sx={{ gap: 1.5 }}>
+              <Box>
                 {cases.map((c) => (
                   <ConsultationRow
                     key={c.id}
@@ -217,7 +195,7 @@ export function DashboardPage() {
                     requestedAtUtc={c.requestedAtUtc}
                   />
                 ))}
-              </Stack>
+              </Box>
             )}
           </Box>
         </Stack>
@@ -226,52 +204,106 @@ export function DashboardPage() {
   );
 }
 
-function StatCard({ icon, label, value, hint }: { icon: ReactNode; label: string; value: number; hint?: string }) {
-  // Old-project tile: icon + label on top, big value below (with an
-  // optional hint). The value sits at the bottom via `mt: auto`, so all
-  // four values share one baseline even when a label wraps. The Grid
-  // stretches the row and each card is height 100%, so all four are
-  // exactly equal height.
+/** A readout label that opens the list it counts. */
+function StatLink({ to, children }: { to: string; children: string }) {
   return (
-    <Card data-testid="stat-card" sx={{ height: '100%' }}>
-      <CardContent sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.75 }}>
-          <Box
-            sx={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 36,
-              height: 36,
-              borderRadius: 2,
-              bgcolor: 'action.hover',
-              color: 'primary.main',
-              flexShrink: 0,
-            }}
-          >
-            {icon}
-          </Box>
-          <Typography variant="body2" color="text.secondary">
-            {label}
-          </Typography>
-        </Box>
-        <Typography variant="h4" sx={{ fontWeight: 700, lineHeight: 1.2, mt: 'auto' }}>
-          {value}
-        </Typography>
-        {hint && (
-          <Typography variant="caption" color="text.secondary">
-            {hint}
-          </Typography>
-        )}
-      </CardContent>
-    </Card>
+    <MuiLink component={RouterLink} to={to} underline="hover" sx={{ color: 'inherit' }}>
+      {children}
+    </MuiLink>
   );
 }
 
+/**
+ * The consultant's display name in the dashboard banner: "د/<name>" in
+ * Arabic, "Dr. <name>" in English. A stored name that already carries a
+ * title ("د/", "د.", "دكتور"/"دكتورة", "Dr."/"Doctor") is stripped first
+ * so the prefix never doubles ("د/د/أحمد" is never rendered). A null or
+ * blank name stays null — the banner shows no name line at all rather
+ * than an invented one.
+ */
+export function formatDoctorName(
+  fullName: string | null | undefined,
+  language: Language,
+): string | null {
+  const raw = fullName?.trim();
+  if (!raw) return null;
+  const stripped = raw.replace(/^(?:د\s*\/|د\.|(?:ال)?دكتورة|(?:ال)?دكتور|Dr\.?|Doctor)\s*/i, '').trim();
+  if (!stripped) return null;
+  return language === 'ar' ? `د/${stripped}` : `Dr. ${stripped}`;
+}
+
+/** The faceplate: title, the consultant's name and today's date, quick links, and the live counts. */
+function Header({ fullName, instrument }: { fullName: string | null; instrument?: ReactNode }) {
+  const { t } = useTranslation();
+  const language = useUiStore((s) => s.language);
+  const doctorName = formatDoctorName(fullName, language);
+  const today = new Intl.DateTimeFormat(language === 'ar' ? 'ar-EG' : 'en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date());
+
+  return (
+    <PageHeader
+      title={t('consultation.dashboard.title')}
+      subtitle={
+        <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.25 }}>
+          {doctorName && (
+            <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>
+              {doctorName}
+            </Box>
+          )}
+          <Box component="span" sx={numericSx}>
+            {today}
+          </Box>
+        </Box>
+      }
+      actions={
+        <>
+          <Button component={RouterLink} to="/app/consultations" variant="contained" startIcon={<AssignmentOutlined />}>
+            {t('nav.cases')}
+          </Button>
+          <Button component={RouterLink} to="/app/messages" variant="outlined" startIcon={<ForumOutlined />}>
+            {t('nav.messages')}
+          </Button>
+        </>
+      }
+      instrument={instrument}
+    />
+  );
+}
+
+function AvailabilityStatus({ available }: { available: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25 }}>
+      <StatusIndicator tone={available ? 'success' : 'neutral'} shape={available ? 'dot' : 'square'} size={12} />
+      <Typography variant="body1" sx={{ fontWeight: 600, color: available ? 'status.ok' : 'text.secondary' }}>
+        {t(`consultation.availability.status.${available ? 'available' : 'offline'}`)}
+      </Typography>
+    </Box>
+  );
+}
+
+/** One ruled label/figure line of the "not available yet" list. */
 function PlaceholderRow({ label, display }: { label: string; display: string }) {
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 0.75 }}>
-      <Typography variant="body2">{label}</Typography>
-      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+    <Box
+      sx={{
+        display: 'flex',
+        alignItems: 'baseline',
+        gap: 1.5,
+        py: 1,
+        borderBottom: '1px solid',
+        borderColor: 'surface.line2',
+        '&:last-of-type': { borderBottom: 0 },
+      }}
+    >
+      <Typography component="dt" variant="body2" sx={{ flex: 1, color: 'text.secondary' }}>
+        {label}
+      </Typography>
+      <Typography component="dd" sx={{ ...readoutSx, m: 0, fontSize: 20, color: display === '—' ? 'text.disabled' : 'text.primary' }}>
         {display}
       </Typography>
     </Box>

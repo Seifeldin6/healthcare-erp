@@ -1,4 +1,5 @@
 using Erp.Modules.HospitalBookings.Entities;
+using Erp.SharedKernel.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,6 +12,8 @@ public class ClinicalVisitConfiguration : IEntityTypeConfiguration<ClinicalVisit
         builder.ToTable("clinical_visits", "hospital_bookings");
 
         builder.HasKey(v => v.Id);
+
+        builder.IsSyncTracked("hospital_bookings");
         builder.Property(v => v.Id).ValueGeneratedNever();
 
         builder.Property(v => v.BookingId).IsRequired();
@@ -33,10 +36,16 @@ public class ClinicalVisitConfiguration : IEntityTypeConfiguration<ClinicalVisit
 
         builder.Property(v => v.ChiefComplaint).HasMaxLength(2048);
         builder.Property(v => v.Diagnosis).IsRequired().HasMaxLength(1024);
+        builder.Property(v => v.DiagnosisCode).HasMaxLength(16);
+        builder.HasIndex(v => v.DiagnosisCode);
         builder.Property(v => v.ClinicalNotes);
         builder.Property(v => v.VitalsJson).HasColumnType("jsonb");
         builder.Property(v => v.VisitedAtUtc).IsRequired().HasColumnType("timestamptz");
         builder.Property(v => v.CompletedAtUtc).HasColumnType("timestamptz");
+        // Daily tenant usage snapshot (visits completed per day).
+        builder.HasIndex(v => v.CompletedAtUtc);
+        // Reporting engine: visits, wait time and diagnosis counts per tenant center and period.
+        builder.HasIndex(v => new { v.HospitalCenterId, v.CompletedAtUtc });
         builder.Property(v => v.IsCompleted).IsRequired();
         builder.Property(v => v.IsDeleted).IsRequired();
 

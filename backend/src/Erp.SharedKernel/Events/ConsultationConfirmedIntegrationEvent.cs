@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -8,4 +8,4 @@ public sealed record ConsultationConfirmedIntegrationEvent(
     Guid? ProviderUserId,
     Guid? TenantId,
     decimal Amount,
-    DateTimeOffset OccurredAtUtc) : INotification;
+    DateTimeOffset OccurredAtUtc) : IntegrationEvent;

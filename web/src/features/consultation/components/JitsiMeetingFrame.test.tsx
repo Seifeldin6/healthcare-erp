@@ -25,6 +25,7 @@ const jitsiFake = vi.hoisted(() => {
   return {
     api,
     autoReady: true,
+    lastProps: null as null | { configOverwrite?: { useStunTurn?: boolean } },
     fire: (event: string) => {
       for (const h of handlers.get(event) ?? []) h();
     },
@@ -36,13 +37,13 @@ const jitsiFake = vi.hoisted(() => {
 });
 
 vi.mock('@jitsi/react-sdk', () => ({
-  JitsiMeeting: ({
-    onApiReady,
-    spinner,
-  }: {
+  JitsiMeeting: (props: {
     onApiReady?: (api: unknown) => void;
     spinner?: () => ReactNode;
+    configOverwrite?: { useStunTurn?: boolean };
   }) => {
+    jitsiFake.lastProps = props;
+    const { onApiReady, spinner } = props;
     useEffect(() => {
       if (jitsiFake.autoReady) onApiReady?.(jitsiFake.api);
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -84,6 +85,11 @@ describe('JitsiMeetingFrame', () => {
     renderFrame();
     expect(screen.getByTestId('jitsi-meeting')).toBeTruthy();
     expect(screen.getByText('الفيديو جاهز — في انتظار الانضمام.')).toBeTruthy();
+  });
+
+  it('does not ask Prosody for STUN/TURN credentials (local stack has no TURN server)', () => {
+    renderFrame();
+    expect(jitsiFake.lastProps?.configOverwrite?.useStunTurn).toBe(false);
   });
 
   it('joining the conference shows the joined state and calls onJoined', () => {

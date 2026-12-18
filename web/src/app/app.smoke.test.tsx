@@ -11,7 +11,7 @@ import App from '@/App';
 describe('App smoke', () => {
   it('renders the home page with backend status and a login link', async () => {
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Medical ERP' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'وِدجات هيلث' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'تسجيل الدخول' })).toBeTruthy();
     expect(await screen.findByText('الباك اند مش واصل. شغّله على localhost:5000 وبعدين حدّث الصفحة.')).toBeTruthy();
   });

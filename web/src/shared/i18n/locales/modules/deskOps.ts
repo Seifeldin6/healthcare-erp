@@ -1,0 +1,113 @@
+/** Desk operations on bookings and admissions: desk refunds, receipts, free follow-ups and list prices. */
+export const deskOpsLocale = {
+  en: {
+    refund: {
+      action: 'Hand out desk refund',
+      title: 'Hand out the cash refund?',
+      message: 'Record that {{amount}} was handed back to the patient at the desk. It leaves your open cash drawer shift at this branch, if you have one. This cannot be undone.',
+      confirm: 'Record refund',
+      done: 'Desk refund recorded.',
+      pendingNote: 'This booking was paid at the desk and cancelled; its cash refund is waiting to be handed out.',
+      receptionHint: 'Reception can record this refund only when your organization allows reception refunds; otherwise the tenant admin records it.',
+      errors: {
+        notPermitted: 'Refunds in your organization can only be approved by the tenant admin.',
+        invalidState: 'Only a cancelled desk-paid booking with a pending refund can be refunded at the desk.',
+        notFound: 'Booking not found.',
+      },
+    },
+    receipt: {
+      print: 'Print receipt',
+    },
+    followUp: {
+      available: 'Free follow-up available until {{date}} ({{days}}-day window after the last completed visit with this doctor).',
+      use: 'Use the free follow-up (no charge)',
+      useHint: 'The fee is waived and no money is taken; the payment method is not charged.',
+      notEligible: 'The patient has no free follow-up with this doctor at this time, or it was already used.',
+      method: 'Free follow-up',
+    },
+    price: {
+      listPrice: 'List price: {{price}}',
+      adhocHint: 'Leave the fee empty to charge the list price. A different fee is recorded as a price override.',
+      overrideNote: 'This fee differs from the list price and will be recorded as a price override.',
+      notSet: 'No list price is set for this doctor. Without a fee the visit is recorded as unpriced (0) for the desk to resolve.',
+      loading: 'Looking up the list price…',
+      unavailable: 'The list price could not be loaded.',
+      waived: 'Fee waived — free follow-up.',
+    },
+    walkInErrors: {
+      slotNotFound: 'This slot no longer exists — choose another slot.',
+      departmentNotFound: 'This department is not in the chosen hospital.',
+      doctorNotFound: 'No active doctor with this ID was found in this hospital’s organization.',
+    },
+    walkInDone: {
+      title: 'Walk-in recorded',
+      message: 'Booking {{number}} — queue number {{queue}}.',
+      close: 'Done',
+    },
+    admitPrice: {
+      title: 'Prices (for information)',
+      admissionFee: 'Admission fee: {{price}}',
+      admissionFeeNone: 'No admission fee is set — none will be charged.',
+      stay: 'Stay per day ({{room}}): {{price}}',
+      stayNone: 'No stay price is set for room type {{room}} — days are recorded as unpriced.',
+      pickBed: 'Choose a bed to see the stay price.',
+      payerNote: 'Prices of the request’s payer.',
+      unavailable: 'The price could not be loaded.',
+    },
+  },
+  ar: {
+    refund: {
+      action: 'صرف الاسترداد من المكتب',
+      title: 'صرف المبلغ المسترد نقدًا؟',
+      message: 'تسجيل أنه تم رد {{amount}} للمريض عند مكتب الاستقبال. يُخصم المبلغ من ورديتك المفتوحة في هذا الفرع إن وُجدت. لا يمكن التراجع عن هذا الإجراء.',
+      confirm: 'تسجيل الاسترداد',
+      done: 'تم تسجيل الاسترداد من المكتب.',
+      pendingNote: 'هذا الحجز مدفوع عند المكتب وتم إلغاؤه؛ استرداد المبلغ نقدًا بانتظار الصرف.',
+      receptionHint: 'يمكن لموظف الاستقبال تسجيل هذا الاسترداد فقط إذا كانت مؤسستك تسمح للاستقبال بالاسترداد؛ وإلا يسجله مدير المؤسسة.',
+      errors: {
+        notPermitted: 'الموافقة على الاسترداد في مؤسستك من صلاحية مدير المؤسسة فقط.',
+        invalidState: 'لا يمكن الاسترداد من المكتب إلا لحجز ملغى مدفوع عند المكتب واسترداده معلّق.',
+        notFound: 'الحجز غير موجود.',
+      },
+    },
+    receipt: {
+      print: 'طباعة الإيصال',
+    },
+    followUp: {
+      available: 'متابعة مجانية متاحة حتى {{date}} (مدة {{days}} يومًا بعد آخر زيارة مكتملة مع هذا الطبيب).',
+      use: 'استخدام المتابعة المجانية (بدون رسوم)',
+      useHint: 'تُعفى الرسوم ولا يُحصَّل أي مبلغ؛ لن يتم الخصم بطريقة الدفع المختارة.',
+      notEligible: 'لا توجد متابعة مجانية للمريض مع هذا الطبيب في هذا الوقت، أو تم استخدامها بالفعل.',
+      method: 'متابعة مجانية',
+    },
+    price: {
+      listPrice: 'سعر القائمة: {{price}}',
+      adhocHint: 'اترك الرسوم فارغة لتحصيل سعر القائمة. أي رسوم مختلفة تُسجَّل كتعديل على السعر.',
+      overrideNote: 'هذه الرسوم تختلف عن سعر القائمة وستُسجَّل كتعديل على السعر.',
+      notSet: 'لا يوجد سعر قائمة لهذا الطبيب. بدون رسوم تُسجَّل الزيارة بدون تسعير (0) ليتم تسويتها من المكتب.',
+      loading: 'جارٍ البحث عن سعر القائمة…',
+      unavailable: 'تعذّر تحميل سعر القائمة.',
+      waived: 'الرسوم معفاة — متابعة مجانية.',
+    },
+    walkInErrors: {
+      slotNotFound: 'هذا الموعد لم يعد موجودًا — اختر موعدًا آخر.',
+      departmentNotFound: 'هذا القسم غير موجود في المستشفى المختار.',
+      doctorNotFound: 'لا يوجد طبيب نشط بهذا المعرّف في مؤسسة هذا المستشفى.',
+    },
+    walkInDone: {
+      title: 'تم تسجيل الحجز المباشر',
+      message: 'الحجز {{number}} — رقم الدور {{queue}}.',
+      close: 'تم',
+    },
+    admitPrice: {
+      title: 'الأسعار (للعلم)',
+      admissionFee: 'رسوم القبول: {{price}}',
+      admissionFeeNone: 'لا توجد رسوم قبول محددة — لن تُحتسب رسوم قبول.',
+      stay: 'الإقامة لليوم ({{room}}): {{price}}',
+      stayNone: 'لا يوجد سعر إقامة لنوع الغرفة {{room}} — تُسجَّل الأيام بدون تسعير.',
+      pickBed: 'اختر سريرًا لعرض سعر الإقامة.',
+      payerNote: 'أسعار جهة الدفع الخاصة بالطلب.',
+      unavailable: 'تعذّر تحميل السعر.',
+    },
+  },
+} as const;

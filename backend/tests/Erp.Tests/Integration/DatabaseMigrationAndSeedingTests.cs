@@ -1,5 +1,6 @@
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Core.Data;
+using Erp.Modules.Core.Services.PatientRegistry;
 using Erp.Modules.HospitalBookings.Data;
 using Erp.SharedKernel.Interfaces;
 using Erp.Tests.Fixtures;
@@ -31,8 +32,14 @@ public class DatabaseMigrationAndSeedingTests
         Assert.True(await coreDb.Database.CanConnectAsync());
         Assert.True(await consultationsDb.Database.CanConnectAsync());
         Assert.True(await hospitalBookingsDb.Database.CanConnectAsync());
+        var accountingDb = scope.ServiceProvider.GetRequiredService<Erp.Modules.Accounting.Data.AccountingDbContext>();
+        Assert.Empty(await accountingDb.Database.GetPendingMigrationsAsync());
+        Assert.True(await accountingDb.ChargeItems.AsNoTracking().CountAsync() >= 0);
+        var inpatientDb = scope.ServiceProvider.GetRequiredService<Erp.Modules.Inpatient.Data.InpatientDbContext>();
+        Assert.Empty(await inpatientDb.Database.GetPendingMigrationsAsync());
+        Assert.True(await inpatientDb.Admissions.AsNoTracking().CountAsync() >= 0);
 
-        await CoreDbSeeder.SeedAsync(coreDb, passwordHasher);
+        await CoreDbSeeder.SeedAsync(coreDb, passwordHasher, scope.ServiceProvider.GetRequiredService<PatientIdentityProtector>());
         await ConsultationsDbSeeder.SeedAsync(consultationsDb);
         await HospitalBookingsDbSeeder.SeedAsync(hospitalBookingsDb);
 

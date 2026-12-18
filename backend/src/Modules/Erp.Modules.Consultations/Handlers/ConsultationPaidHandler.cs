@@ -1,115 +1,96 @@
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
+using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Events;
+using Erp.SharedKernel.Messaging;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Modules.Consultations.Handlers;
 
+// A consultation that can no longer be confirmed (missing, other patient, wrong status, lost slot, concurrent change)
+// is a business outcome, not a delivery failure: it raises PaymentConfirmationFailed so Core moves the captured
+// payment to manual review, and the message completes instead of being retried.
 public sealed class ConsultationPaidHandler : INotificationHandler<ConsultationPaidIntegrationEvent>
 {
     private readonly ConsultationsDbContext _db;
-    private readonly IPublisher _publisher;
 
-    public ConsultationPaidHandler(ConsultationsDbContext db, IPublisher publisher)
+    public ConsultationPaidHandler(ConsultationsDbContext db)
     {
         _db = db;
-        _publisher = publisher;
     }
 
-    public async Task Handle(ConsultationPaidIntegrationEvent notification, CancellationToken cancellationToken)
+    public Task Handle(ConsultationPaidIntegrationEvent notification, CancellationToken ct)
+        => _db.HandleOnceAsync(notification, nameof(ConsultationPaidHandler), token => ConfirmAsync(notification, token), ct);
+
+    private async Task ConfirmAsync(ConsultationPaidIntegrationEvent notification, CancellationToken ct)
     {
-        var consultation = await _db.Consultations
-            .FirstOrDefaultAsync(c => c.Id == notification.ConsultationId, cancellationToken);
+        var consultation = await _db.Consultations.FirstOrDefaultAsync(c => c.Id == notification.ConsultationId, ct);
 
-        if (consultation is null)
-            throw new InvalidOperationException(
-                $"Consultation {notification.ConsultationId} was not found in Consultations.");
-
-        if (consultation.PatientId != notification.PatientId)
-            throw new InvalidOperationException(
-                $"Consultation {notification.ConsultationId} does not belong to patient {notification.PatientId}.");
-
-        if (consultation.Status == ConsultationStatus.Expired)
+        var failure = consultation switch
         {
-            var reason = $"Consultation {notification.ConsultationId} expired prior to payment confirmation.";
-            await _publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
-                notification.PaymentId,
-                "Consultations",
-                notification.ConsultationId,
-                reason,
-                DateTimeOffset.UtcNow), cancellationToken);
-            throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
-        }
+            null => "the consultation was not found",
+            // The payer is the patient, or for a dependent's consultation the acting guardian.
+            _ when !consultation.IsPatientSide(notification.PatientId) => "the consultation belongs to another patient",
+            _ when consultation.Status == ConsultationStatus.Expired => "the consultation expired before payment confirmation",
+            _ when consultation.Status != ConsultationStatus.AcceptedAwaitingPayment => $"the consultation is in status {consultation.Status}",
+            _ => null
+        };
 
-        if (consultation.Status != ConsultationStatus.AcceptedAwaitingPayment)
-            throw new InvalidOperationException(
-                $"Consultation {notification.ConsultationId} is not in the AcceptedAwaitingPayment state " +
-                $"(current: {consultation.Status}).");
-
-        if (consultation.AvailabilitySlotId.HasValue)
+        if (failure is null && consultation!.AvailabilitySlotId.HasValue)
         {
             var slot = await _db.AvailabilitySlots
-                .FirstOrDefaultAsync(s => s.Id == consultation.AvailabilitySlotId.Value && !s.IsDeleted, cancellationToken);
+                .FirstOrDefaultAsync(s => s.Id == consultation.AvailabilitySlotId.Value && !s.IsDeleted, ct);
 
             if (slot is null || slot.Status != SlotStatus.Held || slot.ConsultationId != consultation.Id)
+                failure = "the calendar slot is no longer held";
+            else
             {
-                var reason = $"Availability slot for consultation {notification.ConsultationId} is no longer held.";
-                await _publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
-                    notification.PaymentId,
-                    "Consultations",
-                    notification.ConsultationId,
-                    reason,
-                    DateTimeOffset.UtcNow), cancellationToken);
-                throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
+                slot.Book();
+                consultation.Confirm();
             }
-
-            slot.Book();
-            consultation.Confirm();
         }
-        else
+        else if (failure is null)
         {
-            consultation.ActivateChat();
+            consultation!.ActivateChat();
         }
 
-        var existingRoom = await _db.ChatRooms
-            .FirstOrDefaultAsync(r => r.ConsultationId == notification.ConsultationId, cancellationToken);
-
-        if (existingRoom is null)
+        if (failure is not null)
         {
-            var chatRoom = ChatRoom.Create(consultation.Id);
-            _db.ChatRooms.Add(chatRoom);
+            _db.ChangeTracker.Clear();
+            RaiseConfirmationFailed(notification, failure);
+            return;
         }
+
+        if (!await _db.ChatRooms.AnyAsync(r => r.ConsultationId == notification.ConsultationId, ct))
+            _db.ChatRooms.Add(ChatRoom.Create(consultation!.Id));
+
+        _db.AddIntegrationEvent(new ConsultationConfirmedIntegrationEvent(
+            consultation!.Id,
+            consultation.PatientId,
+            notification.ProviderUserId,
+            notification.TenantId ?? consultation.TenantId,
+            consultation.AgreedFeeAmount,
+            DateTimeOffset.UtcNow));
 
         try
         {
-            await _db.SaveChangesAsync(cancellationToken);
+            await _db.SaveChangesAsync(ct);
         }
         catch (DbUpdateConcurrencyException)
         {
-            var reason = $"Concurrency conflict confirming consultation {notification.ConsultationId} after payment.";
-            await _publisher.Publish(new PaymentConfirmationFailedIntegrationEvent(
-                notification.PaymentId,
-                "Consultations",
-                notification.ConsultationId,
-                reason,
-                DateTimeOffset.UtcNow), cancellationToken);
-            throw new InvalidOperationException($"PAYMENT_REQUIRES_MANUAL_REVIEW: {reason}");
+            // A cancellation or slot change committed first (xmin); the confirmation is abandoned and refunded.
+            _db.ChangeTracker.Clear();
+            RaiseConfirmationFailed(notification, "the consultation or its slot was changed concurrently");
         }
-
-        var providerUserId = notification.ProviderUserId ?? await _db.ConsultantProfiles
-            .AsNoTracking()
-            .Where(p => p.Id == consultation.ConsultantProfileId)
-            .Select(p => (Guid?)p.UserId)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        await _publisher.Publish(new ConsultationConfirmedIntegrationEvent(
-            consultation.Id,
-            consultation.PatientId,
-            providerUserId,
-            notification.TenantId ?? consultation.TenantId,
-            consultation.AgreedFeeAmount,
-            DateTimeOffset.UtcNow), cancellationToken);
     }
+
+    private void RaiseConfirmationFailed(ConsultationPaidIntegrationEvent notification, string failure)
+        => _db.AddIntegrationEvent(new PaymentConfirmationFailedIntegrationEvent(
+            notification.PaymentId,
+            ModuleNames.Consultations,
+            notification.ConsultationId,
+            $"Payment captured but {failure}.",
+            DateTimeOffset.UtcNow));
 }

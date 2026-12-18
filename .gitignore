@@ -1,14 +1,25 @@
-# Hide AI & Local Editor Configs from GitHub
+# Local tooling and private notes (never published)
+CLAUDE.md
+.claude/
 rules.md
 GEMINI.md
 .antigravity/
+tools/autonomous/
+agent-setup/
+AUDIT_REPORT.md
+docs/OWNER_DECISIONS.md
+docs/FINAL_REVIEW.md
+docs/VERIFICATION_REPORT.md
+docs/Product_Vision.md
+
+# Editors
 .vs/
 .idea/
 .vscode/
 *.user
 *.suo
 
-# .NET Outputs
+# .NET outputs
 **/bin/
 **/obj/
 **/out/
@@ -19,20 +30,20 @@ appsettings.Development.json
 TestResults/
 **/TestResults/
 
-# React / Node Outputs
+# React / Node outputs
 **/node_modules/
 **/dist/
 **/build/
 .npm/
 
-# Flutter / Mobile Outputs
+# Flutter / mobile outputs
 **/.dart_tool/
 **/.flutter-plugins
 **/.flutter-plugins-dependencies
 **/ios/Pods/
 **/android/.gradle/
 
-# Logs & OS
+# Logs and OS
 **/*.log
 .DS_Store
 App_Data/

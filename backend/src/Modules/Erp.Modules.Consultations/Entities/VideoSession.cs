@@ -10,8 +10,8 @@ public class VideoSession : BaseEntity
     public VideoProviderType ProviderType { get; private set; }
     public string ExternalRoomName { get; private set; } = string.Empty;
     public VideoSessionStatus SessionStatus { get; private set; } = VideoSessionStatus.Ringing;
-    public DateTime? StartedAtUtc { get; private set; }
-    public DateTime? EndedAtUtc { get; private set; }
+    public DateTimeOffset? StartedAtUtc { get; private set; }
+    public DateTimeOffset? EndedAtUtc { get; private set; }
     public int? DurationSeconds { get; private set; }
 
     private VideoSession() { }
@@ -34,13 +34,13 @@ public class VideoSession : BaseEntity
     public void Start()
     {
         SessionStatus = VideoSessionStatus.Active;
-        StartedAtUtc = DateTime.UtcNow;
+        StartedAtUtc = DateTimeOffset.UtcNow;
     }
 
     public void End()
     {
         SessionStatus = VideoSessionStatus.Ended;
-        EndedAtUtc = DateTime.UtcNow;
+        EndedAtUtc = DateTimeOffset.UtcNow;
         if (StartedAtUtc.HasValue)
             DurationSeconds = (int)(EndedAtUtc.Value - StartedAtUtc.Value).TotalSeconds;
     }

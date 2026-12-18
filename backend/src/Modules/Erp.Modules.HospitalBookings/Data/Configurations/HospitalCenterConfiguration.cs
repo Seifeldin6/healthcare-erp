@@ -1,4 +1,5 @@
 using Erp.Modules.HospitalBookings.Entities;
+using Erp.SharedKernel.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -11,9 +12,11 @@ public class HospitalCenterConfiguration : IEntityTypeConfiguration<HospitalCent
         builder.ToTable("hospital_centers", "hospital_bookings");
 
         builder.HasKey(h => h.Id);
+
+        builder.IsSyncTracked("hospital_bookings");
         builder.Property(h => h.Id).ValueGeneratedNever();
 
-        builder.Property(h => h.TenantId);
+        builder.Property(h => h.TenantId).IsRequired();
         builder.HasIndex(h => h.TenantId);
 
         builder.Property(h => h.Name).IsRequired().HasMaxLength(256);

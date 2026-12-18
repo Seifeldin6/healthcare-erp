@@ -42,4 +42,7 @@ public class VisitPrescription : BaseEntity
     }
 
     public void AddItem(VisitPrescriptionItem item) => _items.Add(item);
+
+    // Items are synced inside their prescription, so any item change moves the prescription forward in the change feed.
+    public void MarkItemsChanged() => UpdatedAt = DateTimeOffset.UtcNow;
 }

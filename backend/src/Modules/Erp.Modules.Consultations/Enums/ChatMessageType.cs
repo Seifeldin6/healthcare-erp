@@ -5,5 +5,7 @@ public enum ChatMessageType
     Text,
     Image,
     File,
-    SystemNotice
+    SystemNotice,
+    Video,
+    VoiceNote
 }

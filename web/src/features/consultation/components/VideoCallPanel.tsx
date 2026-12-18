@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Box,
   Button,
-  Card,
-  CardContent,
   Dialog,
   DialogActions,
   DialogContent,
@@ -12,13 +11,17 @@ import {
   Stack,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import VideocamOutlined from '@mui/icons-material/VideocamOutlined';
 import CallEnd from '@mui/icons-material/CallEnd';
 import Close from '@mui/icons-material/Close';
 import { useTranslation } from 'react-i18next';
+import { SectionCard } from './detailUi';
 import { ApiError } from '@/shared/api/errors';
 import { useUiStore } from '@/app/store/uiStore';
+import { isConsultantRole } from '@/features/access-control/policy';
 import {
   getJitsiDomain,
   videoSessionUsable,
@@ -61,7 +64,8 @@ interface OpenMeeting {
  * Video calls on the detail page (Step 7) — contract §3.5/§6.4.
  * STAFF-ONLY console: only the pharmacist uses this panel.
  *
- * - The PHARMACIST starts a call from `ActiveChat` (`start-video`) and
+ * - The PHARMACIST starts a call from `ActiveChat` or `Confirmed`
+ *   (`start-video`) and
  *   gets their token straight from that response.
  * - The pharmacist (re)joins an `InVideoCall` consultation via
  *   `video-token` — e.g. after reloading the page mid-call.
@@ -79,6 +83,8 @@ interface OpenMeeting {
  */
 export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, role, variant = 'card' }: VideoCallPanelProps) {
   const { t } = useTranslation();
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'));
   const language = useUiStore((s) => s.language);
   const signal = useVideoCallSignal(chatRoomId);
   const [meeting, setMeeting] = useState<OpenMeeting | null>(null);
@@ -91,7 +97,7 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
     try {
       const domain = getJitsiDomain(res.serverUrl);
       const token = res.token;
-      if (!res.roomName || !token || !videoSessionUsable(token, res.expiresAtUtc)) {
+      if (!res.roomName || !token || !videoSessionUsable(token, res.tokenExpiresAtUtc)) {
         setJoinError(t('consultation.video.sessionExpired'));
         return;
       }
@@ -121,7 +127,7 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
   const leaveCall = () => {
     setMeeting(null);
     setMinimized(false);
-    if (role === 'Pharmacist' && canManage && !endingRef.current) {
+    if (isConsultantRole(role) && canManage && !endingRef.current) {
       endingRef.current = true;
       end.mutate({ id: consultationId });
     }
@@ -141,11 +147,12 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
     }
   }, [endedCount]);
 
-  const canStart = role === 'Pharmacist' && canManage && status === 'ActiveChat';
+  const canStart =
+    isConsultantRole(role) && canManage && (status === 'ActiveChat' || status === 'Confirmed');
   // Rejoin only: the pharmacist re-entering an InVideoCall (e.g. after a
   // reload). The patient joins from Flutter — never from this panel.
-  const canJoin = role === 'Pharmacist' && canManage && status === 'InVideoCall';
-  const canEnd = role === 'Pharmacist' && canManage && status === 'InVideoCall';
+  const canJoin = isConsultantRole(role) && canManage && status === 'InVideoCall';
+  const canEnd = isConsultantRole(role) && canManage && status === 'InVideoCall';
   const joining = start.isPending || token.isPending;
 
   const tokenErrorText = token.error
@@ -234,14 +241,9 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
   return (
     <>
       {variant === 'card' ? (
-        <Card sx={{ mb: 2 }}>
-          <CardContent>
-            <Stack sx={{ gap: 1.5 }}>
-              <Typography variant="h6">{t('consultation.video.title')}</Typography>
-              {controls}
-            </Stack>
-          </CardContent>
-        </Card>
+        <Box sx={{ mb: 2.5 }}>
+          <SectionCard title={t('consultation.video.title')}>{controls}</SectionCard>
+        </Box>
       ) : (
         <>
           {actionButtons}
@@ -254,6 +256,8 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
         onClose={() => setMinimized(true)}
         fullWidth
         maxWidth="md"
+        // Phones: the call takes the whole screen instead of a boxed dialog.
+        fullScreen={isPhone}
         keepMounted
         aria-labelledby="video-call-title"
       >
@@ -261,16 +265,16 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
           id="video-call-title"
           sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
         >
-          <Typography component="span" variant="h6">
+          <Typography component="span" sx={{ fontSize: 16, fontWeight: 600 }}>
             {t('consultation.video.title')}
           </Typography>
           <Tooltip title={t('consultation.video.minimize')}>
             <IconButton onClick={() => setMinimized(true)} aria-label={t('consultation.video.minimize')}>
-              <Close />
+              <Close aria-hidden />
             </IconButton>
           </Tooltip>
         </DialogTitle>
-        <DialogContent dividers>
+        <DialogContent dividers sx={{ px: { xs: 1, sm: 3 } }}>
           {meeting && (
             <JitsiMeetingFrame
               key={`${meeting.roomName}-${meeting.seq}`}
@@ -282,8 +286,9 @@ export function VideoCallPanel({ consultationId, chatRoomId, status, canManage, 
             />
           )}
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: 2 }}>
           <Button
+            fullWidth={isPhone}
             variant="contained"
             color="error"
             startIcon={<CallEnd />}

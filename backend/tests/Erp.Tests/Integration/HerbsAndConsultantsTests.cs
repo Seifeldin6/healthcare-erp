@@ -3,9 +3,14 @@ using System.Net.Http.Json;
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Endpoints;
 using Erp.Modules.Consultations.Enums;
+using Erp.Modules.Core.Data;
+using Erp.Modules.Core.Enums;
 using Erp.SharedKernel.Pagination;
+using Erp.SharedKernel.Responses;
 using Erp.Tests.Fixtures;
 using Erp.Tests.Helpers;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Erp.Tests.Integration;
@@ -38,11 +43,15 @@ public class HerbsAndConsultantsTests
     }
 
     [Fact]
-    public async Task CreateHerb_AsClinicalStaff_Succeeds()
+    public async Task CreateHerb_IsSuperAdminOnly_AndAudited()
     {
         var rootClient = _factory.CreateClient();
-        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local", "Password123!");
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, consultantLogin.Token);
+        var doctorLogin = await TestAuthHelper.LoginAsync(rootClient, "doctor@erp.local", "Password123!");
+        var doctorClient = TestAuthHelper.CreateAuthenticatedClient(_factory, doctorLogin.Token);
+        var superAdminLogin = await TestAuthHelper.LoginAsync(rootClient, "superadmin@erp.local", "Password123!");
+        var superAdminClient = TestAuthHelper.CreateAuthenticatedClient(_factory, superAdminLogin.Token);
 
         var uniqueScientific = $"Mentha piperita {Guid.NewGuid():N}";
         var newHerbRequest = new HerbsEndpoints.CreateHerbRequest(
@@ -54,7 +63,14 @@ public class HerbsAndConsultantsTests
             StandardPreparationForms: "Infusion, Essential Oil",
             IsApprovedForPrescription: true);
 
-        var response = await consultantClient.PostAsJsonAsync(
+        // Clinicians cannot change the platform-wide catalog
+        foreach (var clinician in new[] { consultantClient, doctorClient })
+        {
+            var denied = await clinician.PostAsJsonAsync("/api/consultations/herbs", newHerbRequest, TestAuthHelper.JsonOptions);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        }
+
+        var response = await superAdminClient.PostAsJsonAsync(
             "/api/consultations/herbs",
             newHerbRequest,
             TestAuthHelper.JsonOptions);
@@ -69,6 +85,10 @@ public class HerbsAndConsultantsTests
 
         var getByIdRes = await consultantClient.GetAsync($"/api/consultations/herbs/{createdHerb.Id}");
         Assert.Equal(HttpStatusCode.OK, getByIdRes.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var coreDb = scope.ServiceProvider.GetRequiredService<Erp.Modules.Core.Data.CoreDbContext>();
+        Assert.True(await coreDb.AuditLogs.AsNoTracking().AnyAsync(a => a.EntityId == createdHerb.Id.ToString() && a.UserId == superAdminLogin.UserId));
     }
 
     [Fact]
@@ -85,14 +105,14 @@ public class HerbsAndConsultantsTests
         Assert.NotNull(result);
         Assert.True(result.TotalCount >= 1);
         var seeded = Assert.Single(result.Items, p => p.Id == ConsultationsDbSeeder.DefaultConsultantProfileId);
-        Assert.Equal("Dr. Sarah Ahmed, PharmD", seeded.FullName);
+        Assert.Equal("Dr. Laila Farouk", seeded.FullName);
     }
 
     [Fact]
-    public async Task UpdateConsultantProfile_And_VerifyToggle_Succeeds()
+    public async Task UpdateConsultantProfile_And_AvailabilityToggle_Succeeds()
     {
         var rootClient = _factory.CreateClient();
-        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "pharmacist@erp.local", "Password123!");
+        var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local", "Password123!");
         var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, consultantLogin.Token);
 
         var updateRequest = new ConsultantEndpoints.UpsertConsultantProfileRequest(
@@ -127,16 +147,6 @@ public class HerbsAndConsultantsTests
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.OK, resetAvailRes.StatusCode);
 
-        var verifyRes = await consultantClient.PostAsJsonAsync(
-            $"/api/consultations/consultants/{ConsultationsDbSeeder.DefaultConsultantProfileId}/verify",
-            new ConsultantEndpoints.VerifyConsultantRequest(Approve: true),
-            TestAuthHelper.JsonOptions);
-
-        Assert.Equal(HttpStatusCode.OK, verifyRes.StatusCode);
-        var verifiedProfile = await verifyRes.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions);
-        Assert.NotNull(verifiedProfile);
-        Assert.Equal("Approved", verifiedProfile.VerificationStatus);
-
         await consultantClient.PutAsJsonAsync(
             "/api/consultations/consultants/me/profile",
             new ConsultantEndpoints.UpsertConsultantProfileRequest(
@@ -144,5 +154,66 @@ public class HerbsAndConsultantsTests
                 Bio: "Licensed clinical pharmacist specializing in herbal pharmacology, natural remedies, and drug-herb interactions.",
                 ConsultationFee: 150.00m),
             TestAuthHelper.JsonOptions);
+    }
+
+    [Fact]
+    public async Task VerifyConsultant_IsSuperAdminOnly_RequiresReason_AndIsAudited()
+    {
+        var rootClient = _factory.CreateClient();
+        var saLogin = await TestAuthHelper.LoginAsync(rootClient, "superadmin@erp.local");
+        var saClient = TestAuthHelper.CreateAuthenticatedClient(_factory, saLogin.AccessToken);
+        var patientClient = TestAuthHelper.CreateAuthenticatedClient(_factory, (await TestAuthHelper.LoginAsync(rootClient, "patient@erp.local")).AccessToken);
+
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var consultantEmail = $"verify.consultant.{suffix}@erp.local";
+        var provisionRes = await saClient.PostAsJsonAsync(
+            "/api/admin/consultants",
+            new AdminConsultantEndpoints.ProvisionConsultantRequest(
+                consultantEmail,
+                $"+2012{Random.Shared.Next(10000000, 99999999)}",
+                "Password123!",
+                $"Pending Consultant {suffix}",
+                $"LIC-VER-{suffix}",
+                ConsultationSpecialization.HerbalAndComplementaryMedicine,
+                90m,
+                AutoApprove: false,
+                CommissionPercent: 10m),
+            TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.Created, provisionRes.StatusCode);
+        var pending = (await provisionRes.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions))!;
+        Assert.Equal("PendingReview", pending.VerificationStatus);
+
+        var consultantClient = TestAuthHelper.CreateAuthenticatedClient(_factory, (await TestAuthHelper.LoginAsync(rootClient, consultantEmail)).AccessToken);
+        var verifyPath = $"/api/admin/consultants/{pending.Id}/verify";
+        var request = new AdminConsultantEndpoints.VerifyConsultantRequest(Approve: true, Reason: "License checked against syndicate registry");
+
+        foreach (var client in new[] { patientClient, consultantClient })
+        {
+            var forbidden = await client.PostAsJsonAsync(verifyPath, request, TestAuthHelper.JsonOptions);
+            Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+            Assert.Equal("FORBIDDEN", (await forbidden.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+        }
+
+        var legacyRes = await consultantClient.PostAsJsonAsync(
+            $"/api/consultations/consultants/{pending.Id}/verify", request, TestAuthHelper.JsonOptions);
+        Assert.True(legacyRes.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed);
+
+        var missingReason = await saClient.PostAsJsonAsync(verifyPath, request with { Reason = " " }, TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, missingReason.StatusCode);
+        Assert.Equal("VALIDATION_ERROR", (await missingReason.Content.ReadFromJsonAsync<ErrorResponse>(TestAuthHelper.JsonOptions))?.Code);
+
+        var approved = await saClient.PostAsJsonAsync(verifyPath, request, TestAuthHelper.JsonOptions);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        var approvedProfile = (await approved.Content.ReadFromJsonAsync<ConsultantEndpoints.ConsultantResponse>(TestAuthHelper.JsonOptions))!;
+        Assert.Equal("Approved", approvedProfile.VerificationStatus);
+
+        using var scope = _factory.Services.CreateScope();
+        var coreDb = scope.ServiceProvider.GetRequiredService<CoreDbContext>();
+        var audit = await coreDb.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.EntityName == "ConsultantProfile" &&
+                              a.EntityId == pending.Id.ToString() &&
+                              a.ActionType == AuditActionType.VerifyConsultant);
+        Assert.Equal(saLogin.UserId, audit.UserId);
+        Assert.Equal("License checked against syndicate registry", audit.Reason);
     }
 }

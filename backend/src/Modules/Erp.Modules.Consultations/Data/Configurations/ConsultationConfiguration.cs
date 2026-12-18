@@ -20,6 +20,17 @@ public class ConsultationConfiguration : IEntityTypeConfiguration<Consultation>
 
         builder.HasIndex(c => c.PatientId);
 
+        // The acting guardian's consultation list.
+        builder.HasIndex(c => c.ActingGuardianPatientId);
+
+        builder.Property(c => c.DependentWeightKg)
+            .HasPrecision(5, 2);
+
+        builder.Property(c => c.DependentWeightRecordedAtUtc)
+            .HasColumnType("timestamptz");
+
+        builder.Ignore(c => c.IsForDependent);
+
         builder.Property(c => c.ConsultantProfileId)
             .IsRequired();
 
@@ -44,12 +55,28 @@ public class ConsultationConfiguration : IEntityTypeConfiguration<Consultation>
 
         builder.HasIndex(c => c.TenantId);
 
+        // Daily tenant usage snapshot and the console's per-consultant activity count (consultations completed per day).
+        builder.HasIndex(c => new { c.CompletedAtUtc, c.ConsultantProfileId });
+
         builder.Property(c => c.AgreedFeeAmount)
             .IsRequired()
             .HasPrecision(18, 2);
 
+        builder.Property(c => c.RequestedFeeAmount)
+            .IsRequired()
+            .HasPrecision(18, 2);
+
+        builder.Property(c => c.FeeApprovedAtUtc)
+            .HasColumnType("timestamptz");
+
         builder.Property(c => c.ChiefComplaintAndSymptoms)
             .IsRequired();
+
+        builder.Property(c => c.RefundReferenceId)
+            .HasMaxLength(64);
+
+        builder.Property(c => c.RowVersion)
+            .IsRowVersion();
 
         builder.Property(c => c.ClinicalSummaryConsentGranted)
             .IsRequired();

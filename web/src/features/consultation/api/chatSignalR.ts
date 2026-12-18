@@ -1,36 +1,39 @@
 import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { useAuthStore } from '@/app/store/authStore';
 import { env } from '@/shared/config/env';
-import type { ChatMessageResponse } from './chatApi';
+import type { AttachmentFileStatus, ChatMessageResponse, ChatMessageType } from './chatApi';
 
 /**
- * Live half of the chat (API_CONTRACT.md §5) — a singleton service, one
+ * Live half of the chat (`ConsultationHub.cs`) — a singleton service, one
  * SignalR connection per chat room.
  *
  * - Hub: `/hubs/consultation` (the `/hubs` proxy in vite.config.ts, with
  *   `ws: true`, forwards it to the backend in dev; `VITE_SIGNALR_HUB_URL`
  *   overrides it outright). The token goes as `?access_token=` via
  *   `accessTokenFactory` — never as an Authorization header.
- * - `JoinRoom` takes the **chatRoomId**, never the consultationId
- *   (contract §5.2) — the caller gets it from `GET /consultations/{id}`.
+ * - Every hub method takes the **chatRoomId**, never the consultationId —
+ *   the caller gets it from `GET /consultations/{id}`.
  * - Client invokes: `JoinRoom(chatRoomId)`, `LeaveRoom(chatRoomId)`,
- *   `SendMessage(chatRoomId, content, 'Text', null)`. Attachments are
- *   NEVER sent: the backend rejects any non-null `attachmentUrl`
- *   (contract §5.4 rule 7, BACKEND_FIXES.md #14), so there is no
- *   attachment UI anywhere in the chat.
- * - Server events: `JoinedRoom`, `ReceiveMessage`, `VideoCallStarted`,
- *   `IncomingVideoCall`, `VideoCallEnded`, `PrescriptionIssued`.
- * - A connection can be in at most one room at a time (contract §5.2) —
- *   the service keeps one connection per room id and disposes it
+ *   `SendMessage(chatRoomId, content, messageType, attachmentUrl)`,
+ *   `MarkMessagesDelivered(chatRoomId)`, `MarkMessagesRead(chatRoomId)`,
+ *   `StartTyping(chatRoomId)`, `StopTyping(chatRoomId)`. Typing needs a
+ *   prior `JoinRoom` on the same connection (the hub refuses it
+ *   otherwise) and the server drops StartTyping repeats within 800 ms.
+ * - Server events: `JoinedRoom`, `ReceiveMessage`, `MessagesDelivered`,
+ *   `MessagesRead`, `UserTyping` (others in the room only),
+ *   `AttachmentStatusChanged`, `VideoCallStarted`, `IncomingVideoCall`,
+ *   `VideoCallEnded`, `PrescriptionIssued`.
+ * - REST twins exist for sending, history and receipts (`chatApi.ts`) —
+ *   the hook uses them when this connection is down.
+ * - The service keeps one connection per room id and disposes it
  *   (`LeaveRoom` + `stop()`) when the last listener unsubscribes.
  * - Live messages are deduped by id (the sender receives its own message
  *   back via the broadcast, and a reconnect can replay one) — the seen
  *   set is capped at 1000 so it cannot grow unboundedly.
- * - Reconnect: `withAutomaticReconnect()`; on reconnect the service
- *   re-joins the room. If the server still has the connection in the room
- *   (same connection id survives a transport reconnect), `JoinRoom`
- *   throws "already joining or joined" — that is treated as connected,
- *   not as a failure.
+ * - Reconnect: `withAutomaticReconnect()`; a reconnect is a NEW server
+ *   connection (new connection id, empty `Context.Items`), so the service
+ *   calls `JoinRoom` again — without it the hub would refuse typing and
+ *   the room broadcasts would not arrive. A refused re-join is a failure.
  */
 
 export type ChatConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'failed' | 'disconnected';
@@ -44,8 +47,50 @@ export interface PrescriptionIssuedEvent {
   isChatClosed: boolean;
 }
 
+/** `MessagesRead` — the reader marked the other participant's messages read. */
+export interface MessagesReadEvent {
+  chatRoomId: string;
+  readByUserId: string;
+  markedCount: number;
+  readAtUtc: string;
+  /** Null when every unread message was marked. */
+  upToMessageId: string | null;
+}
+
+/** `MessagesDelivered` — the messages reached the other participant's client. */
+export interface MessagesDeliveredEvent {
+  chatRoomId: string;
+  deliveredToUserId: string;
+  markedCount: number;
+  deliveredAtUtc: string;
+  upToMessageId: string | null;
+}
+
+/** `UserTyping` — sent to the OTHER members of the room only. */
+export interface UserTypingEvent {
+  chatRoomId: string;
+  userId: string;
+  senderRole: string | null;
+  isTyping: boolean;
+  atUtc: string;
+}
+
+/** `AttachmentStatusChanged` — the media worker finished (or rejected) an attachment. */
+export interface AttachmentStatusChangedEvent {
+  consultationId: string;
+  chatRoomId: string;
+  fileId: string;
+  status: AttachmentFileStatus | string;
+  rejectionCode: string | null;
+  processedAtUtc: string;
+}
+
 export type ChatEvent =
   | { type: 'message'; message: ChatMessageResponse }
+  | { type: 'messagesRead'; payload: MessagesReadEvent }
+  | { type: 'messagesDelivered'; payload: MessagesDeliveredEvent }
+  | { type: 'userTyping'; payload: UserTypingEvent }
+  | { type: 'attachmentStatusChanged'; payload: AttachmentStatusChangedEvent }
   | { type: 'joined'; chatRoomId: string; isReadOnly: boolean }
   | { type: 'connection'; status: ChatConnectionStatus; error?: string }
   | { type: 'videoCallStarted'; payload: unknown }
@@ -110,6 +155,18 @@ class ConsultationChatSignalRService {
         emit(record, { type: 'joined', chatRoomId: payload.chatRoomId, isReadOnly: payload.isReadOnly });
       }
     };
+    const onMessagesRead = (payload: MessagesReadEvent) => {
+      if (payload?.chatRoomId === roomId) emit(record, { type: 'messagesRead', payload });
+    };
+    const onMessagesDelivered = (payload: MessagesDeliveredEvent) => {
+      if (payload?.chatRoomId === roomId) emit(record, { type: 'messagesDelivered', payload });
+    };
+    const onUserTyping = (payload: UserTypingEvent) => {
+      if (payload?.chatRoomId === roomId) emit(record, { type: 'userTyping', payload });
+    };
+    const onAttachmentStatusChanged = (payload: AttachmentStatusChangedEvent) => {
+      if (payload?.chatRoomId === roomId) emit(record, { type: 'attachmentStatusChanged', payload });
+    };
     const onVideoCallStarted = (payload: unknown) => emit(record, { type: 'videoCallStarted', payload });
     const onIncomingVideoCall = (payload: unknown) => emit(record, { type: 'incomingVideoCall', payload });
     const onVideoCallEnded = (payload: unknown) => emit(record, { type: 'videoCallEnded', payload });
@@ -118,6 +175,10 @@ class ConsultationChatSignalRService {
 
     connection.on('ReceiveMessage', onReceiveMessage);
     connection.on('JoinedRoom', onJoinedRoom);
+    connection.on('MessagesRead', onMessagesRead);
+    connection.on('MessagesDelivered', onMessagesDelivered);
+    connection.on('UserTyping', onUserTyping);
+    connection.on('AttachmentStatusChanged', onAttachmentStatusChanged);
     connection.on('VideoCallStarted', onVideoCallStarted);
     connection.on('IncomingVideoCall', onIncomingVideoCall);
     connection.on('VideoCallEnded', onVideoCallEnded);
@@ -125,6 +186,10 @@ class ConsultationChatSignalRService {
     record.unsubscribeEvents = () => {
       connection.off('ReceiveMessage', onReceiveMessage);
       connection.off('JoinedRoom', onJoinedRoom);
+      connection.off('MessagesRead', onMessagesRead);
+      connection.off('MessagesDelivered', onMessagesDelivered);
+      connection.off('UserTyping', onUserTyping);
+      connection.off('AttachmentStatusChanged', onAttachmentStatusChanged);
       connection.off('VideoCallStarted', onVideoCallStarted);
       connection.off('IncomingVideoCall', onIncomingVideoCall);
       connection.off('VideoCallEnded', onVideoCallEnded);
@@ -144,13 +209,6 @@ class ConsultationChatSignalRService {
         await connection.invoke('JoinRoom', roomId);
         emit(record, { type: 'connection', status: 'connected' });
       } catch (error) {
-        // The server keeps the connection in the room across a transport
-        // reconnect (same connection id), so a re-join can fail with
-        // "already joining or joined" — that means we ARE in the room.
-        if (error instanceof Error && error.message.includes('already joining or joined')) {
-          emit(record, { type: 'connection', status: 'connected' });
-          return;
-        }
         emit(record, {
           type: 'connection',
           status: 'failed',
@@ -208,20 +266,72 @@ class ConsultationChatSignalRService {
   }
 
   /**
-   * Send a text message. Always `'Text'` with a null attachment — the
-   * backend rejects anything else (contract §5.4 rules 7–8). Throws the
-   * server's HubException message on failure (empty / > 4000 chars /
-   * read-only room / rate limit / not joined) — the caller maps it to a
-   * friendly message; there is no retry loop (a retry would duplicate
-   * the message — the hub has no idempotency key).
+   * Send a message. Text is `'Text'` with a null attachment; an
+   * attachment is `'Image'` (jpeg/png/webp) or `'File'` (pdf) with the
+   * uploaded `attachmentUrl` and the file name as content (the hub
+   * requires content OR an attachment). Throws the server's
+   * HubException message on failure ("Chat room is closed." / "Chat is
+   * closed for this consultation." / "A message can be at most 4000
+   * characters." / "Access denied." / "Attachments must be files uploaded
+   * to this consultation.") — the caller maps it to a friendly message.
+   * There is no retry loop (a retry would duplicate the message — the hub
+   * has no idempotency key); the caller may fall back to the REST send
+   * only when the invoke never left the client (connection not live).
    */
-  async sendMessage(roomId: string, messageContent: string): Promise<void> {
+  async sendMessage(
+    roomId: string,
+    messageContent: string,
+    messageType: ChatMessageType = 'Text',
+    attachmentUrl: string | null = null,
+  ): Promise<void> {
     const record = this.getOrCreate(roomId);
     try {
       await record.start;
-      await record.connection.invoke('SendMessage', roomId, messageContent, 'Text', null);
+      await record.connection.invoke('SendMessage', roomId, messageContent, messageType, attachmentUrl);
     } finally {
       if (record.listeners.size === 0) await this.dispose(record);
+    }
+  }
+
+  /**
+   * Mark the other participant's unread messages as read —
+   * `MarkMessagesRead(chatRoomId)`. The server broadcasts `MessagesRead`
+   * to the room when anything changed (read implies delivered).
+   *
+   * Silent by design: if the room was never subscribed (no record), the
+   * connection failed to start, or the invoke itself fails, this resolves
+   * without throwing — receipts must never alarm the user. Unlike
+   * sendMessage it never creates a connection and never disposes the
+   * record — the subscription owns the lifecycle. The REST twin is
+   * `chatApi.markRead` (used by the hook while the hub is down).
+   */
+  async markMessagesRead(roomId: string): Promise<void> {
+    await this.invokeSilently(roomId, 'MarkMessagesRead');
+  }
+
+  /** `MarkMessagesDelivered(chatRoomId)` — same silent rules as markMessagesRead. */
+  async markMessagesDelivered(roomId: string): Promise<void> {
+    await this.invokeSilently(roomId, 'MarkMessagesDelivered');
+  }
+
+  /** `StartTyping(chatRoomId)` — only after JoinRoom on this connection; silent. */
+  async startTyping(roomId: string): Promise<void> {
+    await this.invokeSilently(roomId, 'StartTyping');
+  }
+
+  /** `StopTyping(chatRoomId)` — silent. */
+  async stopTyping(roomId: string): Promise<void> {
+    await this.invokeSilently(roomId, 'StopTyping');
+  }
+
+  private async invokeSilently(roomId: string, method: string): Promise<void> {
+    const record = this.rooms.get(roomId);
+    if (!record || record.disposed) return;
+    try {
+      await record.start;
+      await record.connection.invoke(method, roomId);
+    } catch {
+      // Silent — receipts and typing are best effort.
     }
   }
 

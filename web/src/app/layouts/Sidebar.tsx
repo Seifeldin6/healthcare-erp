@@ -1,14 +1,60 @@
-import { Box, Chip, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
-import MedicalServicesOutlined from '@mui/icons-material/MedicalServicesOutlined';
+import { Fragment, useId } from 'react';
+import { Avatar, Box, Chip, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import { NavLink } from 'react-router-dom';
+import { BrandLogo } from '@/shared/brand/BrandLogo';
 import { useTranslation } from 'react-i18next';
 import { pathFor, routeRegistry } from '@/app/router/routeRegistry';
 import { useAccess } from '@/features/access-control/hooks/useAccess';
+import { getConsoleTitleKey } from '@/features/access-control/policy';
 import { tokens } from '@/shared/theme/theme';
 
 interface SidebarProps {
   onNavigate?: () => void;
 }
+
+/**
+ * Menu groups, in display order. Presentation only: which entries a user
+ * sees still comes from the registry + access check. Entries not listed
+ * here fall in the first group; HospitalBookings entries keep their
+ * registry order in their own group.
+ */
+const NAV_GROUPS: ReadonlyArray<{ key: string; ids: readonly string[]; section?: string }> = [
+  { key: 'menu', ids: ['dashboard', 'admin-dashboard', 'my-account'] },
+  { key: 'groups.clinic', ids: ['consultations', 'messages', 'availability', 'history', 'herbs'] },
+  { key: 'groups.accounts', ids: ['tenants', 'users', 'superadmins'] },
+  { key: 'groups.consultants', ids: ['add-consultant', 'admin-history'] },
+  { key: 'groups.platform', ids: [], section: 'platform' },
+  { key: 'groups.organization', ids: ['tenant-staff', 'tenant-settings'], section: 'organization' },
+  { key: 'groups.finance', ids: ['earnings', 'consultant-payments', 'admin-payments', 'tenant-payments'] },
+  { key: 'hospitalBookings', ids: [], section: 'hospital-bookings' },
+  { key: 'groups.frontDesk', ids: [], section: 'front-desk' },
+  { key: 'groups.inpatient', ids: [], section: 'inpatient' },
+  { key: 'groups.billing', ids: [], section: 'billing' },
+  { key: 'groups.insights', ids: [], section: 'insights' },
+];
+
+/** Entries of a section keep their registry order inside their group. */
+function navPosition(item: { id: string; section?: string }): [number, number] {
+  if (item.section) {
+    const bySection = NAV_GROUPS.findIndex((g) => g.section === item.section);
+    if (bySection >= 0) {
+      const explicit = NAV_GROUPS[bySection]!.ids.indexOf(item.id);
+      return [bySection, explicit >= 0 ? explicit : 100 + routeRegistry.findIndex((r) => r.id === item.id)];
+    }
+  }
+  const group = NAV_GROUPS.findIndex((g) => g.ids.includes(item.id));
+  return group < 0 ? [0, 0] : [group, NAV_GROUPS[group]!.ids.indexOf(item.id)];
+}
+
+/** Hidden from sight, still read by screen readers (labels the nav landmark). */
+const visuallyHidden = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const;
 
 /**
  * Navigation generated from the registry, FILTERED by access — a user must
@@ -17,139 +63,154 @@ interface SidebarProps {
  * Entries without a component yet are still clickable and lead to the Soon
  * placeholder page (with a "Soon" chip), unlike the old project where they
  * were disabled buttons.
+ *
+ * Look ("precision instrument"): chrome surface with a hairline at the
+ * inline end (drawn by the shell), a brand block (mark + app name +
+ * organization), sentence-case group captions, 14px items with outlined
+ * icons, and the selected item as a tint pill with a 3px bar drawn inside
+ * it (inset shadow, so it follows the radius; the RTL cache mirrors it to
+ * the right edge in Arabic). The user block sits at the bottom.
  */
 export function Sidebar({ onNavigate }: SidebarProps) {
   const { t } = useTranslation();
-  const { check, entitlements, role } = useAccess();
+  const { check, entitlements, role, profile } = useAccess();
+  const titleId = useId();
 
-  const items = routeRegistry.filter((r) => !r.hideInNav && check(r.access).allowed);
+  // Role-dependent console title (decision 2026-12-08, TenantAdmin
+  // title added 2026-12-09): SuperAdmin sees "Admin Unit", TenantAdmin
+  // sees "Tenant Unit", consultants see the combined-form console name.
+  const consoleTitle = t(getConsoleTitleKey(role));
+  // The brand subtitle names the organization; accounts without one
+  // (SuperAdmin, independent consultants) see the console title there.
+  const organization = entitlements?.tenant?.name || profile?.tenantName || null;
+  const roleLabel = role ? t(`nav.roles.${role}`, { defaultValue: role }) : '';
+  const items = routeRegistry
+    .filter((r) => !r.hideInNav && check(r.access).allowed)
+    .sort((a, b) => navPosition(a)[0] - navPosition(b)[0] || navPosition(a)[1] - navPosition(b)[1]);
+  const displayName = profile?.fullName || entitlements?.tenant?.name || roleLabel;
+  const initials = (profile?.fullName || role || '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase();
 
   return (
-    <Box
-      sx={{
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        // Flat navy (old project) — darker in dark mode.
-        bgcolor: (th) => (th.palette.mode === 'dark' ? tokens.sidebarDark : tokens.navy),
-        color: '#fff',
-      }}
-    >
-      <Box sx={{ px: 2.5, py: 2.5, display: 'flex', alignItems: 'center', gap: 1.5 }}>
-        <Box
-          aria-hidden
-          sx={{
-            width: 40,
-            height: 40,
-            borderRadius: 2,
-            bgcolor: tokens.teal,
-            display: 'grid',
-            placeItems: 'center',
-            flexShrink: 0,
-          }}
-        >
-          <MedicalServicesOutlined sx={{ color: '#fff' }} />
-        </Box>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>{t('common.appName')}</Typography>
-          <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>
-            {t('nav.console')}
-          </Typography>
-        </Box>
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'surface.chrome', color: 'text.primary' }}>
+      {/* Brand block: same height as the top bar so the two hairlines meet. */}
+      <Box
+        sx={{
+          height: tokens.topBarHeight,
+          flexShrink: 0,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          px: '18px',
+          borderBottom: 1,
+          borderColor: 'divider',
+        }}
+      >
+        <BrandLogo
+          size={30}
+          subtitle={organization || consoleTitle}
+          subtitleId={organization ? undefined : titleId}
+        />
       </Box>
 
-      {/* Section caption so the nav reads as a menu, not a bare list. */}
-      <Typography
-        variant="caption"
-        sx={{ px: 3, pt: 1, pb: 0.5, color: 'rgba(255,255,255,0.5)', fontWeight: 600, letterSpacing: '0.08em' }}
-      >
-        {t('nav.menu')}
-      </Typography>
-      <List component="nav" aria-label={t('nav.console')} sx={{ px: 1.5, flex: 1, overflowY: 'auto' }}>
-        {items.map((item) => {
+      {/* The nav landmark is always named by the console title. */}
+      {organization && (
+        <Box component="span" id={titleId} sx={visuallyHidden}>
+          {consoleTitle}
+        </Box>
+      )}
+      <List component="nav" aria-labelledby={titleId} sx={{ px: '10px', pt: '6px', pb: '10px', flex: 1, overflowY: 'auto' }}>
+        {items.map((item, index) => {
+          // A caption before the first visible entry of each group — a
+          // group a role cannot see never renders one.
+          const group = navPosition(item)[0];
+          const showCaption = index === 0 || navPosition(items[index - 1]!)[0] !== group;
           const available = Boolean(item.component);
           const label = t(`nav.${item.labelKey}`);
-          const content = (
-            <>
-              <ListItemIcon sx={{ minWidth: 38, color: 'inherit', alignSelf: 'flex-start', mt: 0.25 }}>
-                {item.icon}
-              </ListItemIcon>
-              {/* Labels wrap (never clip) so long Arabic names stay readable. */}
-              <ListItemText
-                primary={label}
-                slotProps={{
-                  primary: {
-                    sx: { fontSize: 14.5, fontWeight: 500, lineHeight: 1.45, whiteSpace: 'normal', overflowWrap: 'anywhere' },
+          return (
+            <Fragment key={item.id}>
+              {showCaption && (
+                <Typography
+                  component="div"
+                  sx={{ px: '10px', pt: index === 0 ? '8px' : '14px', pb: '4px', fontSize: 12.5, fontWeight: 500, lineHeight: 1.4, color: 'text.secondary' }}
+                >
+                  {t(`nav.${NAV_GROUPS[group]!.key}`)}
+                </Typography>
+              )}
+              <ListItemButton
+                component={NavLink}
+                to={pathFor(item)}
+                // The dashboard is the index route ("/app") — a prefix of
+                // every console route. Without `end`, NavLink marks it
+                // active on ALL pages (cases, messages, ...), so it looked
+                // pressed alongside the truly current item. Exact match
+                // only for the index entry; the other entries keep prefix
+                // matching so e.g. "الحالات" stays active on a case
+                // detail page (/app/consultations/:id).
+                end={item.path === ''}
+                onClick={onNavigate}
+                aria-label={available ? label : `${label} — ${t('common.soon')}`}
+                sx={{
+                  minHeight: 34,
+                  py: '5px',
+                  px: '10px',
+                  gap: '10px',
+                  mb: '1px',
+                  borderRadius: tokens.radius,
+                  color: 'text.secondary',
+                  alignItems: 'center',
+                  transition: 'background-color 120ms, color 120ms',
+                  '&:hover': { bgcolor: 'surface.line2', color: 'text.primary' },
+                  // NavLink marks the current entry with `.active`.
+                  '&.active': {
+                    bgcolor: 'primary.light',
+                    color: 'primary.main',
+                    boxShadow: (th) => `inset 3px 0 0 ${th.palette.primary.main}`,
+                    '& .MuiListItemText-primary': { fontWeight: 600 },
+                    '& .MuiListItemIcon-root': { color: 'primary.main' },
+                    '&:hover': { bgcolor: 'surface.selectedHover' },
                   },
                 }}
-                sx={{ my: 0 }}
-              />
-              {!available && (
-                <Chip
-                  size="small"
-                  label={t('common.soon')}
-                  sx={{ height: 20, fontSize: 11, ms: 1, flexShrink: 0, color: 'rgba(255,255,255,0.85)', bgcolor: 'rgba(255,255,255,0.12)' }}
+              >
+                <ListItemIcon sx={{ minWidth: 0, color: 'text.disabled', '& svg': { fontSize: 19 } }}>{item.icon}</ListItemIcon>
+                {/* Labels wrap (never clip) so long Arabic names stay readable. */}
+                <ListItemText
+                  primary={label}
+                  slotProps={{
+                    primary: { sx: { fontSize: 14, fontWeight: 500, lineHeight: 1.45, whiteSpace: 'normal', overflowWrap: 'anywhere' } },
+                  }}
+                  sx={{ my: 0, flex: '0 1 auto' }}
                 />
-              )}
-            </>
-          );
-          const sx = {
-            borderRadius: 2,
-            mb: 0.5,
-            py: 1,
-            color: 'rgba(255,255,255,0.86)',
-            alignItems: 'center',
-            borderInlineStart: '3px solid transparent',
-            '&:hover': { bgcolor: 'rgba(255,255,255,0.08)' },
-            '&.active': {
-              bgcolor: 'rgba(61,184,196,0.22)',
-              color: '#fff',
-              borderInlineStartColor: tokens.tealLight,
-              '& .MuiListItemText-primary': { fontWeight: 700 },
-            },
-          } as const;
-          return (
-            <ListItemButton
-              key={item.id}
-              component={NavLink}
-              to={pathFor(item)}
-              // The dashboard is the index route ("/app") — a prefix of
-              // every console route. Without `end`, NavLink marks it
-              // active on ALL pages (cases, messages, ...), so it looked
-              // pressed alongside the truly current item. Exact match
-              // only for the index entry; the other entries keep prefix
-              // matching so e.g. "الحالات" stays active on a case
-              // detail page (/app/consultations/:id).
-              end={item.path === ''}
-              onClick={onNavigate}
-              sx={sx}
-              aria-label={available ? label : `${label} — ${t('common.soon')}`}
-            >
-              {content}
-            </ListItemButton>
+                {!available && <Chip size="small" label={t('common.soon')} sx={{ flexShrink: 0 }} />}
+              </ListItemButton>
+            </Fragment>
           );
         })}
       </List>
 
-      <Box sx={{ p: 2, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
-        {entitlements?.tenant && (
-          <Box sx={{ mb: 1.5 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {entitlements.tenant.name}
-            </Typography>
-            {entitlements.planName && (
-              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.7)' }}>
-                {entitlements.planName}
-                {entitlements.subscriptionStatus ? ` · ${entitlements.subscriptionStatus}` : ''}
-              </Typography>
-            )}
-          </Box>
-        )}
-        {role && (
-          <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)', display: 'block', lineHeight: 1.5 }}>
-            {role}
+      {/* User block. */}
+      <Box sx={{ flexShrink: 0, borderTop: 1, borderColor: 'divider', px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <Avatar aria-hidden sx={{ width: 32, height: 32, fontSize: 13 }}>
+          {initials}
+        </Avatar>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.3 }} noWrap title={displayName}>
+            {displayName}
           </Typography>
-        )}
+          <Typography sx={{ fontSize: 12, lineHeight: 1.3, color: 'text.disabled' }} noWrap>
+            {organization || role === 'SuperAdmin' ? roleLabel : t('nav.independent')}
+          </Typography>
+          {profile?.branchName && (
+            <Typography sx={{ fontSize: 12, lineHeight: 1.3, color: 'text.disabled' }} noWrap title={profile.branchName}>
+              {t('uiShell.user.branch', { name: profile.branchName })}
+            </Typography>
+          )}
+        </Box>
       </Box>
     </Box>
   );

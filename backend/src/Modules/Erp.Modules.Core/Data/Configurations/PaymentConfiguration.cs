@@ -33,7 +33,16 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
             .IsRequired()
             .HasMaxLength(128);
 
-        builder.HasIndex(p => new { p.ReferenceModule, p.ReferenceEntityId });
+        // One live payment per payable target: failed attempts do not count, so a declined charge can be retried.
+        builder.HasIndex(p => new { p.ReferenceModule, p.ReferenceEntityId })
+            .IsUnique()
+            .HasFilter("\"Status\" <> 'Failed' AND \"IsDeleted\" = false")
+            .HasDatabaseName("UX_payments_active_reference");
+
+        builder.HasIndex(p => new { p.GatewayProvider, p.GatewayTransactionId })
+            .IsUnique()
+            .HasFilter("\"GatewayTransactionId\" IS NOT NULL")
+            .HasDatabaseName("UX_payments_gateway_transaction");
 
         builder.Property(p => p.Amount)
             .IsRequired()

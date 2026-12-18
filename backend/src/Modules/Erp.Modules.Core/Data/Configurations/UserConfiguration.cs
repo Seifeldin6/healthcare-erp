@@ -21,7 +21,11 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
             .IsRequired()
             .HasMaxLength(320);
 
-        builder.HasIndex(u => u.Email)
+        builder.Property(u => u.NormalizedEmail)
+            .IsRequired()
+            .HasMaxLength(320);
+
+        builder.HasIndex(u => u.NormalizedEmail)
             .IsUnique();
 
         builder.Property(u => u.PhoneNumber)
@@ -46,12 +50,37 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.IsActive)
             .IsRequired();
 
+        builder.Property(u => u.SecurityStamp)
+            .IsRequired()
+            .HasMaxLength(64);
+
+        builder.Property(u => u.CanIssueRefundApprovalCodes)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(u => u.PreferredLocale)
+            .IsRequired()
+            .HasMaxLength(8)
+            .HasDefaultValue(User.DefaultLocale);
+
+        builder.Property(u => u.IsDeskRegistered)
+            .IsRequired()
+            .HasDefaultValue(false);
+
+        builder.Property(u => u.PhotoFileId);
+
         builder.Property(u => u.IsDeleted)
             .IsRequired();
 
         builder.Property(u => u.CreatedAtUtc)
             .IsRequired()
             .HasColumnType("timestamptz");
+
+        builder.Property(u => u.LastSignInAtUtc)
+            .HasColumnType("timestamptz");
+
+        // Console: staff counts per tenant and the tenant's last activity.
+        builder.HasIndex(u => new { u.TenantId, u.LastSignInAtUtc });
 
         builder.HasQueryFilter(u => !u.IsDeleted);
     }

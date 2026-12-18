@@ -1,0 +1,59 @@
+{
+  "Logging": {
+    "LogLevel": {
+      "Default": "Information",
+      "Microsoft.EntityFrameworkCore": "Warning"
+    }
+  },
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Port=5433;Database=healthcare_erp;Username=erp_admin"
+  },
+  "FileStorage": {
+    "Provider": "",
+    "RootPath": "../Erp.Api/App_Data/uploads",
+    "S3": {
+      "ServiceUrl": "",
+      "PublicServiceUrl": "",
+      "Region": "us-east-1",
+      "Bucket": "healthcare-erp",
+      "AccessKey": "",
+      "SecretKey": "",
+      "ForcePathStyle": true,
+      "CreateBucketIfMissing": true,
+      "TimeoutSeconds": 30
+    }
+  },
+  "Media": {
+    "ImageMaxBytes": 10485760,
+    "VideoMaxBytes": 26214400,
+    "PdfMaxBytes": 15728640,
+    "VoiceNoteMaxBytes": 5242880,
+    "VideoMaxSeconds": 60,
+    "VoiceNoteMaxSeconds": 120,
+    "HeicEnabled": false,
+    "ConfirmWindowMinutes": 60
+  },
+  "MediaWorker": {
+    "Concurrency": 2,
+    "MaxConcurrentPerPartition": 1,
+    "MaxAttempts": 5,
+    "RetryBaseSeconds": 30,
+    "LeaseSeconds": 300,
+    "PollIntervalMilliseconds": 2000,
+    "MaintenanceIntervalSeconds": 60,
+    "MalwareScanner": "ClamAV",
+    "ClamAvHost": "clamav",
+    "ClamAvPort": 3310,
+    "ClamAvTimeoutSeconds": 120,
+    "FfprobePath": "ffprobe",
+    "FfmpegPath": "ffmpeg",
+    "HeifConvertPath": "heif-convert",
+    "PdfToPpmPath": "pdftoppm",
+    "ToolTimeoutSeconds": 120,
+    "ThumbnailMaxPixels": 320,
+    "PreviewMaxPixels": 1280,
+    "MaxImageMegapixels": 50,
+    "TempPath": "",
+    "HeartbeatFile": ""
+  }
+}

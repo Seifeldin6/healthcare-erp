@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -9,4 +9,4 @@ public sealed record BookingsSwappedIntegrationEvent(
     Guid SecondPatientId,
     Guid HospitalCenterId,
     string Reason,
-    DateTimeOffset OccurredAtUtc) : INotification;
+    DateTimeOffset OccurredAtUtc) : IntegrationEvent;

@@ -31,6 +31,15 @@ export function formatFee(amount: number, language: Language): string {
   return `${amount} ${language === 'ar' ? 'ج.م.' : 'EGP'}`;
 }
 
+/** Server amount + the server's currency code (EGP shown as the local label in Arabic). */
+export function formatMoney(amount: number | null | undefined, currency: string | null | undefined, language: Language): string {
+  if (amount === null || amount === undefined || Number.isNaN(amount)) return '—';
+  const code = currency || 'EGP';
+  const label = language === 'ar' && code === 'EGP' ? 'ج.م.' : code;
+  const value = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(amount);
+  return `${value} ${label}`;
+}
+
 /** Date only, no time — e.g. a date of birth. */
 export function formatDate(value: string | null | undefined, language: Language): string {
   if (!value) return '—';

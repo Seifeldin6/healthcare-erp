@@ -3,12 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom';
 import { useAuthStore, type Session } from '@/app/store/authStore';
+import { authService } from '../api/authService';
 import { renderWithProviders } from '@/test/render';
 import { AuthLifecycle } from './AuthLifecycle';
 
-const sessionWithExpiry = (expiresAt: number): Session => ({
+vi.mock('../api/authService', () => ({
+  authService: { refreshAuth: vi.fn() },
+}));
+
+const mockRefreshAuth = vi.mocked(authService.refreshAuth);
+
+const sessionWithExpiry = (
+  expiresAt: number,
+  refreshToken: string | null = null,
+  accessToken = 'token',
+): Session => ({
   user: { id: 'user-1', role: 'Pharmacist', tenantId: 'tenant-1', patientId: null },
-  accessToken: 'token',
+  accessToken,
+  refreshToken,
   expiresAt,
 });
 
@@ -43,10 +55,11 @@ afterEach(() => {
 
 describe('AuthLifecycle', () => {
   it('ends the session by timer when the JWT expires and redirects to /login', async () => {
-    useAuthStore.getState().setSession(sessionWithExpiry(Date.now() + 1000));
+    useAuthStore.getState().setSession(sessionWithExpiry(Date.now() + 61_000));
     renderApp();
     expect(screen.getByText('Home page')).toBeTruthy();
 
+    // Expiry is checked REFRESH_LEAD_MS (60s) before the JWT `exp`.
     await act(async () => {
       vi.advanceTimersByTime(1500);
     });
@@ -74,5 +87,33 @@ describe('AuthLifecycle', () => {
 
     expect(useAuthStore.getState().status).toBe('authenticated');
     expect(screen.getByText('Home page')).toBeTruthy();
+  });
+
+  it('refreshes instead of logging out when the JWT expires but a refresh token is stored', async () => {
+    const fresh = sessionWithExpiry(Date.now() + 3600_000, 'refresh-2', 'token-2');
+    mockRefreshAuth.mockResolvedValue(fresh);
+    useAuthStore.getState().setSession(sessionWithExpiry(Date.now() - 1000, 'refresh-1'));
+    renderApp();
+
+    await act(async () => {});
+
+    expect(mockRefreshAuth).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe('authenticated');
+    expect(useAuthStore.getState().accessToken).toBe('token-2');
+    expect(useAuthStore.getState().refreshToken).toBe('refresh-2');
+    expect(screen.getByText('Home page')).toBeTruthy();
+  });
+
+  it('logs out when the refresh itself is rejected', async () => {
+    mockRefreshAuth.mockRejectedValue(new Error('Invalid refresh token.'));
+    useAuthStore.getState().setSession(sessionWithExpiry(Date.now() - 1000, 'refresh-1'));
+    renderApp();
+
+    await act(async () => {});
+
+    expect(mockRefreshAuth).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe('unauthenticated');
+    expect(sessionStorage.getItem('merp.v2.session')).toBeNull();
+    expect(screen.getByText('Login page')).toBeTruthy();
   });
 });

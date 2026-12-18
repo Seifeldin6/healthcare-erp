@@ -18,6 +18,12 @@ public class PractitionerScheduleSlot : BaseEntity
     public Guid? HeldByPatientId { get; private set; }
     public uint RowVersion { get; private set; }
 
+    // Set when the fee was taken from the tenant's price list at creation: the fee stays the snapshot the patient pays,
+    // these only tell the chargeable item where the price came from.
+    public Guid? FeePriceListItemId { get; private set; }
+    public string? FeeServiceCode { get; private set; }
+    public string? FeeServiceName { get; private set; }
+
     private PractitionerScheduleSlot() { }
 
     public static PractitionerScheduleSlot Create(
@@ -28,7 +34,10 @@ public class PractitionerScheduleSlot : BaseEntity
         string specialty,
         DateTimeOffset startAtUtc,
         DateTimeOffset endAtUtc,
-        decimal consultationFee)
+        decimal consultationFee,
+        Guid? feePriceListItemId = null,
+        string? feeServiceCode = null,
+        string? feeServiceName = null)
     {
         return new PractitionerScheduleSlot
         {
@@ -40,6 +49,9 @@ public class PractitionerScheduleSlot : BaseEntity
             StartAtUtc = startAtUtc.ToUniversalTime(),
             EndAtUtc = endAtUtc.ToUniversalTime(),
             ConsultationFee = consultationFee,
+            FeePriceListItemId = feePriceListItemId,
+            FeeServiceCode = feeServiceCode,
+            FeeServiceName = feeServiceName,
             Status = HospitalSlotStatus.Available
         };
     }
@@ -61,13 +73,6 @@ public class PractitionerScheduleSlot : BaseEntity
     public void Release()
     {
         Status = HospitalSlotStatus.Available;
-        HeldUntilUtc = null;
-        HeldByPatientId = null;
-    }
-
-    public void Block()
-    {
-        Status = HospitalSlotStatus.Blocked;
         HeldUntilUtc = null;
         HeldByPatientId = null;
     }

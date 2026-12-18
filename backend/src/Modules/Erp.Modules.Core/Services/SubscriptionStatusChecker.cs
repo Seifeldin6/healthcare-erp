@@ -1,38 +1,32 @@
 using Erp.Modules.Core.Data;
-using Erp.SharedKernel.Enums;
+using Erp.SharedKernel.Billing;
+using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Modules.Core.Services;
 
+// Kept for the existing HospitalBookings checks: "active" now means the tenant is active and its HospitalBookings
+// access is Enabled (paid, or inside the grace period). New code uses ITenantModuleAccess.
 public sealed class SubscriptionStatusChecker : ISubscriptionStatusChecker
 {
     private readonly CoreDbContext _db;
+    private readonly ITenantModuleAccess _moduleAccess;
 
-    public SubscriptionStatusChecker(CoreDbContext db)
+    public SubscriptionStatusChecker(CoreDbContext db, ITenantModuleAccess moduleAccess)
     {
         _db = db;
+        _moduleAccess = moduleAccess;
     }
 
     public async Task<bool> IsTenantSubscriptionActiveAsync(Guid tenantId, CancellationToken ct = default)
     {
-        var now = DateTimeOffset.UtcNow;
-
-        var tenant = await _db.Tenants
-            .AsNoTracking()
-            .Where(t => t.Id == tenantId && !t.IsDeleted)
-            .Select(t => new { t.IsActive, t.SubscriptionStatus, t.SubscriptionExpiresAtUtc })
-            .FirstOrDefaultAsync(ct);
-
-        if (tenant is null || !tenant.IsActive)
+        if (!await _db.Tenants.AsNoTracking().AnyAsync(t => t.Id == tenantId && t.IsActive && !t.IsDeleted, ct))
             return false;
 
-        if (tenant.SubscriptionStatus != SubscriptionStatus.Active)
-            return false;
-
-        if (tenant.SubscriptionExpiresAtUtc.HasValue && tenant.SubscriptionExpiresAtUtc.Value <= now)
-            return false;
-
-        return true;
+        return await _moduleAccess.GetAccessAsync(tenantId, ModuleNames.HospitalBookings, ct) == ModuleAccess.Enabled;
     }
+
+    public Task<bool> TenantExistsAsync(Guid tenantId, CancellationToken ct = default)
+        => _db.Tenants.AsNoTracking().AnyAsync(t => t.Id == tenantId && !t.IsDeleted, ct);
 }

@@ -8,6 +8,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 const validSession: Session = {
   user: { id: 'user-1', role: 'Pharmacist', tenantId: 'tenant-1', patientId: null },
   accessToken: 'token',
+  refreshToken: null,
   expiresAt: Date.now() + 3600_000,
 };
 

@@ -1,8 +1,11 @@
 using Erp.Modules.Consultations.Data;
 using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
+using Erp.SharedKernel.Billing;
+using Erp.SharedKernel.Constants;
 using Erp.SharedKernel.Enums;
 using Erp.SharedKernel.Interfaces;
+using Erp.SharedKernel.Legal;
 using Erp.SharedKernel.Pagination;
 using Erp.SharedKernel.Responses;
 using Microsoft.AspNetCore.Builder;
@@ -23,51 +26,52 @@ public static class ConsultantEndpoints
         group.MapGet("/", GetApprovedAvailableConsultants)
             .RequireAuthorization()
             .WithName("GetApprovedAvailableConsultants")
-            .Produces<PagedResult<ConsultantResponse>>(StatusCodes.Status200OK)
+            .WithSummary("Verified, active and available consultants as a public profile (no license, account or tenant data).")
+            .Produces<PagedResult<PublicConsultantResponse>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized);
 
         group.MapGet("/me", GetMyConsultantProfile)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.ClinicalStaff)
             .WithName("GetMyConsultantProfile")
+            .WithErrorCodes("CONSULTANT_NOT_FOUND")
             .Produces<ConsultantResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
         group.MapPost("/me/profile", UpsertMyConsultantProfile)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.ClinicalStaff)
             .WithName("CreateMyConsultantProfile")
+            .WithErrorCodes("LICENSE_ALREADY_EXISTS")
             .Produces<ConsultantResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
         group.MapPut("/me/profile", UpsertMyConsultantProfile)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.ClinicalStaff)
             .WithName("UpdateMyConsultantProfile")
+            .WithErrorCodes("LICENSE_ALREADY_EXISTS")
             .Produces<ConsultantResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
         group.MapPut("/me/availability", ToggleMyAvailability)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.ClinicalStaff)
+            .AllowWhenModuleReadOnly()
             .WithName("ToggleMyAvailability")
+            .WithErrorCodes("CONSULTANT_NOT_FOUND", "CONSULTANT_SUSPENDED", "CONSULTANT_NOT_APPROVED")
             .Produces<ConsultantAvailabilityResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
 
-        group.MapPost("/{id:guid}/verify", VerifyConsultant)
-            .RequireAuthorization()
-            .WithName("VerifyConsultant")
-            .Produces<ConsultantResponse>(StatusCodes.Status200OK)
-            .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
-            .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
-
         group.MapPost("/me/slots", CreateMySlots)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.ClinicalStaff)
+            .RequireLegalAcceptance()
             .WithName("CreateMySlots")
+            .WithErrorCodes("CONSULTANT_NOT_FOUND", "CONSULTANT_SUSPENDED", "CONSULTANT_NOT_APPROVED", "SLOT_OVERLAP")
             .Produces<IReadOnlyList<AvailabilitySlotResponse>>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
@@ -76,8 +80,10 @@ public static class ConsultantEndpoints
             .Produces<ErrorResponse>(StatusCodes.Status409Conflict);
 
         group.MapDelete("/me/slots/{slotId:guid}", DeleteMySlot)
-            .RequireAuthorization("ClinicalStaff")
+            .RequireAuthorization(Policies.ClinicalStaff)
+            .AllowWhenModuleReadOnly()
             .WithName("DeleteMySlot")
+            .WithErrorCodes("CONSULTANT_NOT_FOUND", "SLOT_NOT_FOUND", "INVALID_STATUS_TRANSITION")
             .Produces<DeleteSlotResponse>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
@@ -87,6 +93,7 @@ public static class ConsultantEndpoints
         group.MapGet("/{consultantProfileId:guid}/slots", GetConsultantSlots)
             .RequireAuthorization()
             .WithName("GetConsultantSlots")
+            .WithErrorCodes("CONSULTANT_NOT_FOUND")
             .Produces<PagedResult<AvailabilitySlotResponse>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .Produces<ErrorResponse>(StatusCodes.Status404NotFound);
@@ -99,29 +106,44 @@ public static class ConsultantEndpoints
         ConsultationSpecialization? specialization,
         ConsultationsDbContext db,
         IUserLookupService userLookup,
+        ITenantModuleAccess moduleAccess,
         CancellationToken ct)
     {
+        // Consultants of a tenant whose Consultations access is not Enabled are hidden; independent ones are listed.
+        var enabledTenants = (await moduleAccess.GetEnabledTenantIdsAsync(ModuleNames.Consultations, ct)).ToList();
         var query = db.ConsultantProfiles
             .AsNoTracking()
             .Where(p => !p.IsDeleted &&
                         p.VerificationStatus == VerificationStatus.Approved &&
-                        p.IsAvailableForRequests);
+                        p.AccountStatus == ConsultantAccountStatus.Active &&
+                        p.IsAvailableForRequests &&
+                        (p.TenantId == null || enabledTenants.Contains(p.TenantId.Value)));
 
         if (specialization.HasValue)
             query = query.Where(p => p.Specialization == specialization.Value);
 
-        query = query.OrderByDescending(p => p.VerifiedAtUtc);
+        query = query.OrderByDescending(p => p.VerifiedAtUtc).ThenBy(p => p.Id);
 
-        var pagedProfiles = await query.ToPagedResultAsync(pagedRequest, ct);
+        var pagedProfiles = await query
+            .Select(p => new { p.Id, p.UserId, p.Specialization, p.Bio, p.ConsultationFee, p.IsAvailableForRequests, p.VerifiedAtUtc })
+            .ToPagedResultAsync(pagedRequest, ct);
         var userNames = await userLookup.GetUserNamesByIdsAsync(
             pagedProfiles.Items.Select(p => p.UserId),
             ct);
 
+        // Public shape (V-19): no user, tenant, license or account fields.
         var mappedItems = pagedProfiles.Items
-            .Select(p => MapProfile(p, userNames.GetValueOrDefault(p.UserId)))
+            .Select(p => new PublicConsultantResponse(
+                p.Id,
+                userNames.GetValueOrDefault(p.UserId),
+                p.Specialization.ToString(),
+                p.Bio,
+                p.ConsultationFee,
+                p.IsAvailableForRequests,
+                p.VerifiedAtUtc))
             .ToList();
 
-        return Results.Ok(PagedResult<ConsultantResponse>.Create(
+        return Results.Ok(PagedResult<PublicConsultantResponse>.Create(
             mappedItems,
             pagedProfiles.TotalCount,
             pagedProfiles.PageNumber,
@@ -230,12 +252,8 @@ public static class ConsultantEndpoints
             return Results.BadRequest(ErrorResponse.BadRequest("Only approved consultants can accept consultation requests.", code: "CONSULTANT_NOT_APPROVED", traceId: httpContext.TraceIdentifier));
         }
 
-        if (targetAvailability && !profile.HasActiveSubscription(DateTimeOffset.UtcNow))
-        {
-            return Results.Json(
-                ErrorResponse.Forbidden("Consultant subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier),
-                statusCode: StatusCodes.Status403Forbidden);
-        }
+        if (targetAvailability && profile.IsSuspended)
+            return Suspended(httpContext);
 
         profile.SetAvailability(targetAvailability);
         await db.SaveChangesAsync(ct);
@@ -244,39 +262,6 @@ public static class ConsultantEndpoints
             profile.Id,
             profile.IsAvailableForRequests,
             profile.VerificationStatus.ToString()));
-    }
-
-    private static async Task<IResult> VerifyConsultant(
-        Guid id,
-        VerifyConsultantRequest? request,
-        ConsultationsDbContext db,
-        IUserLookupService userLookup,
-        HttpContext httpContext,
-        CancellationToken ct)
-    {
-        var profile = await db.ConsultantProfiles
-            .FirstOrDefaultAsync(p => p.Id == id && !p.IsDeleted, ct);
-
-        if (profile is null)
-            return Results.NotFound(ErrorResponse.NotFound("Consultant profile could not be found.", code: "CONSULTANT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
-
-        var approve = request?.Approve ?? true;
-
-        if (approve)
-        {
-            profile.Approve();
-            profile.SetAvailability(true);
-        }
-        else
-        {
-            profile.Reject();
-            profile.SetAvailability(false);
-        }
-
-        await db.SaveChangesAsync(ct);
-
-        var userNames = await userLookup.GetUserNamesByIdsAsync([profile.UserId], ct);
-        return Results.Ok(MapProfile(profile, userNames.GetValueOrDefault(profile.UserId)));
     }
 
     private static async Task<IResult> CreateMySlots(
@@ -296,34 +281,21 @@ public static class ConsultantEndpoints
         if (profile is null)
             return Results.NotFound(ErrorResponse.NotFound("Consultant profile could not be found.", code: "CONSULTANT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
 
-        if (!profile.HasActiveSubscription(DateTimeOffset.UtcNow))
-            return Results.Json(ErrorResponse.Forbidden("Consultant subscription is inactive or expired.", code: "SUBSCRIPTION_INACTIVE", traceId: httpContext.TraceIdentifier), statusCode: StatusCodes.Status403Forbidden);
+        if (profile.IsSuspended)
+            return Suspended(httpContext);
 
-        if (profile.VerificationStatus != VerificationStatus.Approved)
+        if (!profile.IsVerified)
             return Results.BadRequest(ErrorResponse.BadRequest("Only approved consultants can manage calendar slots.", code: "CONSULTANT_NOT_APPROVED", traceId: httpContext.TraceIdentifier));
 
         var start = request.StartAtUtc.ToUniversalTime();
         var end = request.EndAtUtc.ToUniversalTime();
 
-        if (start >= end || start <= DateTimeOffset.UtcNow)
-            return Results.BadRequest(ErrorResponse.BadRequest("Slots must have a valid future time range.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
-
+        // CreateSlotsRequestValidator guarantees a future range, a valid duration, and 1 to 200 generated slots.
         var candidates = new List<(DateTimeOffset Start, DateTimeOffset End)>();
-        if (request.SlotDurationMinutes.HasValue)
+        if (request.SlotDurationMinutes is { } duration)
         {
-            var duration = request.SlotDurationMinutes.Value;
-            if (duration is < 5 or > 480)
-                return Results.BadRequest(ErrorResponse.BadRequest("Slot duration must be between 5 and 480 minutes.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
-
             for (var cursor = start; cursor.AddMinutes(duration) <= end; cursor = cursor.AddMinutes(duration))
-            {
                 candidates.Add((cursor, cursor.AddMinutes(duration)));
-                if (candidates.Count > 200)
-                    return Results.BadRequest(ErrorResponse.BadRequest("Cannot generate more than 200 slots per request.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
-            }
-
-            if (candidates.Count == 0)
-                return Results.BadRequest(ErrorResponse.BadRequest("Time range is shorter than the specified slot duration.", code: "VALIDATION_ERROR", traceId: httpContext.TraceIdentifier));
         }
         else
         {
@@ -332,6 +304,11 @@ public static class ConsultantEndpoints
 
         var minStart = candidates[0].Start;
         var maxEnd = candidates[^1].End;
+
+        // Overlap check and insert run under a per-consultant advisory lock, so two concurrent requests cannot both pass.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var consultantLockKey = BitConverter.ToInt64(profile.Id.ToByteArray(), 0);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({consultantLockKey})", ct);
 
         var existingRanges = await db.AvailabilitySlots
             .AsNoTracking()
@@ -352,6 +329,7 @@ public static class ConsultantEndpoints
 
         db.AvailabilitySlots.AddRange(slots);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         var response = slots.Select(MapSlot).ToList();
         return Results.Created($"/api/consultations/consultants/{profile.Id}/slots", response);
@@ -398,15 +376,25 @@ public static class ConsultantEndpoints
         DateTimeOffset? from,
         DateTimeOffset? to,
         ConsultationsDbContext db,
+        ICurrentUserService currentUser,
         HttpContext httpContext,
         CancellationToken ct)
     {
-        var exists = await db.ConsultantProfiles
+        var profile = await db.ConsultantProfiles
             .AsNoTracking()
-            .AnyAsync(p => p.Id == consultantProfileId && !p.IsDeleted, ct);
+            .Where(p => p.Id == consultantProfileId && !p.IsDeleted)
+            .Select(p => new { p.UserId, p.AccountStatus, p.VerificationStatus, p.IsAvailableForRequests })
+            .FirstOrDefaultAsync(ct);
 
-        if (!exists)
+        if (profile is null)
             return Results.NotFound(ErrorResponse.NotFound("Consultant profile could not be found.", code: "CONSULTANT_NOT_FOUND", traceId: httpContext.TraceIdentifier));
+
+        // Other callers see an empty calendar for a consultant who cannot be booked (suspended, unverified or
+        // unavailable), through the same query, so a suspension is indistinguishable from having no free slots.
+        var visible = profile.UserId == currentUser.UserId ||
+                      (profile.AccountStatus == ConsultantAccountStatus.Active &&
+                       profile.VerificationStatus == VerificationStatus.Approved &&
+                       profile.IsAvailableForRequests);
 
         var now = DateTimeOffset.UtcNow;
         var minStart = from.HasValue && from.Value.ToUniversalTime() > now
@@ -415,7 +403,8 @@ public static class ConsultantEndpoints
 
         var query = db.AvailabilitySlots
             .AsNoTracking()
-            .Where(s => s.ConsultantProfileId == consultantProfileId &&
+            .Where(s => visible &&
+                        s.ConsultantProfileId == consultantProfileId &&
                         !s.IsDeleted &&
                         s.Status == SlotStatus.Available &&
                         s.StartAtUtc >= minStart);
@@ -442,6 +431,13 @@ public static class ConsultantEndpoints
         return Results.Ok(result);
     }
 
+    internal static IResult Suspended(HttpContext httpContext)
+        => Results.Json(
+            ErrorResponse.Forbidden("This consultant account is suspended.", code: "CONSULTANT_SUSPENDED", traceId: httpContext.TraceIdentifier),
+            statusCode: StatusCodes.Status403Forbidden);
+
+    // SubscriptionStatus mirrors AccountStatus and SubscriptionExpiresAtUtc is always null: consultants have no
+    // subscription since task 12, and both fields stay for existing clients.
     internal static ConsultantResponse MapProfile(ConsultantProfile p, string? fullName = null) => new(
         p.Id,
         p.UserId,
@@ -450,13 +446,16 @@ public static class ConsultantEndpoints
         p.LicenseDocumentUrl,
         p.VerificationStatus.ToString(),
         p.Specialization.ToString(),
-        p.SubscriptionStatus.ToString(),
-        p.SubscriptionExpiresAtUtc,
+        p.AccountStatus.ToString(),
+        null,
         p.Bio,
         p.ConsultationFee,
         p.IsAvailableForRequests,
         p.VerifiedAtUtc,
-        fullName);
+        fullName,
+        p.AccountStatus.ToString(),
+        p.StatusReason,
+        p.StatusChangedAtUtc);
 
     private static AvailabilitySlotResponse MapSlot(AvailabilitySlot s) => new(
         s.Id,
@@ -480,8 +479,20 @@ public static class ConsultantEndpoints
         string? Bio,
         decimal ConsultationFee,
         bool IsAvailableForRequests,
-        DateTime? VerifiedAtUtc,
-        string? FullName = null);
+        DateTimeOffset? VerifiedAtUtc,
+        string? FullName = null,
+        string AccountStatus = nameof(ConsultantAccountStatus.Active),
+        string? StatusReason = null,
+        DateTimeOffset? StatusChangedAtUtc = null);
+
+    public sealed record PublicConsultantResponse(
+        Guid Id,
+        string? FullName,
+        string Specialization,
+        string? Bio,
+        decimal ConsultationFee,
+        bool IsAvailableForRequests,
+        DateTimeOffset? VerifiedAtUtc);
 
     public sealed record ConsultantAvailabilityResponse(
         Guid ConsultantProfileId,
@@ -497,7 +508,6 @@ public static class ConsultantEndpoints
         string? Bio = null,
         decimal ConsultationFee = 0m);
 
-    public sealed record VerifyConsultantRequest(bool Approve = true, string? Reason = null);
 
     public sealed record CreateSlotsRequest(
         DateTimeOffset StartAtUtc,

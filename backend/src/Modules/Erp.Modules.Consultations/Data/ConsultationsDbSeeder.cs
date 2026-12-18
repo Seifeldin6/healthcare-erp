@@ -1,6 +1,5 @@
 using Erp.Modules.Consultations.Entities;
 using Erp.Modules.Consultations.Enums;
-using Erp.SharedKernel.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Erp.Modules.Consultations.Data;
@@ -8,12 +7,17 @@ namespace Erp.Modules.Consultations.Data;
 public static class ConsultationsDbSeeder
 {
     public static readonly Guid DefaultTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
-    public static readonly Guid DefaultConsultantUserId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    public static readonly Guid DefaultConsultantUserId = Guid.Parse("12121212-1212-1212-1212-121212121212");
     public static readonly Guid DefaultConsultantProfileId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
     public static async Task SeedAsync(ConsultationsDbContext db, CancellationToken ct = default)
     {
-        var existingProfile = await db.ConsultantProfiles.FirstOrDefaultAsync(p => p.UserId == DefaultConsultantUserId, ct);
+        // Earlier seeds attached the default profile to the Pharmacist user; move it to the seeded Consultant user.
+        await db.ConsultantProfiles
+            .Where(p => p.Id == DefaultConsultantProfileId && p.UserId != DefaultConsultantUserId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(p => p.UserId, DefaultConsultantUserId), ct);
+
+        var existingProfile = await db.ConsultantProfiles.FirstOrDefaultAsync(p => p.Id == DefaultConsultantProfileId, ct);
         if (existingProfile is null)
         {
             var profile = ConsultantProfile.Create(
@@ -24,21 +28,12 @@ public static class ConsultationsDbSeeder
                 licenseDocumentUrl: "https://storage.greenlife.local/licenses/pharm-9876.pdf",
                 specialization: ConsultationSpecialization.HerbalAndComplementaryMedicine,
                 bio: "Licensed clinical pharmacist specializing in herbal pharmacology, natural remedies, and drug-herb interactions.",
-                consultationFee: 150.00m,
-                subscriptionStatus: SubscriptionStatus.Active,
-                subscriptionExpiresAtUtc: DateTimeOffset.UtcNow.AddYears(1));
+                consultationFee: 150.00m);
 
             profile.Approve();
             profile.SetAvailability(true);
 
             db.ConsultantProfiles.Add(profile);
-            await db.SaveChangesAsync(ct);
-        }
-        else if (existingProfile.SubscriptionStatus == SubscriptionStatus.Pending)
-        {
-            existingProfile.UpdateSubscription(
-                SubscriptionStatus.Active,
-                existingProfile.SubscriptionExpiresAtUtc ?? DateTimeOffset.UtcNow.AddYears(1));
             await db.SaveChangesAsync(ct);
         }
 

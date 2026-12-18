@@ -1,66 +1,82 @@
 import { apiFetch } from '@/shared/api/client';
-import type {
-  HerbalPrescriptionDetailResponse,
-  PrescribedHerbItem,
-} from './consultationApi';
+import type { PrescriptionItemDto, PrescriptionItemType } from './consultationApi';
 
 /**
- * Herbal prescription — API_CONTRACT.md §3.5 (endpoint) + §6.5 (DTOs),
- * live swagger: `IssueHerbalPrescriptionRequest` /
- * `IssueHerbalPrescriptionResponse` / `PrescribedHerbItem`.
+ * Unified prescription — repo backend 679a664 (`IssuePrescriptionRequest`
+ * / `PrescriptionResponse`). The old herbal-only endpoint
+ * `POST …/herbal-prescription` is GONE; the unified endpoint takes
+ * `items[]` with a per-row `itemType` ('Herb' | 'Medication').
  *
- * - Assigned pharmacist only, in `ActiveChat` or `InVideoCall`, gated on
- *   `consultation.case.manage` — NOT `consultation.recommendation.issue`
- *   (that key does not exist in the backend at all — BACKEND_FIXES.md
- *   #19 / Step 3 discovery).
- * - The request carries EITHER the `herbs` array OR a
- *   `prescribedHerbsJson` string — the array takes priority (contract
- *   §3.5). The UI always sends the array.
- * - Issuing does three things at once: creates the prescription, closes
- *   the chat room (`IsReadOnly = true`) and completes the consultation.
- *   There is no way to complete a consultation without a prescription,
- *   and no correction path (contract §7).
- * - `drugHerbInteractionWarnings` is free text the pharmacist writes —
- *   the backend does NOT check herbs against the catalog's
- *   contraindications or the patient's allergies/medications, so the UI
- *   must not imply that any check happened.
+ * - Assigned pharmacist only, in `ActiveChat`, `InVideoCall` or
+ *   `Confirmed`, gated on `consultation.case.manage` — NOT
+ *   `consultation.recommendation.issue` (that key does not exist in
+ *   the backend at all — BACKEND_FIXES.md #19 / Step 3 discovery).
+ * - Every item needs `name` + `dosage`; `Herb` items with `herbId`
+ *   are verified against the catalog (unknown id → 400). At least one
+ *   item is required; `durationDays` defaults to 30 and must be > 0.
+ * - Issuing closes the chat room (`chatRoomClosed: true` in the
+ *   response, SignalR `PrescriptionIssued` with `IsChatClosed=true`)
+ *   and completes the consultation. There is no correction path.
+ * - `interactionWarnings` is free text the pharmacist writes — the
+ *   backend does NOT check items against the catalog's
+ *   contraindications or the patient's allergies/medications beyond
+ *   the intake allergy block at issue time, so the UI must not imply
+ *   that a full check happened.
  */
-export interface IssueHerbalPrescriptionRequest {
+export interface CreatePrescriptionItemRequest {
+  itemType: PrescriptionItemType;
+  herbId?: string | null;
+  name: string;
+  dosage: string;
+  frequency?: string | null;
+  duration?: string | null;
+  instructions?: string | null;
+}
+
+export interface IssuePrescriptionRequest {
   clinicalDiagnosisSummary?: string | null;
-  /** The UI always sends this (array wins over prescribedHerbsJson). */
-  herbs?: PrescribedHerbItem[] | null;
-  prescribedHerbsJson?: string | null;
-  drugHerbInteractionWarnings?: string | null;
+  items: CreatePrescriptionItemRequest[];
+  interactionWarnings?: string | null;
   dietaryAndLifestyleInstructions?: string | null;
   /** Required, must be > 0 (the backend returns 400 otherwise). */
   durationDays: number;
   pdfDocumentUrl?: string | null;
 }
 
-export interface IssueHerbalPrescriptionResponse extends HerbalPrescriptionDetailResponse {
+export interface PrescriptionResponse {
   prescriptionId: string;
+  prescriptionNumber: string;
   consultationId: string;
   patientId: string;
-  pharmacistProfileId: string;
+  /** Renamed by the repo backend (679a664): was `pharmacistProfileId`. */
+  consultantProfileId: string;
+  clinicalDiagnosisSummary?: string | null;
+  interactionWarnings?: string | null;
+  dietaryAndLifestyleInstructions?: string | null;
+  durationDays: number;
+  pdfDocumentUrl?: string | null;
+  issuedAtUtc: string;
   /** "Completed" on success. */
   consultationStatus: string | null;
   /** Always true — issuing closes the chat. */
   chatRoomClosed: boolean;
+  items: PrescriptionItemDto[];
 }
 
-const base = '/telepharmacy/consultations';
+const base = '/consultations';
 
 export const prescriptionApi = {
   /**
-   * POST /{id}/herbal-prescription. 400 when durationDays <= 0, no
-   * herbs were sent, or prescribedHerbsJson is not valid JSON; 409 when
-   * the consultation is not ActiveChat / InVideoCall.
+   * POST /{id}/prescriptions. 400 when durationDays <= 0, no items
+   * were sent, an item has no name/dosage, or a Herb item's herbId is
+   * unknown to the catalog; 409 when the consultation is not
+   * ActiveChat / InVideoCall / Confirmed.
    */
-  issueHerbalPrescription(
+  issuePrescription(
     id: string,
-    request: IssueHerbalPrescriptionRequest,
-  ): Promise<IssueHerbalPrescriptionResponse> {
-    return apiFetch<IssueHerbalPrescriptionResponse>(`${base}/${id}/herbal-prescription`, {
+    request: IssuePrescriptionRequest,
+  ): Promise<PrescriptionResponse> {
+    return apiFetch<PrescriptionResponse>(`${base}/${id}/prescriptions`, {
       method: 'POST',
       body: request,
     });

@@ -1,4 +1,4 @@
-using MediatR;
+using Erp.SharedKernel.Messaging;
 
 namespace Erp.SharedKernel.Events;
 
@@ -13,4 +13,5 @@ public sealed record HospitalBookingCancelledIntegrationEvent(
     string CancellationReason,
     DateTimeOffset OccurredAtUtc,
     Guid? TenantId = null,
-    Guid? DoctorUserId = null) : INotification;
+    Guid? DoctorUserId = null,
+    bool DeskRefundPendingApproval = false) : IntegrationEvent;

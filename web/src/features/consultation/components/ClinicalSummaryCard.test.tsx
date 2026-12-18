@@ -13,10 +13,13 @@ const mockApiFetch = vi.mocked(apiFetch);
 
 const PATIENT_ID = '44444444-4444-4444-4444-444444444444';
 
-// The EXACT string rendered raw on the detail page 2026-11-30
-// (clinical summary → "الوصفات النشطة", RX-20261130-70263328).
+// The string rendered raw on the detail page 2026-11-30
+// (clinical summary → "الوصفات النشطة", RX-20261130-70263328),
+// rebuilt in the NEW unified shape: an `Items` array of
+// Herb/Medication items (name + free-text duration), not the old
+// `Herbs` array with HerbName/DurationDays.
 const SCREENSHOT_JSON =
-  '[{"Herbs":[{"Dosage":"4","HerbId":"7d40887b-010a-4736-9b43-f8e721cf9fd1","HerbName":"زنجبيل","Frequency":null,"DurationDays":null,"PreparationInstructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","PharmacistProfileId":"55555555-5555-5555-5555-555555555555"}]';
+  '[{"Items":[{"ItemType":"Herb","Dosage":"4","HerbId":"7d40887b-010a-4736-9b43-f8e721cf9fd1","Name":"زنجبيل","Frequency":null,"Duration":null,"Instructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","ConsultantProfileId":"55555555-5555-5555-5555-555555555555"}]';
 
 function summary(activeHerbalPrescriptionsJson: string | null): PatientClinicalSummaryDetailResponse {
   return {
@@ -59,10 +62,10 @@ describe('ClinicalSummaryCard — active prescriptions', () => {
     expect(await screen.findByText('RX-20261130-70263328')).toBeTruthy();
     expect(screen.getByText('زنجبيل · 4')).toBeTruthy();
     // No JSON keys or ids leak onto the screen.
-    expect(screen.queryByText(/"HerbName"/)).toBeNull();
+    expect(screen.queryByText(/"Name"/)).toBeNull();
     expect(screen.queryByText(/"PrescriptionId"/)).toBeNull();
     expect(screen.queryByText(/fb27733f/)).toBeNull();
-    expect(screen.queryByText(/"Herbs"/)).toBeNull();
+    expect(screen.queryByText(/"Items"/)).toBeNull();
     // The patient id shows short (first 8 chars) like everywhere else —
     // the full GUID never appears next to the name.
     expect(screen.getByText('44444444')).toBeTruthy();
@@ -101,9 +104,9 @@ describe('ClinicalSummaryCard — herb names follow the UI language', () => {
   const lookup = buildHerbLookup([GINGER]);
 
   const CUSTOM_RX_JSON =
-    '[{"Herbs":[{"Dosage":"1 tsp","HerbId":null,"HerbName":"بابونج","Frequency":null,"DurationDays":null,"PreparationInstructions":"Boil"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","PharmacistProfileId":"55555555-5555-5555-5555-555555555555"}]';
+    '[{"Items":[{"ItemType":"Herb","Dosage":"1 tsp","HerbId":null,"Name":"بابونج","Frequency":null,"Duration":null,"Instructions":"Boil"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","ConsultantProfileId":"55555555-5555-5555-5555-555555555555"}]';
   const UNKNOWN_RX_JSON =
-    '[{"Herbs":[{"Dosage":"4","HerbId":"no-such-herb","HerbName":"زنجبيل","Frequency":null,"DurationDays":null,"PreparationInstructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","PharmacistProfileId":"55555555-5555-5555-5555-555555555555"}]';
+    '[{"Items":[{"ItemType":"Herb","Dosage":"4","HerbId":"no-such-herb","Name":"زنجبيل","Frequency":null,"Duration":null,"Instructions":"nj"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","ConsultantProfileId":"55555555-5555-5555-5555-555555555555"}]';
 
   it('English UI shows "Ginger" for the seeded RX (catalog id resolves)', async () => {
     mockApiFetch.mockResolvedValue(summary(SCREENSHOT_JSON));
@@ -154,6 +157,22 @@ describe('ClinicalSummaryCard — herb names follow the UI language', () => {
     );
 
     expect(await screen.findByText('بابونج · 1 tsp')).toBeTruthy();
+  });
+
+  it('a Medication item shows its stored name with its free-text duration', async () => {
+    const MED_RX_JSON =
+      '[{"Items":[{"ItemType":"Medication","Dosage":"1 tablet","HerbId":null,"Name":"Paracetamol 500mg","Frequency":"three times daily","Duration":"5 days","Instructions":"After meals"}],"IssuedAtUtc":"2026-11-30T02:32:30.9877642+00:00","ConsultationId":"c2f7c5c9-52a8-4a83-9872-c681c67046c7","PrescriptionId":"fb27733f-e375-476d-b224-b7f3a0fba168","PrescriptionNumber":"RX-20261130-70263328","ConsultantProfileId":"55555555-5555-5555-5555-555555555555"}]';
+    mockApiFetch.mockResolvedValue(summary(MED_RX_JSON));
+    renderWithProviders(
+      <ClinicalSummaryCard
+        patientId={PATIENT_ID}
+        resolveHerbName={(h) => resolveHerbName(h, lookup, 'en')}
+      />,
+    );
+
+    expect(
+      await screen.findByText('Paracetamol 500mg · 1 tablet · three times daily · 5 days'),
+    ).toBeTruthy();
   });
 
   it('an unknown herbId falls back to the stored name', async () => {

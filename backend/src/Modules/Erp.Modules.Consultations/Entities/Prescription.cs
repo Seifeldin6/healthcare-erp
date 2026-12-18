@@ -15,7 +15,7 @@ public class Prescription : BaseEntity
     public string? DietaryAndLifestyleInstructions { get; private set; }
     public int DurationDays { get; private set; }
     public string? PdfDocumentUrl { get; private set; }
-    public DateTime IssuedAtUtc { get; private set; } = DateTime.UtcNow;
+    public DateTimeOffset IssuedAtUtc { get; private set; } = DateTimeOffset.UtcNow;
 
     public IReadOnlyCollection<PrescriptionItem> Items => _items.AsReadOnly();
 

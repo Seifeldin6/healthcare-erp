@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 
@@ -13,7 +14,12 @@ interface ConfirmDialogProps {
   onClose: () => void;
 }
 
-/** Small confirm dialog, ported from the old project (same props). Used by the availability toggle before going offline. */
+/**
+ * Small confirm dialog (same props as before). Destructive actions must go
+ * through it: the confirm button turns alarm-red and the title should name
+ * the action ("Cancel this booking?"), the message what happens next.
+ * The overlay look (one crisp shadow + 1px border) comes from the theme.
+ */
 export function ConfirmDialog({
   open,
   title,
@@ -26,24 +32,28 @@ export function ConfirmDialog({
   onClose,
 }: ConfirmDialogProps) {
   const { t } = useTranslation();
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const descId = `${uid}-desc`;
   return (
     <Dialog
       open={open}
       onClose={loading ? undefined : onClose}
       maxWidth="xs"
       fullWidth
-      aria-labelledby="confirm-title"
-      aria-describedby="confirm-desc"
+      aria-labelledby={titleId}
+      aria-describedby={descId}
     >
-      <DialogTitle id="confirm-title">{title}</DialogTitle>
+      <DialogTitle id={titleId} sx={{ fontSize: 17, fontWeight: 600, textWrap: 'balance' }}>{title}</DialogTitle>
       <DialogContent>
-        <DialogContentText id="confirm-desc">{message}</DialogContentText>
+        <DialogContentText id={descId} sx={{ fontSize: 14, color: 'text.secondary' }}>{message}</DialogContentText>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button onClick={onClose} disabled={loading} color="inherit">
+      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+        {/* Destructive: focus starts on Cancel, so Enter never confirms by accident. */}
+        <Button onClick={onClose} disabled={loading} variant="outlined" color="inherit" autoFocus={Boolean(destructive)}>
           {cancelLabel ?? t('common.cancel')}
         </Button>
-        <Button onClick={onConfirm} disabled={loading} variant="contained" color={destructive ? 'error' : 'primary'} autoFocus>
+        <Button onClick={onConfirm} disabled={loading} variant="contained" color={destructive ? 'error' : 'primary'} autoFocus={!destructive}>
           {confirmLabel ?? t('common.confirm')}
         </Button>
       </DialogActions>

@@ -3,7 +3,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Erp.Modules.Core.Endpoints;
-using Erp.Tests.Fixtures;
+using Erp.Api;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Erp.Tests.Helpers;
 
@@ -31,7 +32,7 @@ public static class TestAuthHelper
     }
 
     public static HttpClient CreateAuthenticatedClient(
-        ErpTestWebApplicationFactory factory,
+        WebApplicationFactory<Program> factory,
         string token)
     {
         var client = factory.CreateClient();

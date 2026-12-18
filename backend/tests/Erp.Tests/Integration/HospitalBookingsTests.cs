@@ -115,7 +115,7 @@ public class HospitalBookingsTests
         // 1. Online booking pays immediately and secures the 11:00 slot
         var onlineBookRes = await patientClient.PostAsJsonAsync(
             "/api/hospital-bookings/bookings/online",
-            new CreateOnlineBookingRequest(slot1100.Id, BookingPriority.Normal, "EGP"),
+            new CreateOnlineBookingRequest(slot1100.Id),
             TestAuthHelper.JsonOptions);
         Assert.Equal(HttpStatusCode.Created, onlineBookRes.StatusCode);
         var onlineBooking = await onlineBookRes.Content.ReadFromJsonAsync<BookingResponse>(TestAuthHelper.JsonOptions);
@@ -341,10 +341,17 @@ public class HospitalBookingsTests
             TestAuthHelper.JsonOptions);
         Assert.NotNull(reportRes);
         Assert.Single(reportRes.Items);
-        Assert.Equal("Essential Hypertension", reportRes.Items[0].Diagnosis);
+        Assert.Equal(visit.Id, reportRes.Items[0].VisitId);
+        Assert.Null(reportRes.Items[0].Diagnosis);
+
+        var doctorReportRes = await doctorClient.GetFromJsonAsync<PagedResult<VisitReportItemResponse>>(
+            $"/api/hospital-bookings/reports/visits?hospitalCenterId={hospital.Id}&specialty=Cardiology&bookingType=Online&pageNumber=1&pageSize=10",
+            TestAuthHelper.JsonOptions);
+        Assert.NotNull(doctorReportRes);
+        Assert.Equal("Essential Hypertension", Assert.Single(doctorReportRes.Items).Diagnosis);
 
         var analyticsHttpRes = await doctorClient.GetAsync(
-            $"/api/hospital-bookings/analytics/research?hospitalCenterId={hospital.Id}");
+            $"/api/hospital-bookings/analytics/research?{ScenarioHelper.ResearchRange(slotBaseStart)}");
         Assert.Equal(HttpStatusCode.OK, analyticsHttpRes.StatusCode);
         var rawAnalyticsJson = await analyticsHttpRes.Content.ReadAsStringAsync();
         Assert.DoesNotContain("Ahmed Mahmoud", rawAnalyticsJson, StringComparison.OrdinalIgnoreCase);
@@ -353,12 +360,13 @@ public class HospitalBookingsTests
 
         var analytics = await analyticsHttpRes.Content.ReadFromJsonAsync<ResearchAnalyticsResponse>(TestAuthHelper.JsonOptions);
         Assert.NotNull(analytics);
-        Assert.Equal(3, analytics.TotalBookings);
-        Assert.Equal(1, analytics.OnlineBookingsCount);
-        Assert.Equal(2, analytics.WalkInBookingsCount);
-        Assert.Equal(1, analytics.CompletedVisitsCount);
-        Assert.Equal(1, analytics.CancelledCount);
-        Assert.Contains(analytics.ByDiagnosis, d => d.Diagnosis == "Essential Hypertension" && d.Count == 1);
+        // Fewer than five patients: every count is suppressed and the free-text diagnosis never appears.
+        Assert.DoesNotContain("Essential Hypertension", rawAnalyticsJson, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ResearchAnalytics.MinimumGroupSize, analytics.MinimumGroupSize);
+        Assert.Null(analytics.TotalBookings);
+        Assert.Null(analytics.CompletedVisitsCount);
+        Assert.Empty(analytics.BySpecialty);
+        Assert.Empty(analytics.ByDiagnosis);
     }
 
     private async Task<(Guid PatientId, HttpClient Client)> RegisterSecondPatientAsync(HttpClient rootClient)

@@ -30,23 +30,25 @@ describe('videoApi', () => {
     };
     mockApiFetch.mockResolvedValue(response);
     await expect(videoApi.startVideo('c1')).resolves.toEqual(response);
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/start-video', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/start-video', {
       method: 'POST',
+      idempotencyKey: false,
     });
   });
 
   it('getVideoToken POSTs with no body', async () => {
     mockApiFetch.mockResolvedValue({ token: 'rejoin-jwt' });
     await videoApi.getVideoToken('c1');
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/video-token', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/join-video', {
       method: 'POST',
+      idempotencyKey: false,
     });
   });
 
   it('endVideo POSTs with no body', async () => {
     mockApiFetch.mockResolvedValue({ consultationId: 'c1', status: 'ActiveChat' });
     await videoApi.endVideo('c1');
-    expect(mockApiFetch).toHaveBeenCalledWith('/telepharmacy/consultations/c1/end-video', {
+    expect(mockApiFetch).toHaveBeenCalledWith('/consultations/c1/end-video', {
       method: 'POST',
     });
   });

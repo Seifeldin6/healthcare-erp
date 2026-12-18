@@ -3,23 +3,18 @@ import { normalizeEntitlements } from './normalizeEntitlements';
 import type { Entitlements } from '../types';
 
 /**
- * Real entitlements service — talks to the backend only, no mocks.
+ * Access service — GET /api/core/me (any authenticated user,
+ * `ProfileEndpoints.cs`). Returns the caller's profile (name, tenant,
+ * branch session) plus the tenant's module access levels.
  *
- * Contract (API_CONTRACT.md §3.4, §2.5): GET /api/core/access/me/entitlements
- * (apiFetch's base is /api, so the path here is '/core/access/me/entitlements'),
- * any authenticated user. 200 → EntitlementsResponse; 401/403 with no body;
- * 500 if the tenant's EnabledModulesJson is corrupt (BACKEND_FIXES.md #7).
- *
- * Error handling is dual-shape like the rest of v2 (see errors.ts /
- * BACKEND_FIXES.md #13): apiFetch preserves an error `code` when the backend
- * sends one and falls back to the HTTP status otherwise. This service does
- * NOT fabricate fallback entitlements on error — a failed fetch must surface
- * as an error state (EntitlementsProvider), never as a silent lockout or a
- * fake "everything is allowed".
+ * There is no fallback: the previous `/core/access/me/entitlements`
+ * endpoint does not exist in this backend, and a failed profile fetch
+ * must surface as an error state (with retry and sign-out), never as a
+ * silent lockout or a silently permissive result.
  */
 export const entitlementsService = {
   async get(): Promise<Entitlements> {
-    const response = await apiFetch<unknown>('/core/access/me/entitlements');
+    const response = await apiFetch<unknown>('/core/me');
     return normalizeEntitlements(response);
   },
 };

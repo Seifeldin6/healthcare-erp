@@ -90,6 +90,14 @@ export const routes: RouteObject[] = [
           return null;
         },
       },
+      // NOTE (SuperAdmin-only provisioning, decision 2026-12-08): pharmacist
+      // self-registration is RETIRED — there is no self-registration endpoint
+      // in the repo backend (679a664), and consultants are provisioned by
+      // SuperAdmin via `POST /api/admin/consultants` (see
+      // `features/admin/pages/AddConsultantPage.tsx`, route
+      // /app/admin/add-consultant). RegisterPage.tsx, registrationService.ts
+      // and usePharmacistSignUp.ts were DELETED; /register is NOT a route —
+      // it renders the 404 below.
       { path: '/module-not-enabled', element: <ModuleNotEnabledPage /> },
       { path: '/unauthorized', element: <UnauthorizedPage /> },
       {
