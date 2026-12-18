@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,7 +10,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   InputLabel,
   MenuItem,
@@ -98,7 +98,7 @@ export function CreateStaffDialog({ open, submitting, onClose, onSubmit, roles =
 
   return (
     <Dialog open={open} onClose={submitting ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('admin.tenantStaff.create')}</DialogTitle>
+      <FormDialogHeader title={t('admin.tenantStaff.create')} onClose={submitting ? undefined : onClose} />
       <DialogContent>
         <Stack
           component="form"

@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import {
   Alert,
   Button,
@@ -5,7 +6,6 @@ import {
   DialogActions,
   DialogContent,
   DialogContentText,
-  DialogTitle,
   List,
   ListItemButton,
   ListItemIcon,
@@ -38,7 +38,7 @@ export function BranchSelectionDialog() {
 
   return (
     <Dialog open maxWidth="xs" fullWidth aria-labelledby="branch-select-title">
-      <DialogTitle id="branch-select-title">{t('session.branch.selectTitle')}</DialogTitle>
+      <FormDialogHeader title={t('session.branch.selectTitle')} id="branch-select-title" />
       <DialogContent>
         <DialogContentText sx={{ mb: 1.5 }}>{t('session.branch.selectBody')}</DialogContentText>
         {branches.isLoading && <LoadingState minHeight={120} />}

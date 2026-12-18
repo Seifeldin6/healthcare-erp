@@ -151,8 +151,8 @@ export function DashboardStatStrip({ children, columns }: { children: ReactNode;
       sx={{
         display: 'grid',
         gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: `repeat(${columns}, minmax(0, 1fr))` },
+        gap: 1.5,
         mt: 1.5,
-        mx: { xs: 0, md: '-16px' },
       }}
     >
       {children}

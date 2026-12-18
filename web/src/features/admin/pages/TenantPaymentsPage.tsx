@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
   Alert,
@@ -6,7 +7,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   InputLabel,
   MenuItem,
@@ -379,7 +379,7 @@ function ApproveTenantRefundDialog({
 
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>{t('consultation.payments.approveTitle')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.payments.approveTitle')} onClose={close} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
@@ -477,7 +477,7 @@ function IssueApprovalCodeDialog({
   if (issued) {
     return (
       <Dialog open fullWidth maxWidth="xs">
-        <DialogTitle>{t('tenant.payments.codeTitle')}</DialogTitle>
+        <FormDialogHeader title={t('tenant.payments.codeTitle')} />
         <DialogContent>
           <Stack spacing={2}>
             <Alert severity="warning">{t('tenant.payments.codeHint')}</Alert>
@@ -529,7 +529,7 @@ function IssueApprovalCodeDialog({
 
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>{t('tenant.payments.issueCodeTitle')}</DialogTitle>
+      <FormDialogHeader title={t('tenant.payments.issueCodeTitle')} onClose={close} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
@@ -592,7 +592,7 @@ function RecordTransactionDialog({
 
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>{t('tenant.payments.recordTransaction')}</DialogTitle>
+      <FormDialogHeader title={t('tenant.payments.recordTransaction')} onClose={close} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>

@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState, type ReactNode } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
@@ -186,7 +187,7 @@ function DeviceDialog({ branches, device, onClose, onKey }: {
   const changed = !device || name.trim() !== device.name || branchId !== device.branchId;
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{device ? t('tenantAdmin.devices.edit') : t('tenantAdmin.devices.register')}</DialogTitle>
+      <FormDialogHeader title={device ? t('tenantAdmin.devices.edit') : t('tenantAdmin.devices.register')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('tenantAdmin.common.name')} value={name} onChange={(e) => setName(e.target.value.slice(0, 120))} />
@@ -226,7 +227,7 @@ function KeyDialog({ value, onClose }: { value: DeviceKeyResponse; onClose: () =
   };
   return (
     <Dialog open fullWidth maxWidth="sm">
-      <DialogTitle>{t('tenantAdmin.devices.keyTitle')}</DialogTitle>
+      <FormDialogHeader title={t('tenantAdmin.devices.keyTitle')} />
       <DialogContent>
         <Stack spacing={2}>
           <Alert severity="warning">{t('tenantAdmin.devices.keyHint')}</Alert>

@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useState } from 'react';
 import {
   Box,
@@ -8,7 +9,6 @@ import {
   DialogActions,
   DialogContent,
   DialogContentText,
-  DialogTitle,
   FormControlLabel,
   Stack,
   Typography,
@@ -102,7 +102,7 @@ export function LegalAcceptanceDialog() {
 
   return (
     <Dialog open maxWidth="sm" fullWidth aria-labelledby="legal-title" onClose={() => setDismissed(true)}>
-      <DialogTitle id="legal-title">{t('session.legal.title')}</DialogTitle>
+      <FormDialogHeader title={t('session.legal.title')} onClose={() => setDismissed(true)} id="legal-title" />
       <DialogContent>
         <DialogContentText sx={{ mb: 2 }}>{t('session.legal.body')}</DialogContentText>
         <Box sx={{ borderTop: '1px solid', borderBottom: '1px solid', borderColor: 'divider' }}>

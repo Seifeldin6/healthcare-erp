@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Autocomplete,
+  MenuItem,
+  Tab,
+  Tabs,
   Alert,
   Box,
   Button,
@@ -25,7 +29,9 @@ import { DataTable, type Column } from '@/shared/components/DataTable';
 import { ErrorState } from '@/shared/components/ErrorState';
 import { LoadingState } from '@/shared/components/LoadingState';
 import { FilterBar } from '@/shared/components/FilterBar';
-import { FilterChip } from '@/shared/components/FilterChip';
+import { FilterSelect } from '@/shared/components/FilterSelect';
+import FlagOutlined from '@mui/icons-material/FlagOutlined';
+import PaymentsOutlined from '@mui/icons-material/PaymentsOutlined';
 import { StatusBadge, type IndicatorShape } from '@/shared/components/StatusBadge';
 import type { StatusTone } from '@/shared/types/common';
 import { useUrlFilters } from '@/shared/components/useUrlFilters';
@@ -47,6 +53,9 @@ import { firstTenantHospital, tenantHospitals } from '../api/hospitalScope';
 import { useTenantStaff } from '@/features/admin/hooks/useTenantStaff';
 import type { TenantStaffResponse } from '@/features/admin/api/tenantStaffApi';
 import { PersonCell } from '@/shared/components/PersonCell';
+import EventAvailableOutlined from '@mui/icons-material/EventAvailableOutlined';
+import { FormDialogHeader, FormDialogNote, FormSectionRow } from '@/shared/components/FormDialogParts';
+import { patientKeys, patientRegistryApi, type PatientRegistryCard } from '@/features/patients/api/patientRegistryApi';
 import type {
   BookingListQuery,
   BookingPaymentStatus,
@@ -565,6 +574,18 @@ export function BookingsPage() {
       <PageHeader
         title={bookingsTitle}
         subtitle={t('hospitalBookings.bookings.subtitle')}
+        tabs={
+          <Tabs
+            value={bookingType}
+            onChange={(_, v: TypeFilter) => { setBookingType(v); resetPage(); }}
+            aria-label={t('hospitalBookings.filters.type')}
+          >
+            <Tab value="all" label={t('hospitalBookings.filters.all')} data-testid="bookings-type-all" />
+            {BOOKING_TYPES.map((bt) => (
+              <Tab key={bt} value={bt} label={t(`hospitalBookings.type.${bt}`)} data-testid={`bookings-type-${bt}`} />
+            ))}
+          </Tabs>
+        }
         actions={
           canWalkIn ? (
             <Button
@@ -622,16 +643,16 @@ export function BookingsPage() {
                 if (isReception) setDoctorId('');
                 resetPage();
               }}
-              slotProps={{ inputLabel: { shrink: true }, select: { native: true, inputProps: { 'data-testid': 'bookings-filter-hospital' } } }}
+              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true, inputProps: { 'data-testid': 'bookings-filter-hospital' } } }}
               sx={{ minWidth: 200 }}
             >
               {/* "All MY hospitals" — only when the tenant has several,
                   never for a Doctor, never all tenants. */}
               {!isDoctor && hospitalOptions.length > 1 && (
-                <option value="all">{t('hospitalBookings.reports.filters.allHospitals')}</option>
+                <MenuItem value="all">{t('hospitalBookings.reports.filters.allHospitals')}</MenuItem>
               )}
               {hospitalOptions.map((h) => (
-                <option key={h.id} value={h.id}>{h.name}</option>
+                <MenuItem key={h.id} value={h.id}>{h.name}</MenuItem>
               ))}
             </TextField>
           )}
@@ -644,11 +665,11 @@ export function BookingsPage() {
               onChange={(e) => { setDoctorId(e.target.value); resetPage(); }}
               disabled={receptionSlotsPending}
               sx={{ minWidth: 220 }}
-              slotProps={{ inputLabel: { shrink: true }, select: { native: true, inputProps: { 'data-testid': 'bookings-filter-doctor' } } }}
+              slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true, inputProps: { 'data-testid': 'bookings-filter-doctor' } } }}
             >
-              <option value="">{t('hospitalBookings.filters.all')}</option>
+              <MenuItem value="">{t('hospitalBookings.filters.all')}</MenuItem>
               {receptionDoctors.map((d) => (
-                <option key={d.id} value={d.id}>{`${d.name} — ${d.specialty}`}</option>
+                <MenuItem key={d.id} value={d.id}>{`${d.name} — ${d.specialty}`}</MenuItem>
               ))}
             </TextField>
           ) : (
@@ -663,61 +684,30 @@ export function BookingsPage() {
               />
             )
           )}
-        </Stack>
-        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }} role="group" aria-label={t('hospitalBookings.filters.type')}>
-          <FilterChip
-            label={t('hospitalBookings.filters.all')}
-            selected={bookingType === 'all'}
-            testId="bookings-type-all"
-            onClick={() => { setBookingType('all'); resetPage(); }}
+          <FilterSelect
+            label={t('hospitalBookings.filters.statusLabel')}
+            icon={<FlagOutlined />}
+            value={status}
+            allValue="all"
+            testId="bookings-status"
+            options={[
+              { value: 'all', label: t('hospitalBookings.filters.all') },
+              ...BOOKING_STATUSES.map((s) => ({ value: s, label: t(`hospitalBookings.status.${s}`), tone: STATUS_LOOK[s].tone, shape: STATUS_LOOK[s].shape })),
+            ]}
+            onChange={(v) => { setStatus(v); resetPage(); }}
           />
-          {BOOKING_TYPES.map((bt) => (
-            <FilterChip
-              key={bt}
-              label={t(`hospitalBookings.type.${bt}`)}
-              selected={bookingType === bt}
-              testId={`bookings-type-${bt}`}
-              onClick={() => { setBookingType(bt); resetPage(); }}
-            />
-          ))}
-        </Stack>
-        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }} role="group" aria-label={t('hospitalBookings.filters.statusLabel')}>
-          <FilterChip
-            label={t('hospitalBookings.filters.all')}
-            selected={status === 'all'}
-            testId="bookings-status-all"
-            onClick={() => { setStatus('all'); resetPage(); }}
+          <FilterSelect
+            label={t('hospitalBookings.detail.fields.paymentStatus')}
+            icon={<PaymentsOutlined />}
+            value={paymentStatus}
+            allValue="all"
+            testId="bookings-payment"
+            options={[
+              { value: 'all', label: t('hospitalBookings.filters.all') },
+              ...PAYMENT_STATUSES.map((ps) => ({ value: ps, label: t(`hospitalBookings.paymentStatus.${ps}`), tone: PAYMENT_LOOK[ps].tone, shape: PAYMENT_LOOK[ps].shape })),
+            ]}
+            onChange={(v) => { setPaymentStatus(v); resetPage(); }}
           />
-          {BOOKING_STATUSES.map((s) => (
-            <FilterChip
-              key={s}
-              label={t(`hospitalBookings.status.${s}`)}
-              selected={status === s}
-              indicator={STATUS_LOOK[s].shape}
-              tone={STATUS_LOOK[s].tone}
-              testId={`bookings-status-${s}`}
-              onClick={() => { setStatus(s); resetPage(); }}
-            />
-          ))}
-        </Stack>
-        <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }} role="group" aria-label={t('hospitalBookings.detail.fields.paymentStatus')}>
-          <FilterChip
-            label={t('hospitalBookings.filters.all')}
-            selected={paymentStatus === 'all'}
-            testId="bookings-payment-all"
-            onClick={() => { setPaymentStatus('all'); resetPage(); }}
-          />
-          {PAYMENT_STATUSES.map((ps) => (
-            <FilterChip
-              key={ps}
-              label={t(`hospitalBookings.paymentStatus.${ps}`)}
-              selected={paymentStatus === ps}
-              indicator={PAYMENT_LOOK[ps].shape}
-              tone={PAYMENT_LOOK[ps].tone}
-              testId={`bookings-payment-${ps}`}
-              onClick={() => { setPaymentStatus(ps); resetPage(); }}
-            />
-          ))}
         </Stack>
       </FilterBar>
 
@@ -819,11 +809,11 @@ function TenantAdminDoctorFilter({
       onChange={(e) => onChange(e.target.value)}
       disabled={doctors.isPending}
       sx={{ minWidth: 220 }}
-      slotProps={{ inputLabel: { shrink: true }, select: { native: true, inputProps: { 'data-testid': 'bookings-filter-doctor' } } }}
+      slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true, inputProps: { 'data-testid': 'bookings-filter-doctor' } } }}
     >
-      <option value="">{t('hospitalBookings.filters.all')}</option>
+      <MenuItem value="">{t('hospitalBookings.filters.all')}</MenuItem>
       {doctorList.map((d) => (
-        <option key={d.id} value={d.id}>{d.fullName}</option>
+        <MenuItem key={d.id} value={d.id}>{d.fullName}</MenuItem>
       ))}
     </TextField>
   );
@@ -1058,6 +1048,23 @@ function WalkInDialog({
   const { notify } = useToast();
 
   const [patientId, setPatientId] = useState('');
+  // Reception finds the patient by name, phone, national id or file
+  // number (GET /core/patients/search) — nobody knows the profile UUID.
+  const [patientInput, setPatientInput] = useState('');
+  const [pickedPatient, setPickedPatient] = useState<PatientRegistryCard | null>(null);
+  const [patientTerm, setPatientTerm] = useState('');
+  useEffect(() => {
+    const id = window.setTimeout(() => setPatientTerm(patientInput.trim()), 400);
+    return () => window.clearTimeout(id);
+  }, [patientInput]);
+  const patientSearchable =
+    pickedPatient === null && !isGuid(patientTerm) && (patientTerm.length >= 2 || /^\d$/.test(patientTerm));
+  const patientSearch = useQuery({
+    queryKey: patientKeys.search(patientTerm, '', 1),
+    queryFn: () => patientRegistryApi.search(patientTerm, { pageSize: 20 }),
+    enabled: patientSearchable,
+    staleTime: 30_000,
+  });
   const [knownPatientId, setKnownPatientId] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<WalkInPaymentMethod>('Cash');
   const [priority, setPriority] = useState<BookingPriority>('Normal');
@@ -1248,39 +1255,85 @@ function WalkInDialog({
   }
 
   return (
-    <Dialog open onClose={create.isPending ? undefined : onClose} fullWidth maxWidth="sm" data-testid="walk-in-dialog">
-      <DialogTitle>{t('hospitalBookings.walkIn.title')}</DialogTitle>
+    <Dialog open onClose={create.isPending ? undefined : onClose} fullWidth maxWidth="md" data-testid="walk-in-dialog">
+      <FormDialogHeader
+        icon={<EventAvailableOutlined />}
+        title={t('hospitalBookings.walkIn.title')}
+        subtitle={t('uiBookings.walkIn.subtitle')}
+        onClose={onClose}
+        closeDisabled={create.isPending}
+      />
       <DialogContent>
-        <Stack sx={{ gap: 2, mt: 1 }}>
+        <Stack sx={{ gap: 0 }}>
           {formError && (
             <Alert severity="error" data-testid="walk-in-form-error">{formError}</Alert>
           )}
-          <DialogSectionHeading first>{t('uiBookings.walkIn.sectionPatient')}</DialogSectionHeading>
+          <FormSectionRow first title={t('uiBookings.walkIn.sectionPatient')} hint={t('uiBookings.walkIn.hintPatient')}>
           <TextField
             fullWidth
             select
             label={t('hospitalBookings.walkIn.knownPatient')}
             value={knownPatientId}
             onChange={(e) => setKnownPatientId(e.target.value)}
-            slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-known-patient' } }, inputLabel: { shrink: true } }}
+            slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-known-patient' } }, inputLabel: { shrink: true } }}
           >
-            <option value="">{t('hospitalBookings.walkIn.knownPatientNone')}</option>
+            <MenuItem value="">{t('hospitalBookings.walkIn.knownPatientNone')}</MenuItem>
             {knownPatients.map((p) => (
-              <option key={p.patientId} value={p.patientId}>
+              <MenuItem key={p.patientId} value={p.patientId}>
                 {p.patientName ?? shortId(p.patientId)}
-              </option>
+              </MenuItem>
             ))}
           </TextField>
-          <TextField
-            fullWidth
-            label={t('hospitalBookings.walkIn.newPatientId')}
-            helperText={patientIdError ?? t('hospitalBookings.walkIn.newPatientIdHint')}
-            error={patientIdError !== null}
-            value={patientId}
-            onChange={(e) => { setPatientId(e.target.value); setPatientIdError(null); }}
-            slotProps={{ htmlInput: { dir: 'ltr', 'data-testid': 'walk-in-patient-id' } }}
+          <Autocomplete<PatientRegistryCard, false, false, true>
+            freeSolo
+            options={patientSearch.data?.items ?? []}
+            filterOptions={(x) => x}
+            getOptionLabel={(p) => (typeof p === 'string' ? p : p.fullName)}
+            isOptionEqualToValue={(a, b) => typeof b !== 'string' && a.patientId === b.patientId}
+            loading={patientSearch.isFetching}
+            value={pickedPatient}
+            inputValue={patientInput}
+            onInputChange={(_, v, reason) => {
+              if (reason !== 'input' && reason !== 'clear') return;
+              setPatientInput(v);
+              setPickedPatient(null);
+              // A pasted full patient ID still works as before.
+              setPatientId(isGuid(v.trim()) ? v : v.trim() === '' ? '' : v);
+              setPatientIdError(null);
+            }}
+            onChange={(_, v) => {
+              if (v && typeof v !== 'string') {
+                setPickedPatient(v);
+                setPatientId(v.patientId);
+                setPatientInput(v.fullName);
+                setPatientIdError(null);
+              }
+            }}
+            renderOption={(props, p) => (
+              <Box component="li" {...props} key={p.patientId}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{p.fullName}</Typography>
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, fontSize: 12, color: 'text.secondary' }}>
+                    {p.fileNumber !== null && <span>{`${t('patients.fields.fileNumber')} ${p.fileNumber}`}</span>}
+                    {p.phone && <Box component="span" sx={{ direction: 'ltr', unicodeBidi: 'isolate' }}>{p.phone}</Box>}
+                  </Box>
+                </Box>
+              </Box>
+            )}
+            noOptionsText={t('patients.picker.noResults')}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                fullWidth
+                label={t('hospitalBookings.walkIn.newPatientId')}
+                helperText={patientIdError ?? undefined}
+                error={patientIdError !== null}
+                slotProps={{ ...params.slotProps, htmlInput: { ...params.slotProps.htmlInput, dir: 'auto', 'data-testid': 'walk-in-patient-id' } }}
+              />
+            )}
           />
-          <DialogSectionHeading>{t('uiBookings.walkIn.sectionPayment')}</DialogSectionHeading>
+          </FormSectionRow>
+          <FormSectionRow title={t('uiBookings.walkIn.sectionPayment')} hint={t('uiBookings.walkIn.hintPayment')}>
           <TextField
             fullWidth
             select
@@ -1289,10 +1342,10 @@ function WalkInDialog({
             onChange={(e) => setPaymentMethod(e.target.value as WalkInPaymentMethod)}
             disabled={followUpApplies}
             helperText={followUpApplies ? t('deskOps.followUp.useHint') : undefined}
-            slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-payment-method' } }, inputLabel: { shrink: true } }}
+            slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-payment-method' } }, inputLabel: { shrink: true } }}
           >
             {WALK_IN_PAYMENTS.map((m) => (
-              <option key={m} value={m}>{t(`hospitalBookings.payment.${m}`)}</option>
+              <MenuItem key={m} value={m}>{t(`hospitalBookings.payment.${m}`)}</MenuItem>
             ))}
           </TextField>
           <TextField
@@ -1301,23 +1354,24 @@ function WalkInDialog({
             label={t('hospitalBookings.walkIn.priority')}
             value={priority}
             onChange={(e) => setPriority(e.target.value as BookingPriority)}
-            slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-priority' } }, inputLabel: { shrink: true } }}
+            slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-priority' } }, inputLabel: { shrink: true } }}
           >
             {PRIORITIES.map((p) => (
-              <option key={p} value={p}>{t(`hospitalBookings.priority.${p}`)}</option>
+              <MenuItem key={p} value={p}>{t(`hospitalBookings.priority.${p}`)}</MenuItem>
             ))}
           </TextField>
-          <DialogSectionHeading>{t('uiBookings.walkIn.sectionAppointment')}</DialogSectionHeading>
+          </FormSectionRow>
+          <FormSectionRow title={t('uiBookings.walkIn.sectionAppointment')} hint={t('uiBookings.walkIn.hintAppointment')}>
           <TextField
             fullWidth
             select
             label={t('hospitalBookings.walkIn.mode')}
             value={mode}
             onChange={(e) => { setMode(e.target.value as WalkInMode); setSlotId(''); }}
-            slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-mode' } }, inputLabel: { shrink: true } }}
+            slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-mode' } }, inputLabel: { shrink: true } }}
           >
-            <option value="slot">{t('hospitalBookings.walkIn.modeSlot')}</option>
-            <option value="adhoc">{t('hospitalBookings.walkIn.modeAdhoc')}</option>
+            <MenuItem value="slot">{t('hospitalBookings.walkIn.modeSlot')}</MenuItem>
+            <MenuItem value="adhoc">{t('hospitalBookings.walkIn.modeAdhoc')}</MenuItem>
           </TextField>
           <TextField
             fullWidth
@@ -1336,11 +1390,11 @@ function WalkInDialog({
                 setSpecialty('');
               }
             }}
-            slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-hospital' } }, inputLabel: { shrink: true } }}
+            slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-hospital' } }, inputLabel: { shrink: true } }}
           >
-            <option value="">{t('hospitalBookings.walkIn.hospitalPlaceholder')}</option>
+            <MenuItem value="">{t('hospitalBookings.walkIn.hospitalPlaceholder')}</MenuItem>
             {hospitals.map((h) => (
-              <option key={h.id} value={h.id}>{h.name}</option>
+              <MenuItem key={h.id} value={h.id}>{h.name}</MenuItem>
             ))}
           </TextField>
           {mode === 'slot' && (
@@ -1348,16 +1402,17 @@ function WalkInDialog({
               fullWidth
               select
               label={t('hospitalBookings.walkIn.slot')}
+              sx={{ gridColumn: '1 / -1' }}
               value={slotId}
               onChange={(e) => setSlotId(e.target.value)}
-              slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-slot' } }, inputLabel: { shrink: true } }}
+              slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-slot' } }, inputLabel: { shrink: true } }}
               disabled={!hospitalId || slots.isPending}
             >
-              <option value="">{t('hospitalBookings.walkIn.slotPlaceholder')}</option>
+              <MenuItem value="">{t('hospitalBookings.walkIn.slotPlaceholder')}</MenuItem>
               {slotList.map((s) => (
-                <option key={s.id} value={s.id}>
+                <MenuItem key={s.id} value={s.id}>
                   {`${s.doctorName} — ${formatDateTime(s.startAtUtc, language)} — ${formatFee(s.consultationFee, language)}`}
-                </option>
+                </MenuItem>
               ))}
             </TextField>
           )}
@@ -1374,12 +1429,12 @@ function WalkInDialog({
                 label={t('hospitalBookings.walkIn.department')}
                 value={departmentId}
                 onChange={(e) => pickDepartment(e.target.value)}
-                slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-department' } }, inputLabel: { shrink: true } }}
+                slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-department' } }, inputLabel: { shrink: true } }}
                 disabled={!hospitalId}
               >
-                <option value="">{t('hospitalBookings.walkIn.departmentPlaceholder')}</option>
+                <MenuItem value="">{t('hospitalBookings.walkIn.departmentPlaceholder')}</MenuItem>
                 {departments.map((d) => (
-                  <option key={d.id} value={d.id}>{`${d.name} (${d.specialty})`}</option>
+                  <MenuItem key={d.id} value={d.id}>{`${d.name} (${d.specialty})`}</MenuItem>
                 ))}
               </TextField>
               {isReception ? (
@@ -1401,11 +1456,11 @@ function WalkInDialog({
                     }
                   }}
                   disabled={!hospitalId || slots.isPending}
-                  slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-doctor-id' } }, inputLabel: { shrink: true } }}
+                  slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-doctor-id' } }, inputLabel: { shrink: true } }}
                 >
-                  <option value="">{t('hospitalBookings.walkIn.doctorPlaceholder')}</option>
+                  <MenuItem value="">{t('hospitalBookings.walkIn.doctorPlaceholder')}</MenuItem>
                   {slotDoctors.map((d) => (
-                    <option key={d.id} value={d.id}>{`${d.name} — ${d.specialty}`}</option>
+                    <MenuItem key={d.id} value={d.id}>{`${d.name} — ${d.specialty}`}</MenuItem>
                   ))}
                 </TextField>
               ) : (
@@ -1426,11 +1481,18 @@ function WalkInDialog({
               />
               <TextField
                 fullWidth
+                select
                 label={t('hospitalBookings.walkIn.specialty')}
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
-                slotProps={{ htmlInput: { maxLength: 128, dir: 'auto', 'data-testid': 'walk-in-specialty' } }}
-              />
+                disabled={!hospitalId}
+                slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-specialty' } }, inputLabel: { shrink: true } }}
+              >
+                <MenuItem value="" />
+                {[...new Set([specialty, ...departments.map((d) => d.specialty)].filter(Boolean))].map((sp) => (
+                  <MenuItem key={sp} value={sp}>{sp}</MenuItem>
+                ))}
+              </TextField>
               <TextField
                 fullWidth
                 type="datetime-local"
@@ -1513,32 +1575,33 @@ function WalkInDialog({
               {t('hospitalBookings.walkIn.feeZeroWarning')}
             </Alert>
           )}
-          <DialogSectionHeading>{t('uiBookings.walkIn.sectionReferral')}</DialogSectionHeading>
+          </FormSectionRow>
+          <FormSectionRow title={t('uiBookings.walkIn.sectionReferral')} hint={t('uiBookings.walkIn.hintReferral')}>
           <TextField
             fullWidth
             select
             label={t('hospitalBookings.walkIn.referralSource')}
             value={referralSource}
             onChange={(e) => setReferralSource(e.target.value)}
-            slotProps={{ select: { native: true, inputProps: { 'data-testid': 'walk-in-referral-source' } }, inputLabel: { shrink: true } }}
+            slotProps={{ select: { displayEmpty: true, inputProps: { 'data-testid': 'walk-in-referral-source' } }, inputLabel: { shrink: true } }}
           >
-            <option value="">{t('hospitalBookings.walkIn.referralSourcePlaceholder')}</option>
+            <MenuItem value="">{t('hospitalBookings.walkIn.referralSourcePlaceholder')}</MenuItem>
             {REFERRAL_SOURCES.map((r) => (
-              <option key={r} value={r}>{t(`hospitalBookings.walkIn.referral.${r}`)}</option>
+              <MenuItem key={r} value={r}>{t(`hospitalBookings.walkIn.referral.${r}`)}</MenuItem>
             ))}
           </TextField>
           <TextField
             fullWidth
-            multiline
-            minRows={2}
             label={t('hospitalBookings.walkIn.referralNotes')}
             value={referralNotes}
             onChange={(e) => setReferralNotes(e.target.value)}
             slotProps={{ htmlInput: { maxLength: 1024, dir: 'auto', 'data-testid': 'walk-in-referral-notes' } }}
           />
+          </FormSectionRow>
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
+      <DialogActions sx={{ px: 3, py: 1.75 }}>
+        <FormDialogNote>{t('uiBookings.walkIn.requiredNote')}</FormDialogNote>
         <Button variant="outlined" onClick={onClose} disabled={create.isPending}>
           {t('common.cancel')}
         </Button>
@@ -1552,26 +1615,6 @@ function WalkInDialog({
         </Button>
       </DialogActions>
     </Dialog>
-  );
-}
-
-/** A titled group inside a dialog form: a small heading over a hairline (no boxes). */
-function DialogSectionHeading({ children, first = false }: { children: string; first?: boolean }) {
-  return (
-    <Typography
-      component="h3"
-      variant="subtitle2"
-      sx={{
-        fontWeight: 600,
-        color: 'text.primary',
-        pt: first ? 0 : 1.5,
-        mb: -0.5,
-        borderTop: first ? 0 : '1px solid',
-        borderColor: 'divider',
-      }}
-    >
-      {children}
-    </Typography>
   );
 }
 

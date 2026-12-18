@@ -1,5 +1,6 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, Stack, TextField, Typography } from '@mui/material';
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/errors';
@@ -109,7 +110,7 @@ export function IssueApprovalCodeDialog({ body, detail, issue, onClose, errorCod
   if (issued) {
     return (
       <Dialog open fullWidth maxWidth="xs" onClose={onClose} data-testid="approval-code-issued">
-        <DialogTitle>{t('refundCodes.issue.codeTitle')}</DialogTitle>
+        <FormDialogHeader title={t('refundCodes.issue.codeTitle')} onClose={onClose} />
         <DialogContent>
           <Stack spacing={2}>
             <Alert severity="warning">{t('refundCodes.issue.singleUse')}</Alert>
@@ -170,7 +171,7 @@ export function IssueApprovalCodeDialog({ body, detail, issue, onClose, errorCod
 
   return (
     <Dialog open fullWidth maxWidth="sm" onClose={() => !mutation.isPending && onClose()}>
-      <DialogTitle>{t('refundCodes.issue.title')}</DialogTitle>
+      <FormDialogHeader title={t('refundCodes.issue.title')} onClose={() => !mutation.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>{body}</Typography>

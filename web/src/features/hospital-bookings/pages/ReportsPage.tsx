@@ -636,7 +636,7 @@ export function ReportsPage() {
               </FormControl>
             </Grid>
             <Grid size={{ xs: 12, md: 8 }}>
-              <Stack direction="row" sx={{ gap: 1, justifyContent: 'flex-end' }}>
+              <Stack direction="row" className="filter-actions" sx={{ gap: 1, justifyContent: 'flex-end' }}>
                 <Button variant="outlined" onClick={reset}>
                   {t('hospitalBookings.reports.filters.reset')}
                 </Button>

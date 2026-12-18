@@ -1,5 +1,4 @@
-import { useCallback, type ReactNode } from 'react';
-import { Box, Typography } from '@mui/material';
+import { useCallback } from 'react';
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -11,46 +10,7 @@ import { EmptyState } from '@/shared/components/EmptyState';
  * content. Consecutive sections are divided by one hairline rule, never
  * boxed in cards.
  */
-export function DeskSection({
-  title,
-  note,
-  actions,
-  children,
-  id,
-}: {
-  title: ReactNode;
-  note?: ReactNode;
-  actions?: ReactNode;
-  children: ReactNode;
-  id?: string;
-}) {
-  const headingId = id ? `${id}-heading` : undefined;
-  return (
-    <Box
-      component="section"
-      aria-labelledby={headingId}
-      sx={{
-        minWidth: 0,
-        '& + section': { mt: '20px', pt: '16px', borderTop: 1, borderColor: 'divider' },
-      }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.5, minHeight: 36, mb: 1.5 }}>
-        <Typography id={headingId} component="h2" sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4, color: 'text.primary' }}>
-          {title}
-        </Typography>
-        {note && (
-          <Typography component="span" sx={{ fontSize: 12.5, color: 'text.secondary', lineHeight: 1.4 }}>
-            {note}
-          </Typography>
-        )}
-        {actions && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', marginInlineStart: 'auto' }}>{actions}</Box>
-        )}
-      </Box>
-      {children}
-    </Box>
-  );
-}
+export { PageSection as DeskSection } from '@/shared/components/PageSection';
 
 /** Empty state shown when the session has no branch: says what to do next. */
 export function NoBranchState() {

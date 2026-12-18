@@ -1,6 +1,8 @@
+import { FormDialogHeader, FormDialogNote, FormSectionRow } from '@/shared/components/FormDialogParts';
+import PersonAddAltOutlined from '@mui/icons-material/PersonAddAltOutlined';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, FormControlLabel, Grid,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, Drawer, FormControlLabel,
   IconButton, MenuItem, Stack, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Typography, useMediaQuery,
 } from '@mui/material';
 import CloseOutlined from '@mui/icons-material/CloseOutlined';
@@ -249,62 +251,68 @@ function RegisterDialog({ onClose, onCreated }: { onClose: () => void; onCreated
   const valid = f.fullName.trim() && /^\s*\+?[0-9]{7,15}\s*$/.test(f.phone) && f.dob && docOk && healthVersion && f.healthRef.trim() && (!history || f.historyRef.trim());
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="md">
-      <DialogTitle>{t('patients.register.title')}</DialogTitle>
+      <FormDialogHeader
+        icon={<PersonAddAltOutlined />}
+        title={t('patients.register.title')}
+        subtitle={t('uiDesk.registerForm.subtitle')}
+        onClose={() => !save.isPending && onClose()}
+      />
       <DialogContent>
-        <Grid container spacing={2} sx={{ pt: 1 }}>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label={t('patients.fields.fullName')} value={f.fullName} onChange={(e) => set('fullName', e.target.value.slice(0, 256))} /></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label={t('patients.fields.phone')} value={f.phone} onChange={(e) => set('phone', e.target.value)} slotProps={{ htmlInput: { dir: 'ltr', inputMode: 'tel' } }} /></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required type="date" label={t('patients.fields.dob')} value={f.dob} onChange={(e) => set('dob', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} /></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}>
-            <TextField select fullWidth label={t('patients.fields.gender')} value={f.gender} onChange={(e) => set('gender', e.target.value)}>
-              <MenuItem value="Male">{t('patients.gender.Male')}</MenuItem>
-              <MenuItem value="Female">{t('patients.gender.Female')}</MenuItem>
-            </TextField>
-          </Grid>
-          <Grid size={12}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('patients.register.idDoc')}</Typography>
-            <ToggleButtonGroup exclusive size="small" value={docType} onChange={(_, v) => v && setDocType(v)}>
+        <FormSectionRow first title={t('uiDesk.registerForm.personTitle')} hint={t('uiDesk.registerForm.personHint')}>
+          <TextField fullWidth required label={t('patients.fields.fullName')} value={f.fullName} onChange={(e) => set('fullName', e.target.value.slice(0, 256))} />
+          <TextField fullWidth required label={t('patients.fields.phone')} value={f.phone} onChange={(e) => set('phone', e.target.value)} slotProps={{ htmlInput: { dir: 'ltr', inputMode: 'tel' } }} />
+          <TextField fullWidth required type="date" label={t('patients.fields.dob')} value={f.dob} onChange={(e) => set('dob', e.target.value)} />
+          <TextField select fullWidth label={t('patients.fields.gender')} value={f.gender} onChange={(e) => set('gender', e.target.value)}>
+            <MenuItem value="Male">{t('patients.gender.Male')}</MenuItem>
+            <MenuItem value="Female">{t('patients.gender.Female')}</MenuItem>
+          </TextField>
+        </FormSectionRow>
+        <FormSectionRow title={t('patients.register.idDoc')} hint={t('uiDesk.registerForm.idHint')}>
+          <Box>
+            <ToggleButtonGroup exclusive size="small" value={docType} onChange={(_, v) => v && setDocType(v)} aria-label={t('patients.register.idDoc')}>
               <ToggleButton value="nid">{t('patients.register.useNationalId')}</ToggleButton>
               <ToggleButton value="passport">{t('patients.register.usePassport')}</ToggleButton>
             </ToggleButtonGroup>
-          </Grid>
+          </Box>
           {docType === 'nid' ? (
-            <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label={t('patients.fields.nationalId')} value={f.nationalId} onChange={(e) => set('nationalId', e.target.value.replace(/\D/g, '').slice(0, 14))} slotProps={{ htmlInput: { dir: 'ltr', inputMode: 'numeric' } }} /></Grid>
+            <TextField fullWidth required label={t('patients.fields.nationalId')} value={f.nationalId} onChange={(e) => set('nationalId', e.target.value.replace(/\D/g, '').slice(0, 14))} slotProps={{ htmlInput: { dir: 'ltr', inputMode: 'numeric' } }} />
           ) : (
             <>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label={t('patients.fields.passport')} value={f.passport} onChange={(e) => set('passport', e.target.value.slice(0, 20))} slotProps={{ htmlInput: { dir: 'ltr' } }} /></Grid>
-              <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth required label={t('patients.fields.nationality')} value={f.nationality} onChange={(e) => set('nationality', e.target.value.slice(0, 2))} slotProps={{ htmlInput: { dir: 'ltr' } }} /></Grid>
+              <TextField fullWidth required label={t('patients.fields.passport')} value={f.passport} onChange={(e) => set('passport', e.target.value.slice(0, 20))} slotProps={{ htmlInput: { dir: 'ltr' } }} />
+              <TextField fullWidth required label={t('patients.fields.nationality')} value={f.nationality} onChange={(e) => set('nationality', e.target.value.slice(0, 2))} slotProps={{ htmlInput: { dir: 'ltr' } }} />
             </>
           )}
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label={t('patients.fields.email')} value={f.email} onChange={(e) => set('email', e.target.value)} slotProps={{ htmlInput: { dir: 'ltr' } }} /></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label={t('patients.fields.emergencyName')} value={f.eName} onChange={(e) => set('eName', e.target.value.slice(0, 256))} /></Grid>
-          <Grid size={{ xs: 12, sm: 6 }}><TextField fullWidth label={t('patients.fields.emergencyPhone')} value={f.ePhone} onChange={(e) => set('ePhone', e.target.value.slice(0, 32))} slotProps={{ htmlInput: { dir: 'ltr' } }} /></Grid>
-          <Grid size={12}><Typography variant="subtitle2">{t('patients.register.consents')}</Typography></Grid>
+        </FormSectionRow>
+        <FormSectionRow title={t('uiDesk.registerForm.contactTitle')} hint={t('uiDesk.registerForm.contactHint')}>
+          <TextField fullWidth label={t('patients.fields.email')} value={f.email} onChange={(e) => set('email', e.target.value)} slotProps={{ htmlInput: { dir: 'ltr' } }} sx={{ gridColumn: '1 / -1' }} />
+          <TextField fullWidth label={t('patients.fields.emergencyName')} value={f.eName} onChange={(e) => set('eName', e.target.value.slice(0, 256))} />
+          <TextField fullWidth label={t('patients.fields.emergencyPhone')} value={f.ePhone} onChange={(e) => set('ePhone', e.target.value.slice(0, 32))} slotProps={{ htmlInput: { dir: 'ltr' } }} />
+        </FormSectionRow>
+        <FormSectionRow title={t('patients.register.consents')} hint={t('patients.register.paperRefHint')} columns={1}>
           {!docs.isPending && !healthVersion ? (
-            <Grid size={12}><Alert severity="warning">{t('patients.register.noConsentDoc')}</Alert></Grid>
+            <Alert severity="warning">{t('patients.register.noConsentDoc')}</Alert>
           ) : (
             <>
-              <Grid size={12}>
-                <TextField fullWidth required label={`${t('patients.register.healthConsent')} — ${t('patients.register.paperRef')}`} helperText={t('patients.register.paperRefHint')}
-                  value={f.healthRef} onChange={(e) => set('healthRef', e.target.value.slice(0, 100))} />
-              </Grid>
+              <TextField fullWidth required label={`${t('patients.register.healthConsent')} — ${t('patients.register.paperRef')}`}
+                value={f.healthRef} onChange={(e) => set('healthRef', e.target.value.slice(0, 100))} />
               {historyVersion && (
-                <Grid size={12}>
+                <Box>
                   <FormControlLabel control={<Checkbox checked={history} onChange={(e) => setHistory(e.target.checked)} />} label={t('patients.register.historyConsent')} />
-                  {history && <TextField fullWidth required label={t('patients.register.paperRef')} value={f.historyRef} onChange={(e) => set('historyRef', e.target.value.slice(0, 100))} />}
-                </Grid>
+                  {history && <TextField fullWidth required label={t('patients.register.paperRef')} value={f.historyRef} onChange={(e) => set('historyRef', e.target.value.slice(0, 100))} sx={{ mt: 1 }} />}
+                </Box>
               )}
             </>
           )}
           {(dup || confirmDup) && (
-            <Grid size={12}>
+            <Box>
               <Alert severity="warning" sx={{ mb: 1 }}>{t('patients.register.duplicateWarning')}</Alert>
               <FormControlLabel control={<Checkbox checked={confirmDup} onChange={(e) => setConfirmDup(e.target.checked)} />} label={t('patients.register.confirmDifferent')} />
-            </Grid>
+            </Box>
           )}
-        </Grid>
+        </FormSectionRow>
       </DialogContent>
       <DialogActions>
+        <FormDialogNote>{t('uiCommon.requiredNote')}</FormDialogNote>
         <Button variant="outlined" onClick={onClose} disabled={save.isPending}>{t('inpatient.common.cancel')}</Button>
         <Button variant="contained" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{t('patients.register.action')}</Button>
       </DialogActions>
@@ -475,7 +483,7 @@ function LinkDependentDialog({ guardianId, onClose }: { guardianId: string; onCl
   });
   return (
     <Dialog open onClose={() => !link.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('patients.detail.linkDependent')}</DialogTitle>
+      <FormDialogHeader title={t('patients.detail.linkDependent')} onClose={() => !link.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <PatientPicker value={dep} onChange={setDep} label={t('patients.detail.existingDependent')} required />
@@ -549,7 +557,7 @@ function MergeDialog({ patients, onClose }: { patients: PatientRegistryCard[]; o
   );
   return (
     <Dialog open onClose={() => !merge.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('patients.duplicates.mergeTitle')}</DialogTitle>
+      <FormDialogHeader title={t('patients.duplicates.mergeTitle')} onClose={() => !merge.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="info">{t('patients.duplicates.mergeHint')}</Alert>

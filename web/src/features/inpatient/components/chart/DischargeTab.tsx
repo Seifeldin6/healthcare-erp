@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
-  Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Grid, IconButton, MenuItem, Stack, TextField, Typography,
+  Box, Button, Dialog, DialogActions, DialogContent, Divider, Grid, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
@@ -99,7 +100,7 @@ export function OrderDischargeDialog({ admission: a, onClose }: { admission: Adm
   const opt = (v: string) => (v.trim() ? v : null);
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="md">
-      <DialogTitle>{t('inpatient.discharge.orderTitle')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.discharge.orderTitle')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={{ xs: 12, sm: 6 }}>

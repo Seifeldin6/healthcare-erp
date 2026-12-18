@@ -253,6 +253,17 @@ function mockDoctorBatch() {
   });
 }
 
+/** Picks an option from one of the dialog's dropdowns (MUI select). */
+async function pickOption(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: HTMLElement,
+  label: string,
+  option: string,
+) {
+  await user.click(within(dialog).getByRole('combobox', { name: label }));
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
 /** Opens the Doctor's batch dialog with hospital + department picked. */
 async function openDoctorBatch(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'إضافة موعد' }));
@@ -272,11 +283,7 @@ async function openDoctorBatch(user: ReturnType<typeof userEvent.setup>) {
   // The department is free text now (§20.4, third addition) — he
   // types the name, and the specialty is free text too. Both are
   // required before submit.
-  await user.type(
-    within(dialog).getByRole('textbox', { name: 'القسم' }),
-    'Cardiology Clinic',
-  );
-  await user.type(within(dialog).getByRole('textbox', { name: 'التخصص' }), 'Cardiology');
+  await pickOption(user, dialog, 'القسم', 'Cardiology Clinic');
   return dialog;
 }
 
@@ -666,20 +673,15 @@ describe('SlotsPage', () => {
     // The department is free text now (§20.4, third addition) — no
     // dropdown, no lock: he types the name, and it must match a real
     // department in this hospital. The specialty is free text too.
-    await user.type(
-      within(dialog).getByRole('textbox', { name: 'القسم' }),
-      'Cardiology Clinic',
-    );
-    await user.type(within(dialog).getByRole('textbox', { name: 'التخصص' }), 'Cardiology');
+    await pickOption(user, dialog, 'القسم', 'Cardiology Clinic');
 
     // His name is prefilled from his slots and read-only; the
     // specialty is free text now, typed above.
     const nameField = within(dialog).getByRole('textbox', { name: 'اسم الطبيب المعروض' });
     expect((nameField as HTMLInputElement).value).toBe('Dr. Tarek Mansour, MD');
     expect((nameField as HTMLInputElement).disabled).toBe(true);
-    const specialtyField = within(dialog).getByRole('textbox', { name: 'التخصص' });
-    expect((specialtyField as HTMLInputElement).value).toBe('Cardiology');
-    expect((specialtyField as HTMLInputElement).disabled).toBe(false);
+    // Picking the department filled its specialty.
+    expect(within(dialog).getByRole('combobox', { name: 'التخصص' }).textContent).toBe('Cardiology');
 
     // Appointment length and gap default to 30/30 — his choice,
     // not a fixed duration.
@@ -773,11 +775,7 @@ describe('SlotsPage', () => {
     // The department is free text now (§20.4, third addition) — no
     // dropdown, no lock: he types the name, and it must match a real
     // department in this hospital. The specialty is free text too.
-    await user.type(
-      within(dialog).getByRole('textbox', { name: 'القسم' }),
-      'Cardiology Clinic',
-    );
-    await user.type(within(dialog).getByRole('textbox', { name: 'التخصص' }), 'Cardiology');
+    await pickOption(user, dialog, 'القسم', 'Cardiology Clinic');
     fireEvent.change(within(dialog).getByLabelText(/اليوم/), {
       target: { value: '2030-06-01' },
     });
@@ -876,11 +874,7 @@ describe('SlotsPage', () => {
     // The department is free text now (§20.4, third addition) — no
     // dropdown, no lock: he types the name, and it must match a real
     // department in this hospital. The specialty is free text too.
-    await user.type(
-      within(dialog).getByRole('textbox', { name: 'القسم' }),
-      'Cardiology Clinic',
-    );
-    await user.type(within(dialog).getByRole('textbox', { name: 'التخصص' }), 'Cardiology');
+    await pickOption(user, dialog, 'القسم', 'Cardiology Clinic');
     fireEvent.change(within(dialog).getByLabelText(/اليوم/), {
       target: { value: '2030-06-01' },
     });
@@ -952,12 +946,8 @@ describe('SlotsPage', () => {
     // The department is free text now (§20.4, third addition) — he
     // types the name (no dropdown), and the specialty is free text
     // too, not derived from the department.
-    const departmentField = within(dialog).getByRole('textbox', { name: 'القسم' });
-    expect((departmentField as HTMLInputElement).disabled).toBe(false);
-    await user.type(departmentField, 'Cardiology Clinic');
-    const specialtyField = within(dialog).getByRole('textbox', { name: 'التخصص' });
-    expect((specialtyField as HTMLInputElement).disabled).toBe(false);
-    await user.type(specialtyField, 'Cardiology');
+    await pickOption(user, dialog, 'القسم', 'Cardiology Clinic');
+    expect(within(dialog).getByRole('combobox', { name: 'التخصص' }).textContent).toBe('Cardiology');
 
     fireEvent.change(within(dialog).getByLabelText(/اليوم/), {
       target: { value: '2030-06-01' },
@@ -1032,11 +1022,7 @@ describe('SlotsPage', () => {
     // The department is free text — typing the Orthopedics name
     // resolves to its id, even though his existing slots are
     // Cardiology.
-    await user.type(
-      within(dialog).getByRole('textbox', { name: 'القسم' }),
-      'Orthopedics Clinic',
-    );
-    await user.type(within(dialog).getByRole('textbox', { name: 'التخصص' }), 'Orthopedics');
+    await pickOption(user, dialog, 'القسم', 'Orthopedics Clinic');
     fireEvent.change(within(dialog).getByLabelText(/اليوم/), {
       target: { value: '2030-06-01' },
     });
@@ -1063,7 +1049,7 @@ describe('SlotsPage', () => {
     );
   });
 
-  it('a Doctor typing a department that does not exist is blocked with an inline Arabic error and nothing is posted', async () => {
+  it('the department is a list of the hospital departments only — nothing to type', async () => {
     const user = userEvent.setup();
     setSession(doctorSession);
     mockDefault();
@@ -1071,34 +1057,14 @@ describe('SlotsPage', () => {
     expect(await screen.findByText('مواعيد Dr. Tarek Mansour, MD')).toBeTruthy();
 
     const dialog = await openDoctorBatch(user);
-    // Overwrite the valid department the helper typed with a name
-    // no department in this hospital carries.
-    const departmentField = within(dialog).getByRole('textbox', { name: 'القسم' });
-    await user.clear(departmentField);
-    await user.type(departmentField, 'قسم وهمي');
-    fireEvent.change(within(dialog).getByLabelText(/اليوم/), {
-      target: { value: '2030-06-01' },
-    });
-    fireEvent.change(within(dialog).getByLabelText(/البداية/), {
-      target: { value: '11:00' },
-    });
-    fireEvent.change(within(dialog).getByLabelText(/النهاية/), {
-      target: { value: '12:00' },
-    });
-    await user.type(screen.getByRole('spinbutton', { name: 'رسوم الاستشارة (ج.م.)' }), '150');
-    await user.click(within(dialog).getByRole('button', { name: 'إضافة المواعيد' }));
-
-    expect(
-      await within(dialog).findByText('القسم ده مش موجود في المستشفى — اكتب اسم قسم موجود.'),
-    ).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeTruthy();
-    const posts = mockApiFetch.mock.calls.filter(
-      ([p, options]) => p === '/hospital-bookings/schedules/slots' && options?.method === 'POST',
-    );
-    expect(posts).toHaveLength(0);
+    expect(within(dialog).queryByRole('textbox', { name: 'القسم' })).toBeNull();
+    await user.click(within(dialog).getByRole('combobox', { name: 'القسم' }));
+    const names = screen.getAllByRole('option').map((o) => o.textContent);
+    expect(names).toContain('Cardiology Clinic');
+    expect(names).not.toContain('قسم وهمي');
   });
 
-  it('the specialty is free text — it is sent verbatim, not the department specialty', async () => {
+  it('the specialty is picked from the hospital specialties list', async () => {
     const user = userEvent.setup();
     setSession(doctorSession);
     mockDoctorBatch();
@@ -1106,11 +1072,9 @@ describe('SlotsPage', () => {
     expect(await screen.findByText('مواعيد Dr. Tarek Mansour, MD')).toBeTruthy();
 
     const dialog = await openDoctorBatch(user);
-    // The helper typed the department specialty; replace it with
-    // the Doctor's own wording — it must reach the backend as typed.
-    const specialtyField = within(dialog).getByRole('textbox', { name: 'التخصص' });
-    await user.clear(specialtyField);
-    await user.type(specialtyField, 'قلب أطفال');
+    // The specialty is a list built from the hospital's departments.
+    expect(within(dialog).queryByRole('textbox', { name: 'التخصص' })).toBeNull();
+    await pickOption(user, dialog, 'التخصص', 'Cardiology');
     fireEvent.change(within(dialog).getByLabelText(/اليوم/), {
       target: { value: '2030-06-01' },
     });
@@ -1129,7 +1093,7 @@ describe('SlotsPage', () => {
         method: 'POST',
         body: expect.objectContaining({
           departmentId: DEPARTMENT_ID,
-          specialty: 'قلب أطفال',
+          specialty: 'Cardiology',
           startAtUtc: '2030-06-01T08:00:00.000Z',
           endAtUtc: '2030-06-01T08:30:00.000Z',
         }),

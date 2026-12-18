@@ -1,3 +1,5 @@
+import { FormDialogHeader, FormDialogNote, FormSectionRow } from '@/shared/components/FormDialogParts';
+import EventNoteOutlined from '@mui/icons-material/EventNoteOutlined';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -12,10 +14,8 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   FormHelperText,
-  Grid,
   InputLabel,
   MenuItem,
   Select,
@@ -600,6 +600,20 @@ function DoctorBatchCreateDialog({
   const dialogHospitalList = tenantHospitals(hospitalList, tenantId);
   const selectedHospital = dialogHospitalList.find((h) => h.id === selectedHospitalId) ?? null;
   const departments: DepartmentResponse[] = selectedHospital?.departments ?? [];
+  // Department and specialty are picked from what the hospital's
+  // tenant admin defined (Hospitals page) — never typed. A locked
+  // profile value outside the list is kept so it still shows.
+  const activeDepartments = departments.filter((d) => d.isActive);
+  const withCurrent = (list: string[], current: string) =>
+    current && !list.includes(current) ? [current, ...list] : list;
+  const departmentOptions = withCurrent(
+    [...new Set(activeDepartments.map((d) => d.name))],
+    watch('departmentName'),
+  );
+  const specialtyOptions = withCurrent(
+    [...new Set(activeDepartments.map((d) => d.specialty).filter(Boolean))],
+    watch('specialty'),
+  );
 
   // Fresh batch on every open (the day defaults to today in Cairo;
   // the name/id are what get posted). Only on the closed → open
@@ -761,15 +775,20 @@ function DoctorBatchCreateDialog({
   };
 
   return (
-    <Dialog open={open} onClose={submitting ? undefined : handleClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('hospitalBookings.slots.createDialog.titleDoctor')}</DialogTitle>
+    <Dialog open={open} onClose={submitting ? undefined : handleClose} fullWidth maxWidth="md">
+      <FormDialogHeader
+        icon={<EventNoteOutlined />}
+        title={t('hospitalBookings.slots.createDialog.titleDoctor')}
+        subtitle={t('hospitalBookings.slots.createDialog.timezoneHint', { zone: EGYPT_TIME_ZONE })}
+        onClose={submitting ? undefined : handleClose}
+      />
       <DialogContent>
         <Stack
           component="form"
           id="create-slot-batch-form"
           noValidate
           onSubmit={(e) => void handleSubmit(onSubmit)(e)}
-          sx={{ gap: 2, pt: 1 }}
+          sx={{ gap: 0 }}
         >
           {lastBatch && lastBatch.failed > 0 && (
             <Alert severity="warning">
@@ -788,16 +807,12 @@ function DoctorBatchCreateDialog({
               ))}
             </Alert>
           )}
-          <Typography variant="body2" color="text.secondary">
-            {t('hospitalBookings.slots.createDialog.timezoneHint', { zone: EGYPT_TIME_ZONE })}
-          </Typography>
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12 }}>
+          <FormSectionRow first title={t('uiBookings.slotForm.doctorTitle')} hint={t('uiBookings.slotForm.doctorHint')}>
               <Controller
                 name="hospitalCenterId"
                 control={control}
                 render={({ field }) => (
-                  <FormControl fullWidth error={Boolean(errors.hospitalCenterId)}>
+                  <FormControl fullWidth error={Boolean(errors.hospitalCenterId)} sx={{ gridColumn: '1 / -1' }}>
                     <InputLabel id="create-slot-batch-hospital">
                       {t('hospitalBookings.slots.fields.hospital')}
                     </InputLabel>
@@ -811,9 +826,10 @@ function DoctorBatchCreateDialog({
                         // The typed department belongs to the old
                         // hospital — clear it (and its error) so a
                         // stale name is never resolved against the
-                        // new hospital's departments. The specialty
-                        // is free text now and stays as typed.
+                        // new hospital's departments, and so does
+                        // the specialty.
                         setValue('departmentName', '');
+                        setValue('specialty', '');
                         clearErrors('departmentName');
                       }}
                     >
@@ -829,19 +845,45 @@ function DoctorBatchCreateDialog({
                   </FormControl>
                 )}
               />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                fullWidth
-                label={t('hospitalBookings.slots.fields.department')}
-                required
-                disabled={!selectedHospital || profileLocked}
-                error={Boolean(errors.departmentName)}
-                helperText={errors.departmentName?.message}
-                {...register('departmentName')}
+              <Controller
+                name="departmentName"
+                control={control}
+                render={({ field }) => (
+                  <TextField
+                    select
+                    fullWidth
+                    label={t('hospitalBookings.slots.fields.department')}
+                    required
+                    disabled={!selectedHospital || profileLocked}
+                    error={Boolean(errors.departmentName)}
+                    helperText={
+                      errors.departmentName?.message ??
+                      (selectedHospital && departments.length === 0
+                        ? t('hospitalBookings.slots.noDepartments')
+                        : undefined)
+                    }
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    inputRef={field.ref}
+                    onChange={(e) => {
+                      field.onChange(e.target.value);
+                      // A department carries its specialty — fill it in.
+                      const dept = departments.find((d) => d.name === e.target.value);
+                      if (dept) {
+                        setValue('specialty', dept.specialty);
+                        clearErrors('specialty');
+                      }
+                    }}
+                    slotProps={{ htmlInput: { 'data-testid': 'slot-department' } }}
+                  >
+                    {departmentOptions.map((name) => (
+                      <MenuItem key={name} value={name}>
+                        {name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 fullWidth
                 label={t('hospitalBookings.slots.fields.doctorName')}
@@ -851,19 +893,32 @@ function DoctorBatchCreateDialog({
                 helperText={errors.doctorName?.message}
                 {...register('doctorName')}
               />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
-              <TextField
-                fullWidth
-                label={t('hospitalBookings.slots.fields.specialty')}
-                required
-                disabled={profileLocked}
-                error={Boolean(errors.specialty)}
-                helperText={errors.specialty?.message}
-                {...register('specialty')}
+              <Controller
+                name="specialty"
+                control={control}
+                render={({ field }) => (
+                  <TextField
+                    select
+                    fullWidth
+                    label={t('hospitalBookings.slots.fields.specialty')}
+                    required
+                    disabled={!selectedHospital || profileLocked}
+                    error={Boolean(errors.specialty)}
+                    helperText={errors.specialty?.message}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    inputRef={field.ref}
+                    onChange={(e) => field.onChange(e.target.value)}
+                    slotProps={{ htmlInput: { 'data-testid': 'slot-specialty' } }}
+                  >
+                    {specialtyOptions.map((name) => (
+                      <MenuItem key={name} value={name}>
+                        {name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 fullWidth
                 label={t('hospitalBookings.slots.fields.fee')}
@@ -878,10 +933,11 @@ function DoctorBatchCreateDialog({
                 slotProps={{ htmlInput: { min: 0, step: 1 } }}
                 {...register('consultationFee', { valueAsNumber: true })}
               />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
+          </FormSectionRow>
+          <FormSectionRow title={t('uiBookings.slotForm.dayTitle')} hint={t('uiBookings.slotForm.dayHint')}>
               <TextField
                 fullWidth
+                sx={{ gridColumn: '1 / -1' }}
                 label={t('hospitalBookings.slots.fields.day')}
                 type="date"
                 required
@@ -890,9 +946,8 @@ function DoctorBatchCreateDialog({
                 slotProps={{ inputLabel: { shrink: true } }}
                 {...register('dayLocal')}
               />
-            </Grid>
             {windowFields.map((row, i) => (
-              <Grid key={row.id} size={{ xs: 12 }}>
+              <Box key={row.id}>
                 <Typography variant="subtitle2" sx={{ mb: 1 }}>
                   {t('hospitalBookings.slots.windowLabel', { n: i + 1 })}
                 </Typography>
@@ -929,14 +984,13 @@ function DoctorBatchCreateDialog({
                     </Button>
                   )}
                 </Stack>
-              </Grid>
+              </Box>
             ))}
-            <Grid size={{ xs: 12 }}>
               <Button variant="outlined" onClick={appendWindowRow}>
                 {t('hospitalBookings.slots.addWindow')}
               </Button>
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
+          </FormSectionRow>
+          <FormSectionRow title={t('uiBookings.slotForm.lengthTitle')} hint={t('uiBookings.slotForm.lengthHint')}>
               <TextField
                 fullWidth
                 label={t('hospitalBookings.slots.fields.appointmentMinutes')}
@@ -947,8 +1001,6 @@ function DoctorBatchCreateDialog({
                 slotProps={{ htmlInput: { min: 5, max: 480, step: 1 } }}
                 {...register('appointmentMinutes', { valueAsNumber: true })}
               />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 fullWidth
                 label={t('hospitalBookings.slots.fields.gapMinutes')}
@@ -959,8 +1011,6 @@ function DoctorBatchCreateDialog({
                 slotProps={{ htmlInput: { min: 0, step: 1 } }}
                 {...register('gapMinutes', { valueAsNumber: true })}
               />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 fullWidth
                 label={t('hospitalBookings.slots.fields.repeatWeeks')}
@@ -971,11 +1021,9 @@ function DoctorBatchCreateDialog({
                 slotProps={{ htmlInput: { min: 1, max: 8, step: 1 } }}
                 {...register('repeatWeeks', { valueAsNumber: true })}
               />
-            </Grid>
-            <Grid size={{ xs: 12 }}>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                {t('hospitalBookings.slots.previewTitle', { count: previewSlots.length })}
-              </Typography>
+          </FormSectionRow>
+          <FormSectionRow title={t('hospitalBookings.slots.previewTitle', { count: previewSlots.length })} hint={t('uiBookings.slotForm.previewHint')}>
+              <Box>
               {repeatWeeks > 1 && (
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                   {t('hospitalBookings.slots.repeatNote', { count: repeatWeeks })}
@@ -986,10 +1034,10 @@ function DoctorBatchCreateDialog({
                   {t('hospitalBookings.slots.previewEmpty')}
                 </Typography>
               ) : (
-                <Stack sx={{ gap: 0.5 }}>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                   {previewSlots.map((s) => (
-                    <Box key={s.startAtUtc}>
-                      <Typography variant="body2">
+                    <Box key={s.startAtUtc} sx={{ px: 1.25, py: 0.75, border: '1px solid', borderColor: slotErrors[s.startAtUtc] ? 'error.main' : 'divider', borderRadius: '6px', bgcolor: 'surface.sunk' }}>
+                      <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums', direction: 'ltr', unicodeBidi: 'isolate' }}>
                         {s.startLabel} - {s.endLabel}
                       </Typography>
                       {slotErrors[s.startAtUtc] && (
@@ -999,13 +1047,14 @@ function DoctorBatchCreateDialog({
                       )}
                     </Box>
                   ))}
-                </Stack>
+                </Box>
               )}
-            </Grid>
-          </Grid>
+              </Box>
+          </FormSectionRow>
         </Stack>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2 }}>
+      <DialogActions sx={{ px: 3, py: 1.75 }}>
+        <FormDialogNote>{t('uiCommon.requiredNote')}</FormDialogNote>
         <Button variant="outlined" onClick={handleClose} disabled={submitting}>
           {t('common.cancel')}
         </Button>
@@ -1605,7 +1654,13 @@ export function SlotsPage() {
           ) : undefined
         }
       />
-      <FilterBar direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: { sm: 'flex-start' } }}>
+      <FilterBar
+        direction={{ xs: 'column', sm: 'row' }}
+        sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: { sm: 'flex-start' } }}
+        onClear={resetFilters}
+        canClear={hasFilters}
+        clearLabel={t('hospitalBookings.slots.filters.reset')}
+      >
         {/* A Doctor has no hospital filter — the query stays pinned to
             his first tenant hospital by state (see the pin effect);
             a control he cannot change is clutter (Adel, 2026-12-09). */}
@@ -1734,9 +1789,6 @@ export function SlotsPage() {
           slotProps={{ inputLabel: { shrink: true } }}
           sx={{ minWidth: 180 }}
         />
-        <Button variant="outlined" size="small" onClick={resetFilters} disabled={!hasFilters}>
-          {t('hospitalBookings.slots.filters.reset')}
-        </Button>
       </FilterBar>
 
       {!listReady && scopedUnscoped && (

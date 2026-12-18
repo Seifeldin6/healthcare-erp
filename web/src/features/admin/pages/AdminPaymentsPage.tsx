@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
   Box,
@@ -5,7 +6,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   InputLabel,
   ListItemText,
@@ -364,7 +364,7 @@ function RecordTransactionDialog({
 
   return (
     <Dialog open onClose={close} fullWidth maxWidth="sm">
-      <DialogTitle>{t('tenant.payments.recordTransaction')}</DialogTitle>
+      <FormDialogHeader title={t('tenant.payments.recordTransaction')} onClose={close} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 0.5 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>

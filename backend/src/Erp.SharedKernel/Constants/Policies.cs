@@ -6,6 +6,7 @@ public static class Policies
     public const string PatientOnly = "PatientOnly";
     public const string PharmacistOnly = "PharmacistOnly";
     public const string ClinicalStaff = "ClinicalStaff";
+    public const string ConsultantStaff = "ConsultantStaff";
     public const string SuperAdmin = "SuperAdmin";
     public const string TenantAdmin = "TenantAdmin";
     public const string HospitalAdmin = "HospitalAdmin";

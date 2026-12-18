@@ -43,7 +43,7 @@ public class HerbsAndConsultantsTests
     }
 
     [Fact]
-    public async Task CreateHerb_IsSuperAdminOnly_AndAudited()
+    public async Task CreateHerb_IsConsultantStaffOnly_AndAudited()
     {
         var rootClient = _factory.CreateClient();
         var consultantLogin = await TestAuthHelper.LoginAsync(rootClient, "consultant@erp.local", "Password123!");
@@ -63,14 +63,14 @@ public class HerbsAndConsultantsTests
             StandardPreparationForms: "Infusion, Essential Oil",
             IsApprovedForPrescription: true);
 
-        // Clinicians cannot change the platform-wide catalog
-        foreach (var clinician in new[] { consultantClient, doctorClient })
+        // Only consultants and pharmacists add herbs; doctors and the platform admin cannot
+        foreach (var clinician in new[] { superAdminClient, doctorClient })
         {
             var denied = await clinician.PostAsJsonAsync("/api/consultations/herbs", newHerbRequest, TestAuthHelper.JsonOptions);
             Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         }
 
-        var response = await superAdminClient.PostAsJsonAsync(
+        var response = await consultantClient.PostAsJsonAsync(
             "/api/consultations/herbs",
             newHerbRequest,
             TestAuthHelper.JsonOptions);
@@ -88,7 +88,7 @@ public class HerbsAndConsultantsTests
 
         using var scope = _factory.Services.CreateScope();
         var coreDb = scope.ServiceProvider.GetRequiredService<Erp.Modules.Core.Data.CoreDbContext>();
-        Assert.True(await coreDb.AuditLogs.AsNoTracking().AnyAsync(a => a.EntityId == createdHerb.Id.ToString() && a.UserId == superAdminLogin.UserId));
+        Assert.True(await coreDb.AuditLogs.AsNoTracking().AnyAsync(a => a.EntityId == createdHerb.Id.ToString() && a.UserId == consultantLogin.UserId));
     }
 
     [Fact]

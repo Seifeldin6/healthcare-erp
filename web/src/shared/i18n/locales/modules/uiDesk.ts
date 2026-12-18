@@ -5,6 +5,14 @@
  */
 export const uiDeskLocale = {
   en: {
+    registerForm: {
+      subtitle: 'Open a file for a new patient at this organization.',
+      personTitle: 'Patient details',
+      personHint: 'The name, phone and birth date as on the ID.',
+      idHint: 'A national ID for Egyptians, a passport for foreigners.',
+      contactTitle: 'Contact and emergency',
+      contactHint: 'Optional — how to reach the patient or a relative.',
+    },
     actions: 'Actions',
     close: 'Close',
     noBranchTitle: 'No branch chosen for this session',
@@ -83,6 +91,14 @@ export const uiDeskLocale = {
     },
   },
   ar: {
+    registerForm: {
+      subtitle: 'افتح ملف لمريض جديد في المؤسسة.',
+      personTitle: 'بيانات المريض',
+      personHint: 'الاسم والتليفون وتاريخ الميلاد زي ما في البطاقة.',
+      idHint: 'الرقم القومي للمصريين، والباسبور للأجانب.',
+      contactTitle: 'التواصل والطوارئ',
+      contactHint: 'اختياري — إزاي نوصل للمريض أو حد من أهله.',
+    },
     actions: 'الإجراءات',
     close: 'إغلاق',
     noBranchTitle: 'لم يُحدَّد فرع لهذه الجلسة',

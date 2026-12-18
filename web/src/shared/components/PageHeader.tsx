@@ -68,7 +68,7 @@ export function PageHeader({ title, subtitle, actions, back, breadcrumbs, titleA
       sx={{
         position: 'relative',
         bgcolor: 'surface.faceplate',
-        borderBottom: '1px solid',
+        borderBottom: tabs ? 0 : '1px solid',
         borderColor: 'surface.faceplateLine',
         mx: tokens.pagePadXNegative,
         mt: `-${topPad}`,
@@ -146,9 +146,10 @@ export function PageHeader({ title, subtitle, actions, back, breadcrumbs, titleA
               component="h1"
               sx={{
                 fontFamily: fontStackArabic,
-                fontSize: 22,
-                fontWeight: 600,
-                lineHeight: 1.3,
+                fontSize: { xs: 22, md: 28 },
+                fontWeight: 800,
+                letterSpacing: '-0.01em',
+                lineHeight: 1.25,
                 color: 'text.primary',
                 textWrap: 'balance',
                 overflowWrap: 'anywhere',
@@ -159,7 +160,7 @@ export function PageHeader({ title, subtitle, actions, back, breadcrumbs, titleA
             {titleAdornment}
           </Stack>
           {subtitle && (
-            <Typography component="div" sx={{ fontSize: 13.5, lineHeight: 1.5, color: 'text.secondary', mt: '1px', maxWidth: 760 }}>
+            <Typography component="div" sx={{ fontSize: 13.5, lineHeight: 1.5, color: 'text.secondary', mt: '4px', maxWidth: 760 }}>
               {subtitle}
             </Typography>
           )}
@@ -179,7 +180,6 @@ export function PageHeader({ title, subtitle, actions, back, breadcrumbs, titleA
         <Box
           sx={{
             mt: hasMeta ? 0 : '10px',
-            marginInlineStart: '-12px',
             minWidth: 0,
             '& .MuiTabs-root': { minHeight: 42 },
             '& .MuiTab-root': { minHeight: 42 },

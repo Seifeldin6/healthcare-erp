@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState, type ReactNode } from 'react';
 import {
   Alert,
@@ -12,6 +13,7 @@ import {
   Stack,
   TextField,
   Typography,
+  MenuItem,
 } from '@mui/material';
 import { Link as RouterLink, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -812,7 +814,7 @@ function CancelBookingDialog({
 
   return (
     <Dialog open onClose={loading ? undefined : onClose} fullWidth maxWidth="sm" data-testid="cancel-booking-dialog">
-      <DialogTitle>{t('hospitalBookings.cancel.title')}</DialogTitle>
+      <FormDialogHeader title={t('hospitalBookings.cancel.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Typography
           variant="body2"
@@ -926,7 +928,7 @@ function RescheduleBookingDialog({
 
   return (
     <Dialog open onClose={loading ? undefined : onClose} fullWidth maxWidth="sm" data-testid="reschedule-booking-dialog">
-      <DialogTitle>{t('hospitalBookings.reschedule.title')}</DialogTitle>
+      <FormDialogHeader title={t('hospitalBookings.reschedule.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Stack sx={{ gap: 2, mt: 1 }}>
           {receptionBlocked && (
@@ -954,14 +956,14 @@ function RescheduleBookingDialog({
             label={t('hospitalBookings.reschedule.slot')}
             value={slotId}
             onChange={(e) => setSlotId(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true }, select: { native: true, inputProps: { 'data-testid': 'reschedule-slot' } } }}
+            slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true, inputProps: { 'data-testid': 'reschedule-slot' } } }}
             disabled={slots.isPending || receptionBlocked || permissionUnknown}
           >
-            <option value="">{t('hospitalBookings.reschedule.slotPlaceholder')}</option>
+            <MenuItem value="">{t('hospitalBookings.reschedule.slotPlaceholder')}</MenuItem>
             {slotList.map((s) => (
-              <option key={s.id} value={s.id}>
+              <MenuItem key={s.id} value={s.id}>
                 {`${s.doctorName} — ${formatDateTime(s.startAtUtc, language)}`}
-              </option>
+              </MenuItem>
             ))}
           </TextField>
           {slotList.length === 0 && !slots.isPending && (
@@ -1048,7 +1050,7 @@ function SwapBookingDialog({
 
   return (
     <Dialog open onClose={loading ? undefined : onClose} fullWidth maxWidth="sm" data-testid="swap-booking-dialog">
-      <DialogTitle>{t('hospitalBookings.swap.title')}</DialogTitle>
+      <FormDialogHeader title={t('hospitalBookings.swap.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Stack sx={{ gap: 2, mt: 1 }}>
           {receptionBlocked && (

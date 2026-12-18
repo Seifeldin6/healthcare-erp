@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   IconButton,
   InputLabel,
@@ -161,7 +161,7 @@ export function HerbalPrescriptionDialog({ open, loading, onClose, onConfirm }: 
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="md">
-      <DialogTitle>{t('consultation.prescription.title')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.prescription.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Alert severity="warning" variant="outlined" sx={{ mb: 2 }}>
           {t('consultation.prescription.confirmNote')}

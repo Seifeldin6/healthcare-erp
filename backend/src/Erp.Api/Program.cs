@@ -244,6 +244,10 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.PharmacistOnly, policy =>
         policy.RequireAuthenticatedUser().RequireRole(Roles.Pharmacist));
 
+    // Consultants and pharmacists: the platform's herb catalogue is theirs to extend.
+    options.AddPolicy(Policies.ConsultantStaff, policy =>
+        policy.RequireAuthenticatedUser().RequireRole(Roles.Consultant, Roles.Pharmacist));
+
     options.AddPolicy(Policies.ClinicalStaff, policy =>
         policy.RequireAuthenticatedUser().RequireRole(Roles.Consultant, Roles.Pharmacist, Roles.Doctor));
 

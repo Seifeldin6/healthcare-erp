@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
   Alert,
@@ -7,7 +8,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   FormControlLabel,
   FormLabel,
@@ -420,7 +420,7 @@ function ResolvePayoutDialog({ payout, onClose }: { payout: PayoutResponse; onCl
 
   return (
     <Dialog open onClose={resolve.isPending ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('adminPayouts.payouts.resolveTitle', { name: payout.consultantName })}</DialogTitle>
+      <FormDialogHeader title={t('adminPayouts.payouts.resolveTitle', { name: payout.consultantName })} onClose={resolve.isPending ? undefined : onClose} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="warning">{t('adminPayouts.payouts.resolveHint')}</Alert>

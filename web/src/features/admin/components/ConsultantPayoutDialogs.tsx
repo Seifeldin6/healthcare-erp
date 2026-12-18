@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
   Alert,
@@ -6,7 +7,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   Divider,
   MenuItem,
   Stack,
@@ -146,7 +146,7 @@ export function CommissionDialog({ consultant, onClose }: ConsultantDialogProps)
 
   return (
     <Dialog open onClose={save.isPending ? undefined : onClose} fullWidth maxWidth="md">
-      <DialogTitle>{t('adminPayouts.commission.title', { name: nameOf(consultant) })}</DialogTitle>
+      <FormDialogHeader title={t('adminPayouts.commission.title', { name: nameOf(consultant) })} onClose={save.isPending ? undefined : onClose} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {q.isPending ? (
@@ -243,7 +243,7 @@ export function PayoutHoldDialog({ consultant, onClose }: ConsultantDialogProps)
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('adminPayouts.hold.title', { name: nameOf(consultant) })}</DialogTitle>
+      <FormDialogHeader title={t('adminPayouts.hold.title', { name: nameOf(consultant) })} onClose={busy ? undefined : onClose} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('adminPayouts.hold.hint')}</Typography>
@@ -298,7 +298,7 @@ export function LedgerAdjustmentDialog({ consultant, onClose }: ConsultantDialog
 
   return (
     <Dialog open onClose={add.isPending ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('adminPayouts.adjustment.title', { name: nameOf(consultant) })}</DialogTitle>
+      <FormDialogHeader title={t('adminPayouts.adjustment.title', { name: nameOf(consultant) })} onClose={add.isPending ? undefined : onClose} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('adminPayouts.adjustment.hint')}</Typography>

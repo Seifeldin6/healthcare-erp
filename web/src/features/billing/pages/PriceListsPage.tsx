@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Stack, Switch,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, FormControlLabel, Grid, MenuItem, Stack, Switch,
   TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -171,7 +172,7 @@ function CreateDialog({ payers, payersLoading, payersError, branches, onClose, o
   const valid = name.trim().length > 0 && (kind === 'SelfPay' || Boolean(payerId));
   return (
     <Dialog open onClose={() => !create.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('billing.priceLists.create')}</DialogTitle>
+      <FormDialogHeader title={t('billing.priceLists.create')} onClose={() => !create.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required name="name" autoComplete="off" label={t('billing.common.name')} value={name} onChange={(e) => setName(e.target.value.slice(0, NAME_MAX))} slotProps={{ htmlInput: { dir: 'auto' } }} />
@@ -256,7 +257,7 @@ function QuoteDialog({ payers, branches, onOpenList, onClose }: {
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>{t('billing.priceLists.quote.title')}</DialogTitle>
+      <FormDialogHeader title={t('billing.priceLists.quote.title')} onClose={onClose} />
       <DialogContent>
         <Typography sx={{ fontSize: 13.5, color: 'text.secondary', mb: 2 }}>{t('billing.priceLists.quote.intro')}</Typography>
         <Grid container spacing={2}>

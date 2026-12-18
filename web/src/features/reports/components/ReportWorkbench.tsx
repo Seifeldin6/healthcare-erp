@@ -1,3 +1,5 @@
+import { localizeCatalog, localizeRun } from '../reportCatalogAr';
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -200,7 +202,8 @@ export function ReportWorkbench({ fixedReportKey }: { fixedReportKey?: string })
   // `ValidateSharing`: only callers with a tenant may share (a SuperAdmin has none).
   const canShare = profile ? Boolean(profile.tenantId) : role !== 'SuperAdmin';
 
-  const catalog = useQuery({ queryKey: reportKeys.catalog, queryFn: reportsApi.catalog, staleTime: 5 * 60_000 });
+  const { i18n: catalogI18n } = useTranslation();
+  const catalog = useQuery({ queryKey: reportKeys.catalog, queryFn: reportsApi.catalog, staleTime: 5 * 60_000, select: (d) => localizeCatalog(d, catalogI18n.language) });
   const reports = catalog.data?.reports ?? [];
   const timeZone = catalog.data?.timeZone ?? 'Africa/Cairo';
   const url = useUrlFilters({ report: '', panel: 'exports' });
@@ -250,6 +253,7 @@ export function ReportWorkbench({ fixedReportKey }: { fixedReportKey?: string })
   const run = useQuery({
     queryKey: applied ? reportKeys.run(applied.key, applied.query, page) : ['reports', 'idle'],
     queryFn: () => reportsApi.run(applied!.key, applied!.query, page),
+    select: (d) => localizeRun(d, catalogI18n.language),
     enabled: applied !== null,
     placeholderData: keepPreviousData,
   });
@@ -398,6 +402,11 @@ export function ReportWorkbench({ fixedReportKey }: { fixedReportKey?: string })
                 value={draft.measures}
                 onChange={(measures) => setDraft({ ...draft, measures })}
               />
+            </Grid>
+            <Grid size={12}>
+              <Typography component="h3" sx={{ fontSize: 13, fontWeight: 700, color: 'text.secondary', pt: 1.5, borderTop: 1, borderColor: 'divider' }}>
+                {t('reports2.filtersAndSort')}
+              </Typography>
             </Grid>
             {def.filters.map((f) => (
               <Grid key={f.key} size={{ xs: 12, sm: 6, md: 3 }}>
@@ -1089,7 +1098,7 @@ function SaveButton({
         {t('reports2.save')}
       </Button>
       <Dialog open={open} onClose={() => !save.isPending && setOpen(false)} fullWidth maxWidth="xs">
-        <DialogTitle>{t('reports2.save')}</DialogTitle>
+        <FormDialogHeader title={t('reports2.save')} onClose={() => !save.isPending && setOpen(false)} />
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <TextField
@@ -1157,7 +1166,7 @@ function SavedMetaDialog({
   });
   return (
     <Dialog open onClose={() => !update.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('reportsExtra.saved.renameTitle')}</DialogTitle>
+      <FormDialogHeader title={t('reportsExtra.saved.renameTitle')} onClose={() => !update.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField
@@ -1780,7 +1789,7 @@ function ScheduleDialog({
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{isEdit ? t('reportsExtra.schedules.edit') : t('reportsExtra.schedules.add')}</DialogTitle>
+      <FormDialogHeader title={isEdit ? t('reportsExtra.schedules.edit') : t('reportsExtra.schedules.add')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {isEdit ? (

@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import PictureAsPdfOutlined from '@mui/icons-material/PictureAsPdfOutlined';
 import PointOfSaleOutlined from '@mui/icons-material/PointOfSaleOutlined';
@@ -195,7 +196,7 @@ function OpenDialog({ branchId, onClose }: { branchId: string; onClose: () => vo
   });
   return (
     <Dialog open onClose={() => !open.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('frontDesk.cash.open')}</DialogTitle>
+      <FormDialogHeader title={t('frontDesk.cash.open')} onClose={() => !open.isPending && onClose()} />
       <DialogContent>
         <TextField sx={{ mt: 1 }} fullWidth type="number" name="openingBalance" label={t('frontDesk.cash.openingBalance')} value={amount}
           onChange={(e) => setAmount(e.target.value)} error={!valid} helperText={!valid ? t('uiDesk.cash.amountInvalid') : t('uiDesk.cash.openingHint')}
@@ -224,7 +225,7 @@ function CloseDialog({ report, onClose }: { report: CashDrawerShiftReport; onClo
   });
   return (
     <Dialog open onClose={() => !close.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('frontDesk.cash.close')}</DialogTitle>
+      <FormDialogHeader title={t('frontDesk.cash.close')} onClose={() => !close.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', py: 1, borderBottom: 1, borderColor: 'divider' }}>
@@ -339,7 +340,7 @@ function ShiftDialog({ shiftId, onClose }: { shiftId: string; onClose: () => voi
   const q = useQuery({ queryKey: frontDeskKeys.shift(shiftId), queryFn: () => frontDeskApi.getShift(shiftId) });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>{t('frontDesk.cash.title')}</DialogTitle>
+      <FormDialogHeader title={t('frontDesk.cash.title')} onClose={onClose} />
       <DialogContent>
         {q.isPending ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => void q.refetch()} /> : (
           <>

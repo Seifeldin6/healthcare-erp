@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel,
   Grid, IconButton, MenuItem, Stack, Tab, Tabs, TextField, Tooltip, Typography,
 } from '@mui/material';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
@@ -337,7 +338,7 @@ function AddMemberDialog({ admission: a, onClose }: { admission: AdmissionRespon
   });
   return (
     <Dialog open onClose={() => !add.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('inpatient.detail.addMember')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.detail.addMember')} onClose={() => !add.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField select label={t('inpatient.detail.memberRole')} value={role} onChange={(e) => { setRole(e.target.value as 'Consulting' | 'PrimaryNurse'); setUserId(''); }}
@@ -374,7 +375,7 @@ function TransferDialog({ admission: a, onClose }: { admission: AdmissionRespons
   const mismatch = move.error instanceof ApiError && move.error.code === 'WARD_GENDER_MISMATCH';
   return (
     <Dialog open onClose={() => !move.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('inpatient.detail.transferTitle')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.detail.transferTitle')} onClose={() => !move.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField select required label={t('inpatient.detail.toBed')} value={bed} onChange={(e) => setBed(e.target.value)}
@@ -406,7 +407,7 @@ function AttendingDialog({ admission: a, onClose }: { admission: AdmissionRespon
   });
   return (
     <Dialog open onClose={() => !change.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('inpatient.detail.changeAttending')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.detail.changeAttending')} onClose={() => !change.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField select required label={t('inpatient.detail.newAttending')} value={doctorId} onChange={(e) => setDoctorId(e.target.value)} disabled={doctors.isLoading}>
@@ -442,7 +443,7 @@ function DischargeDialog({ admission: a, onClose }: { admission: AdmissionRespon
   });
   return (
     <Dialog open onClose={() => !run.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('inpatient.detail.dischargeTitle')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.detail.dischargeTitle')} onClose={() => !run.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {!ordered && <Alert severity="info">{t('inpatient.detail.dischargeHint')}</Alert>}

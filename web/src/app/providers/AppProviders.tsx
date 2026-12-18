@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { CssBaseline, ThemeProvider } from '@mui/material';
+import { CssBaseline, ThemeProvider, createTheme } from '@mui/material';
 import createCache from '@emotion/cache';
 import { CacheProvider } from '@emotion/react';
 import { prefixer } from 'stylis';
@@ -20,7 +20,18 @@ const cacheRtl = createCache({ key: 'merp-rtl', stylisPlugins: [prefixer, rtlPlu
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const { direction, language, mode } = useUiStore();
-  const theme = useMemo(() => createAppTheme(mode, direction), [mode, direction]);
+  const theme = useMemo(() => {
+    const base = createAppTheme(mode, direction);
+    if (direction !== 'rtl') return base;
+    // Built-in MUI texts (Autocomplete's "No options", "Loading…") in Arabic.
+    return createTheme(base, {
+      components: {
+        MuiAutocomplete: {
+          defaultProps: { noOptionsText: 'لا توجد نتائج', loadingText: 'جارٍ التحميل…', clearText: 'مسح', openText: 'فتح', closeText: 'إغلاق' },
+        },
+      },
+    });
+  }, [mode, direction]);
 
   useEffect(() => {
     document.documentElement.dir = direction;

@@ -1,5 +1,6 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Grid, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, Grid, Stack, TextField, Typography } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useTranslation } from 'react-i18next';
 import { DataTable, type Column } from '@/shared/components/DataTable';
@@ -84,7 +85,7 @@ function AddTaskDialog({ admissionId, onClose }: { admissionId: string; onClose:
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('inpatient.tasks.add')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.tasks.add')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={12}><TextField fullWidth required label={t('inpatient.tasks.title')} value={title} onChange={(e) => setTitle(e.target.value.slice(0, 256))} /></Grid>

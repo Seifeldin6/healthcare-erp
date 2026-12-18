@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +11,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   FormHelperText,
   Grid,
@@ -149,7 +149,7 @@ export function CreateUserDialog({ open, tenants, onClose, onCreated }: CreateUs
 
   return (
     <Dialog open={open} onClose={create.isPending ? undefined : handleClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('admin.users.create')}</DialogTitle>
+      <FormDialogHeader title={t('admin.users.create')} onClose={create.isPending ? undefined : handleClose} />
       {created ? (
         <>
           <DialogContent>

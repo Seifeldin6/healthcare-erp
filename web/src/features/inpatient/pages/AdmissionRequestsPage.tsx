@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState, type ReactNode } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, Grid, IconButton, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, Drawer, Grid, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import CloseOutlined from '@mui/icons-material/CloseOutlined';
@@ -377,7 +378,7 @@ function CreateRequestDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onClose={() => !create.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('inpatient.requests.create')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.requests.create')} onClose={() => !create.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={12}><PatientPicker value={patient} onChange={setPatient} required /></Grid>

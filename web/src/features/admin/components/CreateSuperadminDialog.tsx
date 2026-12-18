@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   Grid,
   Stack,
   TextField,
@@ -102,7 +102,7 @@ export function CreateSuperadminDialog({ open, onClose, onCreated }: CreateSuper
 
   return (
     <Dialog open={open} onClose={create.isPending ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('admin.superadmins.create')}</DialogTitle>
+      <FormDialogHeader title={t('admin.superadmins.create')} onClose={create.isPending ? undefined : onClose} />
       <DialogContent>
         <form
           id="create-superadmin-form"

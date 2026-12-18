@@ -48,16 +48,15 @@ export function AdminDashboardPage() {
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(3, minmax(0,1fr))' },
-              borderTop: '1px solid',
-              borderBottom: '1px solid',
-              borderColor: 'divider',
-              '& > section': { py: 2, px: { md: 3 } },
-              '& > section:first-of-type': { paddingInlineStart: { md: 0 } },
-              '& > section:last-of-type': { paddingInlineEnd: { md: 0 } },
-              '& > section + section': {
-                borderTop: { xs: '1px solid', md: 'none' },
-                borderInlineStart: { md: '1px solid' },
+              gap: 2.5,
+              // Each group is its own card.
+              '& > section': {
+                p: 2.5,
+                bgcolor: 'background.paper',
+                border: 1,
                 borderColor: 'divider',
+                borderRadius: '8px',
+                boxShadow: '0 1px 2px rgba(16,24,40,0.04)',
               },
             }}
           >

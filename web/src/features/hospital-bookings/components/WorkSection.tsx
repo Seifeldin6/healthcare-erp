@@ -24,21 +24,22 @@ export function WorkSection({
 }) {
   const headingId = useId();
   return (
-    <Box component="section" aria-labelledby={headingId} data-testid={testId} sx={[{ minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+    <Box component="section" aria-labelledby={headingId} data-testid={testId} sx={[{ minWidth: 0, border: '1px solid', borderColor: 'divider', borderRadius: '4px', bgcolor: 'background.paper', boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)', overflow: 'hidden', '& .dt-card': { border: 0, borderRadius: 0, boxShadow: 'none' } }, ...(Array.isArray(sx) ? sx : [sx])]}>
       <Stack
         direction="row"
         sx={{
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 1.5,
-          pb: 1,
-          mb: 1,
+          px: 2,
+          py: 1.25,
+          minHeight: 52,
           borderBottom: '1px solid',
           borderColor: 'divider',
         }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography id={headingId} component="h2" variant="h6" sx={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>
+          <Typography id={headingId} component="h2" variant="h6" sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.4 }}>
             {title}
           </Typography>
           {subtitle && (
@@ -49,7 +50,7 @@ export function WorkSection({
         </Box>
         {action && <Box sx={{ flexShrink: 0 }}>{action}</Box>}
       </Stack>
-      {children}
+      <Box sx={{ px: 2, py: 0.5, '&:has(> .dt-card:only-child)': { p: 0 } }}>{children}</Box>
     </Box>
   );
 }

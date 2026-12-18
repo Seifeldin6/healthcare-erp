@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, Grid, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, Grid, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -205,7 +206,7 @@ function HandoverDialog({ id, patients, nameOf, onClose }: { id: string; patient
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>{t('inpatient.handover.title')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.handover.title')} onClose={onClose} />
       <DialogContent>
         {q.isPending ? <LoadingState /> : q.isError || !h ? <ErrorState onRetry={() => void q.refetch()} /> : (
           <Stack spacing={1.5}>

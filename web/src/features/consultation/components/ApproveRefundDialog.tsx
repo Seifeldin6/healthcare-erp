@@ -1,10 +1,10 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useState } from 'react';
 import {
   Button,
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
   Typography,
 } from '@mui/material';
@@ -50,7 +50,7 @@ export function ApproveRefundDialog({
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('consultation.payments.approveTitle')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.payments.approveTitle')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
           {t('consultation.payments.approveBody', { amount })}

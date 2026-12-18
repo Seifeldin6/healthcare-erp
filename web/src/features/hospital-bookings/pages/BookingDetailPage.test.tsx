@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { menuOption, pickOption } from '@/test/muiSelect';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider } from 'react-i18next';
@@ -306,7 +307,7 @@ describe('BookingDetailPage', () => {
     expect(mockApiFetch).not.toHaveBeenCalledWith(`/hospital-bookings/bookings/${BOOKING_ID}/no-show`, expect.anything());
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'عدم حضور' }));
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(`/hospital-bookings/bookings/${BOOKING_ID}/no-show`, expect.anything()),
     );
   });
@@ -331,7 +332,7 @@ describe('BookingDetailPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('booking-check-in'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/bookings/${BOOKING_ID}/check-in`,
         expect.objectContaining({ method: 'POST' }),
@@ -359,7 +360,7 @@ describe('BookingDetailPage', () => {
     await user.type(screen.getByTestId('cancel-booking-reason'), 'Patient asked to cancel');
     await user.click(screen.getByTestId('cancel-booking-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/bookings/${BOOKING_ID}/cancel`,
         expect.objectContaining({
@@ -380,7 +381,7 @@ describe('BookingDetailPage', () => {
     expect(screen.getByTestId('reschedule-booking-dialog')).toBeTruthy();
 
     // Same-doctor + same-department targets only (A1).
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({
@@ -392,16 +393,16 @@ describe('BookingDetailPage', () => {
         }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('reschedule-slot').querySelector(`option[value="${NEW_SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('reschedule-slot'), `${NEW_SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('reschedule-slot'), NEW_SLOT_ID);
+    await pickOption(user, screen.getByTestId('reschedule-slot'), NEW_SLOT_ID);
     await user.type(screen.getByTestId('reschedule-reason'), 'Doctor running late');
     await user.click(screen.getByTestId('reschedule-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/bookings/${BOOKING_ID}/reschedule`,
         expect.objectContaining({
@@ -441,7 +442,7 @@ describe('BookingDetailPage', () => {
     await user.type(screen.getByTestId('swap-reason'), 'Patients agreed to swap times');
     await user.click(screen.getByTestId('swap-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/swap',
         expect.objectContaining({
@@ -478,7 +479,7 @@ describe('BookingDetailPage', () => {
     expect(screen.getByText(deskOpsLocale.ar.refund.title)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: deskOpsLocale.ar.refund.confirm }));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/bookings/${BOOKING_ID}/desk-refund`,
         expect.objectContaining({ method: 'POST' }),
@@ -528,7 +529,7 @@ describe('BookingDetailPage', () => {
     expect((screen.getByTestId('approval-code-input') as HTMLInputElement).value).toBe('123456');
     await user.click(screen.getByRole('button', { name: deskOpsLocale.ar.refund.confirm }));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/bookings/${BOOKING_ID}/desk-refund`,
         expect.objectContaining({ method: 'POST', body: { approvalCode: '123456' } }),
@@ -555,7 +556,7 @@ describe('BookingDetailPage', () => {
     await user.click(screen.getByTestId('booking-desk-refund'));
     expect(screen.queryByTestId('approval-code-input')).toBeNull();
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByTestId('approval-code-input')).toBeNull());
+    await waitFor(async () => expect(screen.queryByTestId('approval-code-input')).toBeNull());
     await user.click(screen.getByTestId('booking-issue-refund-code'));
     await user.click(screen.getByRole('button', { name: refundCodesLocale.ar.issue.confirm }));
 
@@ -592,13 +593,13 @@ describe('BookingDetailPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('booking-receipt'));
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/bookings/${BOOKING_ID}/receipt.pdf`,
         expect.objectContaining({ responseType: 'blob' }),
       ),
     );
-    await waitFor(() => expect(vi.mocked(saveBlob)).toHaveBeenCalledWith(expect.any(Blob), 'receipt-HB-20261209-A1B2C3D4.pdf'));
+    await waitFor(async () => expect(vi.mocked(saveBlob)).toHaveBeenCalledWith(expect.any(Blob), 'receipt-HB-20261209-A1B2C3D4.pdf'));
   });
 
   it('no receipt is offered while the payment is Pending (backend RECEIPT_NOT_AVAILABLE)', async () => {

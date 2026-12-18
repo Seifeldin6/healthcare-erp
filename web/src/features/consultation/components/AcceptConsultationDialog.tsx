@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +10,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
   Typography,
 } from '@mui/material';
@@ -69,7 +69,7 @@ export function AcceptConsultationDialog({
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="xs">
-      <DialogTitle>{t('consultation.accept.title')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.accept.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Typography variant="body2" sx={{ mb: 2, color: 'text.secondary' }}>
           {t('consultation.accept.currentFee', { amount: formatFee(agreedFeeAmount, language) })}

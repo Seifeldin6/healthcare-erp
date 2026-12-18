@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Stack, Switch, Tab, Tabs, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, FormControlLabel, Grid, MenuItem, Stack, Switch, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -269,7 +270,7 @@ function CreateServiceDialog({ doctors, departments, lookupFailed, onClose }: {
 
   return (
     <Dialog open onClose={() => !create.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('billing.catalog.add')}</DialogTitle>
+      <FormDialogHeader title={t('billing.catalog.add')} onClose={() => !create.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={{ xs: 12, sm: 6 }}>
@@ -356,7 +357,7 @@ function EditServiceDialog({ service, qualifiers, onClose }: { service: Billable
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('billing.catalog.editTitle')}</DialogTitle>
+      <FormDialogHeader title={t('billing.catalog.editTitle')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={{ xs: 12 }}>
@@ -489,7 +490,7 @@ function PayerDialog({ payer, onClose }: { payer: PayerResponse | null; onClose:
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{payer ? t('billing.payers.editTitle') : t('billing.payers.add')}</DialogTitle>
+      <FormDialogHeader title={payer ? t('billing.payers.editTitle') : t('billing.payers.add')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('billing.common.name')} value={name} onChange={(e) => setName(e.target.value.slice(0, MAX_NAME))}

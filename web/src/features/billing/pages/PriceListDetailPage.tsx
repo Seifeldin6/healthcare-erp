@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, Stack, TextField, Tooltip, Typography,
@@ -321,7 +322,7 @@ function SetPriceDialog({ listId, target, currency, onClose }: { listId: string;
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('billing.priceLists.setPrice')}</DialogTitle>
+      <FormDialogHeader title={t('billing.priceLists.setPrice')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Box>

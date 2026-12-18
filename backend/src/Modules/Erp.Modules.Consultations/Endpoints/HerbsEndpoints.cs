@@ -35,7 +35,7 @@ public static class HerbsEndpoints
 
         // The herbs catalog is platform-wide prescription reference data: only the platform owner adds entries.
         group.MapPost("/", CreateHerb)
-            .RequireAuthorization(Policies.SuperAdmin)
+            .RequireAuthorization(Policies.ConsultantStaff)
             .WithName("CreateHerb")
             .Produces<HerbResponse>(StatusCodes.Status201Created)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)

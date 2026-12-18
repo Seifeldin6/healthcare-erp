@@ -5,6 +5,10 @@
 export const uiCommonLocale = {
   en: {
     back: 'Back',
+    requiredNote: 'Fields marked * are required.',
+    export: 'Export',
+    rowsShown_one: '{{count}} record',
+    rowsShown_other: '{{count}} records',
     breadcrumb: 'Breadcrumb',
     pagination: 'Pages',
     clearFilters: 'Clear filters',
@@ -14,6 +18,14 @@ export const uiCommonLocale = {
     noValue: 'No reading',
   },
   ar: {
+    requiredNote: 'الحقول اللي عليها * إجبارية.',
+    export: 'تصدير',
+    rowsShown_zero: 'لا توجد سجلات',
+    rowsShown_one: 'سجل واحد',
+    rowsShown_two: 'سجلان',
+    rowsShown_few: '{{count}} سجلات',
+    rowsShown_many: '{{count}} سجلًا',
+    rowsShown_other: '{{count}} سجل',
     back: 'رجوع',
     breadcrumb: 'مسار التنقل',
     pagination: 'الصفحات',

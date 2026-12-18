@@ -140,8 +140,8 @@ function StatusById({ ownId, lastResult, onAsk }: { ownId: string | null; lastRe
             slotProps={{ htmlInput: { dir: 'ltr', spellCheck: false, autoComplete: 'off' } }}
             sx={{ minWidth: { sm: 380 } }}
           />
-          <Button variant="outlined" disabled={!valid} onClick={() => onAsk(id, null, true)}>{t('ownerConsole.users.activate')}</Button>
-          <Button variant="outlined" color="error" disabled={!valid || isSelf} onClick={() => onAsk(id, null, false)}>
+          <Button variant="outlined" disabled={!valid} onClick={() => onAsk(id, null, true)} sx={{ mt: { sm: '24px !important' }, height: 40 }}>{t('ownerConsole.users.activate')}</Button>
+          <Button variant="outlined" color="error" disabled={!valid || isSelf} onClick={() => onAsk(id, null, false)} sx={{ mt: { sm: '24px !important' }, height: 40 }}>
             {t('ownerConsole.users.deactivate')}
           </Button>
         </Stack>

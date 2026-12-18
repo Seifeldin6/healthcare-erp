@@ -40,15 +40,15 @@ describe('createAppTheme', () => {
     expect(theme.typography.overline.textTransform).toBe('none');
   });
 
-  it('uses the approved light tokens', () => {
+  it('uses the approved light tokens (reference redesign 2026-12-16)', () => {
     const t = createAppTheme('light', 'rtl');
-    expect(t.palette.primary.main).toBe('#0B5CAD');
+    expect(t.palette.primary.main).toBe('#0B1F4B');
     expect(t.palette.background.default).toBe('#FFFFFF');
-    expect(t.palette.text.primary).toBe('#18222F');
-    expect(t.palette.divider).toBe('#DCE2E9');
-    expect(t.palette.surface.faceplate).toBe('#EBF2FA');
-    expect(t.palette.surface.sunk).toBe('#F6F8FB');
-    expect(t.palette.error.main).toBe('#BC2430');
+    expect(t.palette.text.primary).toBe('#101828');
+    expect(t.palette.divider).toBe('#EAECF0');
+    expect(t.palette.surface.faceplate).toBe('#FFFFFF');
+    expect(t.palette.surface.sunk).toBe('#F9FAFB');
+    expect(t.palette.error.main).toBe('#B42318');
   });
 
   it('uses the approved eye-comfort blue tokens for dark mode (never black, never pure white text)', () => {
@@ -76,7 +76,7 @@ describe('createAppTheme', () => {
   });
 
   it('keeps the legacy token names for existing imports', () => {
-    expect(tokens.sidebarWidth).toBe(240);
+    expect(tokens.sidebarWidth).toBe(264);
     expect(tokens.topBarHeight).toBe(56);
     expect(tokens.pagePadX).toEqual({ xs: '16px', md: '28px' });
     expect(typeof tokens.teal).toBe('string');

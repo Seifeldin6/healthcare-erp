@@ -621,15 +621,6 @@ export const routeRegistry: readonly AppRouteDef[] = [
     section: 'platform',
   },
   {
-    id: 'admin-herbs',
-    path: 'admin/herbs',
-    labelKey: 'herbsCatalog',
-    icon: <SpaOutlined />,
-    access: { roles: SUPERADMIN_ROLES },
-    component: HerbsPage,
-    section: 'platform',
-  },
-  {
     id: 'admin-legal-documents',
     path: 'admin/legal-documents',
     labelKey: 'legalDocuments',

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Box, Typography } from '@mui/material';
+import { Box } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthStore } from '@/app/store/authStore';
 import { directoryApi, hospitalBookingsKeys } from '@/features/hospital-bookings/api/directoryApi';
@@ -13,28 +13,7 @@ import { billingApi, billingKeys, type PayerResponse } from '../api/billingApi';
  * with an optional note and actions, and a hairline rule above every
  * section after the first. No card, no shadow.
  */
-export function Section({ id, title, note, actions, children }: {
-  id?: string; title: ReactNode; note?: ReactNode; actions?: ReactNode; children: ReactNode;
-}) {
-  const headingId = id ? `${id}-heading` : undefined;
-  return (
-    <Box
-      component="section"
-      id={id}
-      aria-labelledby={headingId}
-      sx={{ minWidth: 0, '& + section': { mt: '20px', pt: '16px', borderTop: 1, borderColor: 'divider' } }}
-    >
-      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 1.25, rowGap: 0.5, minHeight: 36, mb: 1.5 }}>
-        <Typography id={headingId} component="h2" sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.4, color: 'text.primary', textWrap: 'balance' }}>
-          {title}
-        </Typography>
-        {note && <Typography component="span" sx={{ fontSize: 12.5, color: 'text.secondary', lineHeight: 1.4 }}>{note}</Typography>}
-        {actions && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', marginInlineStart: 'auto' }}>{actions}</Box>}
-      </Box>
-      {children}
-    </Box>
-  );
-}
+export { PageSection as Section } from '@/shared/components/PageSection';
 
 /** A service / payer code: Archivo tabular figures, LTR-isolated, no monospace and no letter-spacing. */
 export function Code({ children, strong }: { children: ReactNode; strong?: boolean }) {

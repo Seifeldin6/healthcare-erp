@@ -18,7 +18,8 @@ import { formatFee } from '@/shared/utils/format';
 import { numericSx, readoutSx, tokens } from '@/shared/theme/theme';
 import { useDashboard } from '../hooks/useDashboard';
 import { ConsultationRow } from '../components/ConsultationRow';
-import { SectionCard, SectionHeading } from '../components/detailUi';
+import { SectionCard } from '../components/detailUi';
+import { PageSection } from '@/shared/components/PageSection';
 
 /**
  * Pharmacist dashboard — the console home at /app (Step 8, replaces the
@@ -120,8 +121,9 @@ export function DashboardPage() {
             sx={{
               display: 'grid',
               gridTemplateColumns: { xs: '1fr', md: 'repeat(2, minmax(0, 1fr))' },
-              columnGap: 4,
-              rowGap: tokens.sectionGap,
+              gap: 2.5,
+              // Two cards side by side: same top, same height.
+              '& > section': { mt: '0 !important' },
             }}
           >
             <SectionCard title={t('consultation.availability.title')}>
@@ -158,15 +160,14 @@ export function DashboardPage() {
             </SectionCard>
           </Box>
 
-          <Box component="section">
-            <SectionHeading
-              title={t('consultation.dashboard.recentCases')}
-              action={
-                <MuiLink component={RouterLink} to="/app/consultations" variant="body2" sx={{ fontWeight: 600 }}>
-                  {t('consultation.dashboard.viewAll')}
-                </MuiLink>
-              }
-            />
+          <PageSection
+            title={t('consultation.dashboard.recentCases')}
+            actions={
+              <MuiLink component={RouterLink} to="/app/consultations" variant="body2" sx={{ fontWeight: 600 }}>
+                {t('consultation.dashboard.viewAll')}
+              </MuiLink>
+            }
+          >
             {cases.length === 0 && (
               <EmptyState
                 title={t('consultation.dashboard.noRecentCases')}
@@ -197,7 +198,7 @@ export function DashboardPage() {
                 ))}
               </Box>
             )}
-          </Box>
+          </PageSection>
         </Stack>
       )}
     </>

@@ -7,7 +7,8 @@ import { DataTable, type Column } from '@/shared/components/DataTable';
 import { Pager } from '@/shared/components/Pager';
 import { StatusBadge, type IndicatorShape } from '@/shared/components/StatusBadge';
 import { FilterBar } from '@/shared/components/FilterBar';
-import { FilterChip } from '@/shared/components/FilterChip';
+import { FilterSelect } from '@/shared/components/FilterSelect';
+import FlagOutlined from '@mui/icons-material/FlagOutlined';
 import { Readout, ReadoutStrip } from '@/shared/components/Readout';
 import { useUrlFilters } from '@/shared/components/useUrlFilters';
 import type { StatusTone } from '@/shared/types/common';
@@ -66,16 +67,21 @@ export function WaitlistPage() {
       <PageHeader title={t('frontDesk.waitlist.title')} subtitle={t('frontDesk.waitlist.subtitle')} />
       {!ctx.branchId ? <NoBranchState /> : (
         <>
-          <FilterBar direction="row" sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: 'flex-start' }} onClear={f.clear} canClear={filtered}>
-            <Stack direction="row" role="group" aria-label={t('frontDesk.common.status')} sx={{ gap: 1, flexWrap: 'wrap' }}>
-              <FilterChip label={t('frontDesk.waitlist.defaultFilter')} selected={!status} onClick={() => f.setFilter('status', '')} />
-              {WAITLIST_STATUSES.map((s) => (
-                <FilterChip key={s} label={t(`frontDesk.waitlist.${s}`)} indicator={WAITLIST_SHAPE[s]} tone={WAITLIST_TONE[s]}
-                  selected={status === s} onClick={() => f.setFilter('status', s)} />
-              ))}
-            </Stack>
+          <FilterBar direction="row" sx={{ gap: 1.5, flexWrap: 'wrap', alignItems: 'flex-end' }} onClear={f.clear} canClear={filtered}>
+            <FilterSelect
+              label={t('frontDesk.common.status')}
+              value={status}
+              allValue=""
+              icon={<FlagOutlined fontSize="small" />}
+              testId="waitlist-status"
+              onChange={(v) => f.setFilter('status', v)}
+              options={[
+                { value: '' as const, label: t('frontDesk.waitlist.defaultFilter') },
+                ...WAITLIST_STATUSES.map((s) => ({ value: s, label: t(`frontDesk.waitlist.${s}`), tone: WAITLIST_TONE[s], shape: WAITLIST_SHAPE[s] })),
+              ]}
+            />
             {ctx.isDoctor ? (
-              <Typography sx={{ fontSize: 12.5, color: 'text.secondary', alignSelf: 'center' }}>{t('frontDesk.waitlist.doctorOwn')}</Typography>
+              <Typography sx={{ fontSize: 12.5, color: 'text.secondary', alignSelf: 'center', order: 9 }}>{t('frontDesk.waitlist.doctorOwn')}</Typography>
             ) : (
               <DoctorFilter value={f.filters.doctor} onChange={(v) => f.setFilter('doctor', v)} />
             )}

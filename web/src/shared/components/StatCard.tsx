@@ -27,12 +27,12 @@ interface StatCardProps {
 export function StatCard({ icon, label, value, hint, tone = 'primary', to, testId }: StatCardProps) {
   const numeric = typeof value === 'number';
   const content = (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: '100%', width: '100%', minHeight: 96, py: 1.25, paddingInline: '16px 8px', textAlign: 'start' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, height: '100%', width: '100%', minHeight: 104, py: 1.75, px: 2, textAlign: 'start' }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
         <Box aria-hidden sx={{ display: 'grid', flexShrink: 0, color: tone === 'secondary' ? 'text.secondary' : `${tone}.main`, '& svg': { fontSize: 18 } }}>
           {icon}
         </Box>
-        <Typography component="span" sx={{ fontSize: 12.5, lineHeight: 1.4, color: 'text.secondary', minWidth: 0 }}>
+        <Typography component="span" sx={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '0.02em', textTransform: 'uppercase', lineHeight: 1.4, color: 'text.secondary', minWidth: 0 }}>
           {label}
         </Typography>
       </Box>
@@ -41,7 +41,9 @@ export function StatCard({ icon, label, value, hint, tone = 'primary', to, testI
           component="p"
           sx={{
             ...readoutSx,
-            fontSize: numeric ? tokens.readoutSize.lg : tokens.readoutSize.sm,
+            fontWeight: 800,
+            fontStretch: '100%',
+            fontSize: numeric ? 28 : tokens.readoutSize.sm,
             color: tone === 'error' ? 'error.main' : 'text.primary',
             overflowWrap: 'anywhere',
           }}
@@ -49,7 +51,7 @@ export function StatCard({ icon, label, value, hint, tone = 'primary', to, testI
           {value}
         </Typography>
         {hint && (
-          <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mt: '2px' }}>
+          <Typography variant="caption" component="p" sx={{ color: 'text.disabled', fontSize: 11.5, mt: '4px' }}>
             {hint}
           </Typography>
         )}
@@ -60,7 +62,7 @@ export function StatCard({ icon, label, value, hint, tone = 'primary', to, testI
   return (
     <Box
       data-testid={testId}
-      sx={{ height: '100%', display: 'flex', borderInlineStart: '1px solid', borderColor: 'divider', minWidth: 0 }}
+      sx={{ height: '100%', display: 'flex', border: '1px solid', borderColor: 'divider', borderRadius: '4px', bgcolor: 'background.paper', boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)', minWidth: 0 }}
     >
       {to ? (
         <ButtonBase

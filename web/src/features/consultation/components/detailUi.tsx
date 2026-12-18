@@ -1,3 +1,4 @@
+import { PageSection } from '@/shared/components/PageSection';
 import type { ReactNode } from 'react';
 import { Box, Stack, Typography } from '@mui/material';
 import { numericSx, tokens } from '@/shared/theme/theme';
@@ -83,10 +84,9 @@ export function SectionCard({
   testId?: string;
 }) {
   return (
-    <Box component="section" data-testid={testId} sx={{ minWidth: 0 }}>
-      <SectionHeading title={title} subtitle={subtitle} action={action} />
-      <Stack sx={{ gap: 2, pt: 2 }}>{children}</Stack>
-    </Box>
+    <PageSection title={title} note={subtitle} actions={action} testId={testId}>
+      <Stack sx={{ gap: 2 }}>{children}</Stack>
+    </PageSection>
   );
 }
 

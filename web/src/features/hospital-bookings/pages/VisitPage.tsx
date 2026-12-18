@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState, type MouseEvent } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -1463,7 +1464,7 @@ export function VisitPrintMenu({
 
       {dialog === 'visit' && (
         <Dialog open fullWidth maxWidth="md" onClose={() => setDialog(null)}>
-          <DialogTitle>{t('hospitalBookings.visits.print.title')}</DialogTitle>
+          <FormDialogHeader title={t('hospitalBookings.visits.print.title')} onClose={() => setDialog(null)} />
           <DialogContent>
             {visitPrint.isPending && <LoadingState minHeight={200} />}
             {visitPrint.isError && (

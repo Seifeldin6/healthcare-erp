@@ -74,7 +74,7 @@ export function Readout({ label, value, unit, caption, action, size, alarm, text
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'flex-end',
-        ...(framed && { p: '8px 14px 10px' }),
+        ...(framed && { p: '12px 16px 12px' }),
         ...(alarm && {
           bgcolor: 'status.alarmTint',
           boxShadow: `inset 0 -3px 0 ${theme.palette.status?.alarm ?? theme.palette.error.main}`,
@@ -88,10 +88,12 @@ export function Readout({ label, value, unit, caption, action, size, alarm, text
           alignItems: 'baseline',
           justifyContent: framed ? 'space-between' : 'flex-start',
           gap: '6px',
-          fontSize: 12.5,
+          fontSize: 11.5,
           lineHeight: 1.4,
+          letterSpacing: '0.02em',
+          textTransform: 'uppercase',
           color: alarm ? 'status.alarm' : 'text.secondary',
-          fontWeight: alarm ? 600 : 400,
+          fontWeight: alarm ? 700 : 500,
           minWidth: 0,
         }}
       >
@@ -105,7 +107,7 @@ export function Readout({ label, value, unit, caption, action, size, alarm, text
         )}
       </Box>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', mt: '2px', minWidth: 0, justifyContent: framed && !text ? 'flex-end' : 'flex-start' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', mt: '2px', minWidth: 0, justifyContent: 'flex-start' }}>
         {adornment}
         <Box
           sx={
@@ -114,7 +116,8 @@ export function Readout({ label, value, unit, caption, action, size, alarm, text
               : {
                   ...readoutSx,
                   fontSize: px,
-                  fontWeight: alarm ? 600 : 500,
+                  fontWeight: 800,
+                  fontStretch: '100%',
                   color: alarm ? 'status.alarm' : 'text.primary',
                   // Figures, ranges and "120/80" keep their order inside RTL text.
                   direction: 'ltr',
@@ -132,7 +135,7 @@ export function Readout({ label, value, unit, caption, action, size, alarm, text
         </Box>
       </Box>
 
-      {caption && <Box sx={{ fontSize: 12.5, color: 'text.secondary', mt: '2px', lineHeight: 1.4 }}>{caption}</Box>}
+      {caption && <Box sx={{ fontSize: 11.5, color: 'text.disabled', mt: '4px', lineHeight: 1.4 }}>{caption}</Box>}
       {action && <Box sx={{ mt: '2px', fontSize: 12.5 }}>{action}</Box>}
     </Box>
   );
@@ -193,7 +196,7 @@ export function ReadoutStrip({ children, variant = 'framed', caption, columns, t
         role="group"
         aria-label={ariaLabel}
         data-testid={testId}
-        sx={{ border: '1px solid', borderColor: 'surface.frame', borderRadius: tokens.radius, overflow: 'hidden', bgcolor: 'background.paper', minWidth: 0 }}
+        sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '4px', overflow: 'hidden', bgcolor: 'background.paper', minWidth: 0 }}
       >
         {caption && (
           <Box
@@ -224,7 +227,7 @@ export function ReadoutStrip({ children, variant = 'framed', caption, columns, t
             gridTemplateColumns: grid,
             mt: '-1px',
             marginInlineStart: '-1px',
-            '& > *': { borderTop: '1px solid', borderInlineStart: '1px solid', borderColor: 'surface.line2' },
+            '& > *': { borderTop: '1px solid', borderInlineStart: '1px solid', borderColor: 'divider' },
           }}
         >
           {children}

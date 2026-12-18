@@ -209,14 +209,14 @@ describe('HerbsPage (herb catalog management)', () => {
     expect(await within(dialog).findByText('العشبة غير موجودة.')).toBeTruthy();
   });
 
-  it('only the SuperAdmin can add herbs — POST /consultations/herbs is SuperAdmin-only', async () => {
+  it('only consultants and pharmacists can add herbs — the SuperAdmin cannot', async () => {
     mockApiFetch.mockResolvedValue(page([herb()]));
-    renderHerbs('Pharmacist');
+    renderHerbs('SuperAdmin');
     expect(await screen.findByText('زنجبيل')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'إضافة عشبة' })).toBeNull();
   });
 
-  it('Add opens the create dialog, validation blocks empty names, and submit posts the body (SuperAdmin)', async () => {
+  it('Add opens the create dialog, validation blocks empty names, and submit posts the body (Pharmacist)', async () => {
     // No per-keystroke delay: six fields are typed, and the default delay
     // pushed this test past the 15s timeout on a busy machine.
     const user = userEvent.setup({ delay: null });
@@ -225,7 +225,7 @@ describe('HerbsPage (herb catalog management)', () => {
       if (options?.method === 'POST') return Promise.resolve(created);
       return Promise.resolve(page([herb()]));
     });
-    renderHerbs('SuperAdmin');
+    renderHerbs('Pharmacist');
     expect(await screen.findByText('زنجبيل')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'إضافة عشبة' }));

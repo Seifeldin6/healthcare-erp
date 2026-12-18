@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useState } from 'react';
 import {
   Box,
@@ -5,7 +6,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   InputLabel,
   MenuItem,
@@ -30,7 +30,7 @@ import { Pager } from '@/shared/components/Pager';
 import { Readout, ReadoutStrip } from '@/shared/components/Readout';
 import { useUrlFilters } from '@/shared/components/useUrlFilters';
 import { useAccess } from '@/features/access-control/hooks/useAccess';
-import { isSuperAdminRole } from '@/features/access-control/policy';
+import { isConsultantRole } from '@/features/access-control/policy';
 import { consultationKeys } from '../api/consultantApi';
 import { herbApi, type HerbResponse } from '../api/herbApi';
 import { useCreateHerb, useHerbsCatalog } from '../hooks/useHerbsCatalog';
@@ -66,7 +66,8 @@ const filterToParam = (filter: ApprovedFilter): boolean | null =>
 export function HerbsPage() {
   const { t } = useTranslation();
   const { role } = useAccess();
-  const canAdd = isSuperAdminRole(role);
+  // Consultants and pharmacists extend the shared herb catalogue (POST /consultations/herbs).
+  const canAdd = isConsultantRole(role);
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get(HERB_PARAM);
   // Search text, approved filter and page live in the URL (shareable, survive a reload).
@@ -312,7 +313,7 @@ export function HerbsPage() {
       )}
       {selectedId && (detail.isError || (detail.isPending && !detail.data)) && (
         <Dialog open onClose={closeHerb} fullWidth maxWidth="sm">
-          <DialogTitle>{t('consultation.herbs.detail.title')}</DialogTitle>
+          <FormDialogHeader title={t('consultation.herbs.detail.title')} onClose={closeHerb} />
           <DialogContent>
             {detail.isError ? (
               <ErrorState

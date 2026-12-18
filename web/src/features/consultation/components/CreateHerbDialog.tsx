@@ -1,10 +1,10 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useEffect, useState } from 'react';
 import {
   Button,
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControlLabel,
   Stack,
   Switch,
@@ -81,7 +81,7 @@ export function CreateHerbDialog({ open, loading, onClose, onSubmit }: CreateHer
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('consultation.herbs.create.title')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.herbs.create.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Stack spacing={2} sx={{ mt: 1 }}>
           <TextField

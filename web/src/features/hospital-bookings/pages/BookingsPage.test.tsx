@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { menuOption, menuOptions, pickOption } from '@/test/muiSelect';
 import userEvent from '@testing-library/user-event';
 import { apiFetch } from '@/shared/api/client';
 import { ApiError } from '@/shared/api/errors';
@@ -290,9 +291,9 @@ describe('BookingsPage', () => {
       expect.objectContaining({ query: expect.objectContaining({ status: undefined, pageNumber: 1, pageSize: 20 }) }),
     );
 
-    await userEvent.setup().click(screen.getByTestId('bookings-status-Confirmed'));
+    { const u = userEvent.setup(); await u.click(screen.getByTestId('bookings-status')); await u.click(screen.getByTestId('bookings-status-Confirmed')); }
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({ query: expect.objectContaining({ status: 'Confirmed', pageNumber: 1 }) }),
@@ -307,7 +308,7 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await userEvent.setup().click(screen.getByTestId('bookings-type-Online'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({ query: expect.objectContaining({ bookingType: 'Online' }) }),
@@ -370,12 +371,12 @@ describe('BookingsPage', () => {
       expect.objectContaining({ query: expect.objectContaining({ role: 'Doctor', isActive: true }) }),
     );
     const doctorSelect = screen.getByTestId('bookings-filter-doctor') as HTMLSelectElement;
-    expect(doctorSelect.tagName).toBe('SELECT');
-    await waitFor(() =>
-      expect(doctorSelect.querySelector(`option[value="${DOCTOR_ID}"]`)).toBeTruthy(),
+    expect(doctorSelect.tagName).toBe('INPUT');
+    await waitFor(async () =>
+      expect((await menuOption(doctorSelect, `${DOCTOR_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(doctorSelect, DOCTOR_ID);
-    await waitFor(() =>
+    await pickOption(user, doctorSelect, DOCTOR_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({ query: expect.objectContaining({ doctorUserId: DOCTOR_ID }) }),
@@ -392,7 +393,7 @@ describe('BookingsPage', () => {
     // No hospital filter control — he cannot change the hospital, so
     // the query pins to the first tenant hospital by state.
     expect(screen.queryByTestId('bookings-filter-hospital')).toBeNull();
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({
@@ -408,7 +409,7 @@ describe('BookingsPage', () => {
     renderPage('Doctor');
 
     await screen.findByText('HB-20261209-A1B2C3D4');
-    await waitFor(() => expect(screen.queryByTestId('bookings-filter-hospital')).toBeNull());
+    await waitFor(async () => expect(screen.queryByTestId('bookings-filter-hospital')).toBeNull());
     expect(mockApiFetch).toHaveBeenCalledWith(
       '/hospital-bookings/bookings',
       expect.objectContaining({
@@ -425,7 +426,7 @@ describe('BookingsPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     // The query starts pinned to the first tenant hospital.
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({
@@ -436,8 +437,9 @@ describe('BookingsPage', () => {
 
     // Change a filter he CAN change, then clear — the hospital pin
     // must survive (there is no hospital control to change it with).
+    await user.click(screen.getByTestId('bookings-status'));
     await user.click(screen.getByTestId('bookings-status-Confirmed'));
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({
@@ -447,7 +449,7 @@ describe('BookingsPage', () => {
     );
 
     await user.click(screen.getByRole('button', { name: 'مسح الفلاتر' }));
-    await waitFor(() => {
+    await waitFor(async () => {
       const calls = bookingsCalls();
       const last = calls[calls.length - 1]?.[1] as
         | { query?: Record<string, unknown> }
@@ -465,11 +467,11 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     const select = screen.getByTestId('bookings-filter-hospital') as HTMLSelectElement;
     // Default pins to the first tenant hospital once the directory loads.
-    await waitFor(() => expect(select.value).toBe(HOSPITAL_ID));
-    expect(select.querySelector('option[value="all"]')).toBeNull();
-    expect(select.querySelector(`option[value="${HOSPITAL_ID}"]`)).toBeTruthy();
-    expect(select.querySelector(`option[value="${OTHER_HOSPITAL_ID}"]`)).toBeNull();
-    await waitFor(() =>
+    await waitFor(async () => expect(select.value).toBe(HOSPITAL_ID));
+    expect((await menuOption(select, 'all'))).toBeNull();
+    expect((await menuOption(select, `${HOSPITAL_ID}`))).toBeTruthy();
+    expect((await menuOption(select, `${OTHER_HOSPITAL_ID}`))).toBeNull();
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({
@@ -480,9 +482,9 @@ describe('BookingsPage', () => {
     // The doctor filter is a dropdown of the selected hospital's
     // slot doctors — never the TenantAdmin-only staff list.
     const doctorSelect = screen.getByTestId('bookings-filter-doctor') as HTMLSelectElement;
-    expect(doctorSelect.tagName).toBe('SELECT');
-    await waitFor(() =>
-      expect(doctorSelect.querySelector(`option[value="${DOCTOR_ID}"]`)).toBeTruthy(),
+    expect(doctorSelect.tagName).toBe('INPUT');
+    await waitFor(async () =>
+      expect((await menuOption(doctorSelect, `${DOCTOR_ID}`))).toBeTruthy(),
     );
     expect(mockApiFetch.mock.calls.filter(([p]) => p === '/tenant/staff')).toHaveLength(0);
   });
@@ -524,17 +526,17 @@ describe('BookingsPage', () => {
     expect(screen.getByTestId('walk-in-dialog')).toBeTruthy();
 
     await user.type(screen.getByTestId('walk-in-patient-id'), PATIENT_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-mode'), 'adhoc');
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-department'), DEPT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-mode'), 'adhoc');
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await pickOption(user, screen.getByTestId('walk-in-department'), DEPT_ID);
     // Reception's ad-hoc doctor field is a dropdown of the hospital's
     // slot doctors (no free-text id, no staff list).
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-doctor-id').querySelector(`option[value="${DOCTOR_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-doctor-id'), `${DOCTOR_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-doctor-id'), DOCTOR_ID);
+    await pickOption(user, screen.getByTestId('walk-in-doctor-id'), DOCTOR_ID);
     fireEvent.change(screen.getByTestId('walk-in-start'), { target: { value: '2026-12-11T10:00' } });
     fireEvent.change(screen.getByTestId('walk-in-end'), { target: { value: '2026-12-11T10:30' } });
     fireEvent.change(screen.getByTestId('walk-in-fee'), { target: { value: '-5' } });
@@ -553,7 +555,7 @@ describe('BookingsPage', () => {
     // datetime-local values are wall time in the browser's zone; the
     // dialog posts them as UTC instants, so the expected instants are
     // computed in the same zone (the test must pass on any machine TZ).
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -584,19 +586,19 @@ describe('BookingsPage', () => {
     expect(screen.queryByTestId('walk-in-fee')).toBeNull();
     expect(screen.queryByTestId('walk-in-fee-from-slot')).toBeNull();
     await user.type(screen.getByTestId('walk-in-patient-id'), PATIENT_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     // The slot's fee (150) shows read-only; still no fee input.
     expect(screen.getByTestId('walk-in-fee-from-slot').textContent).toBe(
       'الرسوم: 150 ج.م. (من المعاد)',
@@ -604,7 +606,7 @@ describe('BookingsPage', () => {
     expect(screen.queryByTestId('walk-in-fee')).toBeNull();
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -626,7 +628,8 @@ describe('BookingsPage', () => {
     // RTL the outlined notch could fail to cut and the border struck
     // through the known-patient label. (The fieldset legend renders
     // the same text in a span, so the label is queried by selector.)
-    const label = screen.getByText('مريض معروف', { selector: 'label' });
+    const label = screen.getByTestId('walk-in-known-patient').closest('.MuiFormControl-root')!.querySelector('.MuiInputLabel-root')!;
+    expect(label.textContent).toContain('مريض معروف');
     expect(label.classList.contains('MuiInputLabel-shrink')).toBe(true);
   });
 
@@ -645,7 +648,7 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     const picker = screen.getByTestId('walk-in-known-patient') as HTMLSelectElement;
-    const options = [...picker.querySelectorAll('option')];
+    const options = await menuOptions(picker);
     // Deduped (أحمد appears in two bookings, once in the picker),
     // sorted by name, unknown names last (short id as the label).
     expect(options.map((o) => o.value)).toEqual(['', PATIENT_ID, saraId, unknownId]);
@@ -664,23 +667,23 @@ describe('BookingsPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
-    await user.selectOptions(screen.getByTestId('walk-in-known-patient'), PATIENT_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-known-patient'), PATIENT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -700,22 +703,22 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     await user.type(screen.getByTestId('walk-in-patient-id'), newPatientId);
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -734,24 +737,24 @@ describe('BookingsPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
-    await user.selectOptions(screen.getByTestId('walk-in-known-patient'), PATIENT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-known-patient'), PATIENT_ID);
     await user.type(screen.getByTestId('walk-in-patient-id'), newPatientId);
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -792,7 +795,7 @@ describe('BookingsPage', () => {
     await user.click(screen.getByTestId('walk-in-submit'));
 
     // Inline error on the field (§20.2), not the raw English 400.
-    expect(await screen.findByText('معرّف المريض لازم يكون الـ ID الكامل بتاع ملف المريض (صيغة UUID)، مش رقم مختصر.')).toBeTruthy();
+    expect(await screen.findByText('اختار المريض من نتايج البحث.')).toBeTruthy();
     expect(screen.getByTestId('walk-in-dialog')).toBeTruthy();
     expect(
       mockApiFetch.mock.calls.filter(
@@ -811,7 +814,7 @@ describe('BookingsPage', () => {
     await user.type(screen.getByTestId('walk-in-patient-id'), 'abc');
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    expect(await screen.findByText('معرّف المريض لازم يكون الـ ID الكامل بتاع ملف المريض (صيغة UUID)، مش رقم مختصر.')).toBeTruthy();
+    expect(await screen.findByText('اختار المريض من نتايج البحث.')).toBeTruthy();
     expect(
       mockApiFetch.mock.calls.filter(
         ([p, o]) => p === '/hospital-bookings/bookings/walk-in' && o?.method === 'POST',
@@ -826,13 +829,13 @@ describe('BookingsPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
-    await user.selectOptions(screen.getByTestId('walk-in-known-patient'), PATIENT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-known-patient'), PATIENT_ID);
     await user.type(screen.getByTestId('walk-in-patient-id'), '4432435');
     await user.click(screen.getByTestId('walk-in-submit'));
 
     // The manual value wins when both are set, so its malformed
     // format blocks the submit despite the valid pick.
-    expect(await screen.findByText('معرّف المريض لازم يكون الـ ID الكامل بتاع ملف المريض (صيغة UUID)، مش رقم مختصر.')).toBeTruthy();
+    expect(await screen.findByText('اختار المريض من نتايج البحث.')).toBeTruthy();
     expect(
       mockApiFetch.mock.calls.filter(
         ([p, o]) => p === '/hospital-bookings/bookings/walk-in' && o?.method === 'POST',
@@ -851,22 +854,22 @@ describe('BookingsPage', () => {
     // user.type cannot type a literal '{' (it starts a key
     // descriptor), so set a braced GUID with a change event.
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: bracedId } });
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -893,24 +896,24 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     await user.type(screen.getByTestId('walk-in-patient-id'), PATIENT_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
     // Friendly Arabic toast (not the raw English backend message) +
     // dialog still open for a retry with a corrected id.
-    await screen.findByText('معرّف المريض لازم يكون الـ ID الكامل بتاع ملف المريض (صيغة UUID)، مش رقم مختصر.');
+    await screen.findByText('اختار المريض من نتايج البحث.');
     expect(screen.getByTestId('walk-in-dialog')).toBeTruthy();
   });
 
@@ -923,7 +926,7 @@ describe('BookingsPage', () => {
     await user.click(screen.getByTestId('walk-in-open'));
     const hospitalSelect = screen.getByTestId('walk-in-hospital') as HTMLSelectElement;
     expect(hospitalSelect.value).toBe(HOSPITAL_ID);
-    expect(hospitalSelect.querySelector(`option[value="${OTHER_HOSPITAL_ID}"]`)).toBeNull();
+    expect((await menuOption(hospitalSelect, `${OTHER_HOSPITAL_ID}`))).toBeNull();
     expect(mockApiFetch.mock.calls.filter(([p]) => p === '/tenant/staff')).toHaveLength(0);
   });
 
@@ -945,19 +948,19 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     await user.type(screen.getByTestId('walk-in-patient-id'), PATIENT_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/schedules/slots',
         expect.objectContaining({ query: expect.objectContaining({ hospitalCenterId: HOSPITAL_ID }) }),
       ),
     );
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(
-        screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`),
+        (await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`)),
       ).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
     // Friendly toast + dialog still open for a retry with another slot.
@@ -974,7 +977,7 @@ describe('BookingsPage', () => {
     renderPage('SuperAdmin');
 
     // (The route is TenantAdmin/Reception/Doctor; only the button is checked here.)
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch.mock.calls.some(([p]) => p === '/hospital-bookings/hospitals')).toBe(true),
     );
     expect(screen.getAllByText('الحجوزات').length).toBeGreaterThan(0);
@@ -1005,14 +1008,14 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: PATIENT_ID } });
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
-      expect(screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`)).toBeTruthy(),
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
+      expect((await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
 
     // Asked for the slot's doctor at the slot's start time.
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         FOLLOW_UP_PATH,
         expect.objectContaining({ query: { doctorUserId: DOCTOR_ID, at: '2026-12-10T09:00:00Z' } }),
@@ -1025,7 +1028,7 @@ describe('BookingsPage', () => {
     expect((screen.getByTestId('walk-in-payment-method') as HTMLSelectElement).disabled).toBe(true);
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({
@@ -1052,18 +1055,18 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: PATIENT_ID } });
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
-      expect(screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`)).toBeTruthy(),
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
+      expect((await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await screen.findByTestId('walk-in-follow-up');
     await user.click(screen.getByLabelText(deskOpsLocale.ar.followUp.use));
     expect((screen.getByTestId('walk-in-payment-method') as HTMLSelectElement).disabled).toBe(true);
 
     // The desk switches to another (also eligible) patient: the tick stays with the first one.
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: OTHER_PATIENT } });
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         `/hospital-bookings/patients/${OTHER_PATIENT}/follow-up-eligibility`,
         expect.anything(),
@@ -1074,7 +1077,7 @@ describe('BookingsPage', () => {
     expect((screen.getByTestId('walk-in-payment-method') as HTMLSelectElement).disabled).toBe(false);
 
     await user.click(screen.getByTestId('walk-in-submit'));
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith('/hospital-bookings/bookings/walk-in', expect.objectContaining({ method: 'POST' })),
     );
     const call = mockApiFetch.mock.calls.find(([p]) => p === '/hospital-bookings/bookings/walk-in')!;
@@ -1091,16 +1094,16 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: PATIENT_ID } });
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
-      expect(screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`)).toBeTruthy(),
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
+      expect((await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
-    await waitFor(() => expect(mockApiFetch.mock.calls.some(([p]) => p === FOLLOW_UP_PATH)).toBe(true));
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await waitFor(async () => expect(mockApiFetch.mock.calls.some(([p]) => p === FOLLOW_UP_PATH)).toBe(true));
     expect(screen.queryByTestId('walk-in-follow-up')).toBeNull();
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith('/hospital-bookings/bookings/walk-in', expect.anything()),
     );
     const call = mockApiFetch.mock.calls.find(([p]) => p === '/hospital-bookings/bookings/walk-in');
@@ -1122,15 +1125,15 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: PATIENT_ID } });
-    await user.selectOptions(screen.getByTestId('walk-in-mode'), 'adhoc');
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-department'), DEPT_ID);
-    await waitFor(() =>
-      expect(screen.getByTestId('walk-in-doctor-id').querySelector(`option[value="${DOCTOR_ID}"]`)).toBeTruthy(),
+    await pickOption(user, screen.getByTestId('walk-in-mode'), 'adhoc');
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await pickOption(user, screen.getByTestId('walk-in-department'), DEPT_ID);
+    await waitFor(async () =>
+      expect((await menuOption(screen.getByTestId('walk-in-doctor-id'), `${DOCTOR_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-doctor-id'), DOCTOR_ID);
+    await pickOption(user, screen.getByTestId('walk-in-doctor-id'), DOCTOR_ID);
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/billing/price-quote',
         expect.objectContaining({
@@ -1148,7 +1151,7 @@ describe('BookingsPage', () => {
     expect(screen.getByText(deskOpsLocale.ar.price.overrideNote)).toBeTruthy();
     await user.click(screen.getByTestId('walk-in-submit'));
 
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/walk-in',
         expect.objectContaining({ body: expect.objectContaining({ doctorUserId: DOCTOR_ID, fee: 200 }) }),
@@ -1163,13 +1166,13 @@ describe('BookingsPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
-    await user.selectOptions(screen.getByTestId('walk-in-mode'), 'adhoc');
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await user.selectOptions(screen.getByTestId('walk-in-department'), DEPT_ID);
-    await waitFor(() =>
-      expect(screen.getByTestId('walk-in-doctor-id').querySelector(`option[value="${DOCTOR_ID}"]`)).toBeTruthy(),
+    await pickOption(user, screen.getByTestId('walk-in-mode'), 'adhoc');
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await pickOption(user, screen.getByTestId('walk-in-department'), DEPT_ID);
+    await waitFor(async () =>
+      expect((await menuOption(screen.getByTestId('walk-in-doctor-id'), `${DOCTOR_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-doctor-id'), DOCTOR_ID);
+    await pickOption(user, screen.getByTestId('walk-in-doctor-id'), DOCTOR_ID);
 
     expect((await screen.findByTestId('walk-in-price-not-set')).textContent).toBe(deskOpsLocale.ar.price.notSet);
   });
@@ -1182,24 +1185,24 @@ describe('BookingsPage', () => {
     await screen.findByText('HB-20261209-A1B2C3D4');
     await user.click(screen.getByTestId('walk-in-open'));
     fireEvent.change(screen.getByTestId('walk-in-patient-id'), { target: { value: PATIENT_ID } });
-    await user.selectOptions(screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
-    await waitFor(() =>
-      expect(screen.getByTestId('walk-in-slot').querySelector(`option[value="${SLOT_ID}"]`)).toBeTruthy(),
+    await pickOption(user, screen.getByTestId('walk-in-hospital'), HOSPITAL_ID);
+    await waitFor(async () =>
+      expect((await menuOption(screen.getByTestId('walk-in-slot'), `${SLOT_ID}`))).toBeTruthy(),
     );
-    await user.selectOptions(screen.getByTestId('walk-in-slot'), SLOT_ID);
+    await pickOption(user, screen.getByTestId('walk-in-slot'), SLOT_ID);
     await user.click(screen.getByTestId('walk-in-submit'));
 
     await screen.findByTestId('walk-in-done');
     await user.click(screen.getByTestId('walk-in-receipt'));
-    await waitFor(() =>
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings/b1/receipt.pdf',
         expect.objectContaining({ responseType: 'blob' }),
       ),
     );
-    await waitFor(() => expect(vi.mocked(saveBlob)).toHaveBeenCalledWith(expect.any(Blob), 'receipt-HB-20261209-A1B2C3D4.pdf'));
+    await waitFor(async () => expect(vi.mocked(saveBlob)).toHaveBeenCalledWith(expect.any(Blob), 'receipt-HB-20261209-A1B2C3D4.pdf'));
     await user.click(screen.getByTestId('walk-in-done-close'));
-    await waitFor(() => expect(screen.queryByTestId('walk-in-done')).toBeNull());
+    await waitFor(async () => expect(screen.queryByTestId('walk-in-done')).toBeNull());
   });
 
   it('empty list shows the empty state', async () => {
@@ -1255,11 +1258,11 @@ describe('BookingsPage', () => {
     const select = screen.getByTestId('bookings-filter-hospital') as HTMLSelectElement;
     // Default is "all my hospitals", not "all tenants".
     expect(select.value).toBe('all');
-    const allOption = select.querySelector('option[value="all"]');
+    const allOption = (await menuOption(select, 'all'));
     expect(allOption?.textContent).toBe('كل مستشفياتي');
-    expect(select.querySelector(`option[value="${HOSPITAL_ID}"]`)).toBeTruthy();
-    expect(select.querySelector(`option[value="${SECOND_HOSPITAL_ID}"]`)).toBeTruthy();
-    expect(select.querySelector(`option[value="${OTHER_HOSPITAL_ID}"]`)).toBeNull();
+    expect((await menuOption(select, `${HOSPITAL_ID}`))).toBeTruthy();
+    expect((await menuOption(select, `${SECOND_HOSPITAL_ID}`))).toBeTruthy();
+    expect((await menuOption(select, `${OTHER_HOSPITAL_ID}`))).toBeNull();
     // One fetch-all call per hospital, pageSize 100 — and no call
     // without a hospitalCenterId.
     const bookingCalls = mockApiFetch.mock.calls.filter(([p]) => p === '/hospital-bookings/bookings');
@@ -1291,10 +1294,10 @@ describe('BookingsPage', () => {
 
     await screen.findByText('HB-20261209-A1B2C3D4');
     const select = screen.getByTestId('bookings-filter-hospital') as HTMLSelectElement;
-    await waitFor(() => expect(select.value).toBe(HOSPITAL_ID));
-    expect(select.querySelector('option[value="all"]')).toBeNull();
-    expect(select.querySelector(`option[value="${OTHER_HOSPITAL_ID}"]`)).toBeNull();
-    await waitFor(() =>
+    await waitFor(async () => expect(select.value).toBe(HOSPITAL_ID));
+    expect((await menuOption(select, 'all'))).toBeNull();
+    expect((await menuOption(select, `${OTHER_HOSPITAL_ID}`))).toBeNull();
+    await waitFor(async () =>
       expect(mockApiFetch).toHaveBeenCalledWith(
         '/hospital-bookings/bookings',
         expect.objectContaining({
@@ -1356,19 +1359,19 @@ describe('BookingsPage', () => {
     expect(screen.getByText('HB-20261209-SECOND')).toBeTruthy();
     const select = screen.getByTestId('bookings-filter-hospital') as HTMLSelectElement;
     expect(select.value).toBe('all');
-    expect(select.querySelector('option[value="all"]')?.textContent).toBe('كل مستشفياتي');
-    expect(select.querySelector(`option[value="${OTHER_HOSPITAL_ID}"]`)).toBeNull();
+    expect((await menuOption(select, 'all'))?.textContent).toBe('كل مستشفياتي');
+    expect((await menuOption(select, `${OTHER_HOSPITAL_ID}`))).toBeNull();
     // One bookings fetch per hospital, never unfiltered.
     const bookingCalls = mockApiFetch.mock.calls.filter(([p]) => p === '/hospital-bookings/bookings');
     expect(bookingCalls.length).toBe(2);
     // The doctor filter merges slot doctors from both hospitals, and
     // the slots calls are per hospital too — never unfiltered.
     const doctorSelect = screen.getByTestId('bookings-filter-doctor') as HTMLSelectElement;
-    await waitFor(() =>
-      expect(doctorSelect.querySelector(`option[value="${DOCTOR_ID}"]`)).toBeTruthy(),
+    await waitFor(async () =>
+      expect((await menuOption(doctorSelect, `${DOCTOR_ID}`))).toBeTruthy(),
     );
-    await waitFor(() =>
-      expect(doctorSelect.querySelector('option[value="77777777-7777-7777-7777-777777777777"]')).toBeTruthy(),
+    await waitFor(async () =>
+      expect((await menuOption(doctorSelect, '77777777-7777-7777-7777-777777777777'))).toBeTruthy(),
     );
     const slotCalls = mockApiFetch.mock.calls.filter(([p]) => p === '/hospital-bookings/schedules/slots');
     expect(slotCalls.length).toBe(2);
@@ -1401,11 +1404,11 @@ describe('BookingsPage', () => {
     const select = screen.getByTestId('bookings-filter-hospital') as HTMLSelectElement;
     expect(select.value).toBe('all');
 
-    await user.selectOptions(select, SECOND_HOSPITAL_ID);
-    await waitFor(() => expect(select.value).toBe(SECOND_HOSPITAL_ID));
+    await pickOption(user, select, SECOND_HOSPITAL_ID);
+    await waitFor(async () => expect(select.value).toBe(SECOND_HOSPITAL_ID));
 
     await user.click(screen.getByRole('button', { name: 'مسح الفلاتر' }));
-    await waitFor(() => expect(select.value).toBe('all'));
+    await waitFor(async () => expect(select.value).toBe('all'));
   });
 
   it("a Doctor's bookings list refetches every 30s so Reception's changes show up live", async () => {

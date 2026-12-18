@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, AlertTitle, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid,
+  Alert, AlertTitle, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, Grid,
   IconButton, ListItemIcon, Menu, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -343,7 +344,7 @@ function RecordVitalsDialog({ admissionId, onClose }: { admissionId: string; onC
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="md">
-      <DialogTitle>{t('inpatient.vitals.record')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.vitals.record')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           {FIELDS.map(([k, label, min, max]) => {

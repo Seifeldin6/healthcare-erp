@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Box, ButtonBase } from '@mui/material';
 import type { StatusTone } from '@/shared/types/common';
-import { numericSx, tokens } from '@/shared/theme/theme';
+import { numericSx } from '@/shared/theme/theme';
 import { StatusIndicator, type IndicatorShape } from './StatusBadge';
 
 /**
@@ -43,19 +43,20 @@ export function FilterChip({ label, selected = false, onClick, indicator, tone =
         display: 'inline-flex',
         alignItems: 'center',
         gap: '7px',
-        height: 30,
-        px: '11px',
+        height: 34,
+        px: '12px',
         flexShrink: 0,
-        borderRadius: tokens.radius,
-        border: '1px solid',
-        borderColor: selected ? 'primary.main' : 'surface.faceplateLine',
-        bgcolor: 'background.paper',
+        borderRadius: '4px',
+        border: '1px',
+        borderStyle: 'solid',
+        borderColor: selected ? 'primary.main' : 'surface.controlBorder',
+        bgcolor: selected ? 'primary.light' : 'background.paper',
         color: selected ? 'primary.main' : 'text.primary',
         fontSize: 13,
-        fontWeight: selected ? 600 : 400,
+        fontWeight: selected ? 700 : 500,
         lineHeight: 1,
         whiteSpace: 'nowrap',
-        boxShadow: selected ? `inset 0 0 0 1px ${theme.palette.primary.main}` : 'none',
+        boxShadow: 'none',
         transition: 'border-color .12s, background-color .12s',
         '&:hover': { borderColor: selected ? 'primary.main' : 'surface.controlBorderHover' },
         '&.Mui-focusVisible': { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: 2 },

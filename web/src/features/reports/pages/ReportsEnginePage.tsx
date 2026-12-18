@@ -1,3 +1,4 @@
+import { localizeCatalog } from '../reportCatalogAr';
 import { Box } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +11,8 @@ import { ReportWorkbench } from '../components/ReportWorkbench';
 export function ReportsEnginePage() {
   const { t } = useTranslation();
   // Same query (and cache entry) as the workbench: the faceplate shows the catalog's frame of reference.
-  const catalog = useQuery({ queryKey: reportKeys.catalog, queryFn: reportsApi.catalog, staleTime: 5 * 60_000 });
+  const { i18n: catalogI18n } = useTranslation();
+  const catalog = useQuery({ queryKey: reportKeys.catalog, queryFn: reportsApi.catalog, staleTime: 5 * 60_000, select: (d) => localizeCatalog(d, catalogI18n.language) });
   const c = catalog.data;
   const meta: PageHeaderMetaItem[] | undefined = c
     ? [

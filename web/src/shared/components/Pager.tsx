@@ -26,19 +26,19 @@ export function Pager({ pageNumber, totalPages, totalCount, disabled, onChange }
   const NextIcon = rtl ? ChevronLeft : ChevronRight;
   const pages = Math.max(totalPages, 1);
   return (
-    <Box role="group" aria-label={t('uiCommon.pagination')} sx={{ display: 'flex', alignItems: 'center', gap: { xs: 1, sm: 2 } }}>
-      <Button variant="outlined" size="small" startIcon={<PrevIcon />} disabled={disabled || pageNumber <= 1} onClick={() => onChange(pageNumber - 1)}>
-        {t('consultation.list.previous')}
-      </Button>
+    <Box role="group" aria-label={t('uiCommon.pagination')} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
       <Typography
         variant="body2"
         aria-live="polite"
-        sx={{ ...numericSx, flex: 1, minWidth: 0, textAlign: 'center', color: 'text.secondary', fontSize: 13, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: 2 }}
+        sx={{ ...numericSx, flex: 1, minWidth: 0, color: 'text.secondary', fontSize: 12.5, display: 'flex', flexWrap: 'wrap', columnGap: 1.5 }}
       >
         <span>{t('consultation.list.pageOf', { page: pageNumber, pages })}</span>
-        {totalCount !== undefined && <span>{t('consultation.list.total', { count: totalCount })}</span>}
+        {totalCount !== undefined && <span>· {t('consultation.list.total', { count: totalCount })}</span>}
       </Typography>
-      <Button variant="outlined" size="small" endIcon={<NextIcon />} disabled={disabled || pageNumber >= pages} onClick={() => onChange(pageNumber + 1)}>
+      <Button variant="outlined" size="small" startIcon={<PrevIcon />} disabled={disabled || pageNumber <= 1} onClick={() => onChange(pageNumber - 1)} sx={{ minHeight: 30 }}>
+        {t('consultation.list.previous')}
+      </Button>
+      <Button variant="outlined" size="small" endIcon={<NextIcon />} disabled={disabled || pageNumber >= pages} onClick={() => onChange(pageNumber + 1)} sx={{ minHeight: 30 }}>
         {t('consultation.list.next')}
       </Button>
     </Box>

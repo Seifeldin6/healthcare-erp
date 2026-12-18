@@ -315,7 +315,7 @@ export function PatientVisitsPage() {
       />
 
       <FilterBar sx={{ gap: 1.5 }}>
-          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'flex-start' }, maxWidth: 720 }}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ gap: 1.5, alignItems: { sm: 'flex-start' }, width: '100%', maxWidth: 640 }}>
             {isDoctor ? (
               <Autocomplete
                 size="small"
@@ -366,7 +366,7 @@ export function PatientVisitsPage() {
               variant="contained"
               disabled={patientIdInput.trim() === '' || isFetching}
               onClick={search}
-              sx={{ flexShrink: 0, minHeight: 40 }}
+              sx={{ flexShrink: 0, height: 40, minWidth: 96, mt: { sm: '24px' } }}
             >
               {t('hospitalBookings.patientVisits.search')}
             </Button>

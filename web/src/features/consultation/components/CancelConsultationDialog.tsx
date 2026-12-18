@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +9,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
   Alert,
 } from '@mui/material';
@@ -82,7 +82,7 @@ export function CancelConsultationDialog({
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('consultation.cancel.title')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.cancel.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <Alert severity={refundKey === 'refundNotEligible' ? 'warning' : 'info'} variant="outlined" sx={{ mt: 1 }}>
           {t(`consultation.cancel.${refundKey}`)}

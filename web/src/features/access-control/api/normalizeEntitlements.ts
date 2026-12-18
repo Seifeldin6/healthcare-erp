@@ -1,3 +1,4 @@
+import { PERMISSIONS, type Permission } from '../permissions';
 import {
   BACKEND_MODULE_NAMES,
   MODULE_KEYS,
@@ -72,7 +73,16 @@ export function normalizeEntitlements(raw: unknown): Entitlements {
     subscriptionStatus: null,
     modules: MODULE_KEYS.filter((k) => moduleAccess[k] !== 'NotEnabled'),
     moduleAccess,
-    permissions: [],
+    // /core/me carries no permission keys. A consultant or pharmacist works
+    // their own cases (the backend checks ownership on every call), so the
+    // consultation keys follow from the role and the module's access level.
+    permissions: consultantPermissions(r.role, moduleAccess.consultation),
     profile,
   };
+}
+
+function consultantPermissions(role: unknown, access: string | undefined): Permission[] {
+  if ((role !== 'Pharmacist' && role !== 'Consultant') || !access || access === 'NotEnabled') return [];
+  const view: Permission[] = [PERMISSIONS.consultationDashboardView, PERMISSIONS.consultationCaseView];
+  return access === 'ReadOnly' ? view : [...view, PERMISSIONS.consultationCaseManage, PERMISSIONS.consultationMessageSend];
 }

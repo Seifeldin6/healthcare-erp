@@ -1,5 +1,6 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Dialog, DialogActions, DialogContent, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useTranslation } from 'react-i18next';
 import { DataTable, type Column } from '@/shared/components/DataTable';
@@ -71,7 +72,7 @@ function RecordDialog({ kind, admissionId, procedures, onClose }: { kind: 'proce
   const valid = codeOk && (kind === 'procedure' || (q !== null && q > 0 && q <= 10000));
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{kind === 'procedure' ? t('inpatient.procedures.record') : t('inpatient.procedures.addConsumable')}</DialogTitle>
+      <FormDialogHeader title={kind === 'procedure' ? t('inpatient.procedures.record') : t('inpatient.procedures.addConsumable')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('inpatient.procedures.serviceCode')} value={code} onChange={(e) => setCode(e.target.value)} error={Boolean(code) && !codeOk}

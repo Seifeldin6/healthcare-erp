@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +11,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   FormControl,
   Grid,
   InputLabel,
@@ -175,7 +175,7 @@ export function CreateTenantDialog({ open, onClose, onCreated }: CreateTenantDia
 
   return (
     <Dialog open={open} onClose={create.isPending ? undefined : handleClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('admin.tenants.create')}</DialogTitle>
+      <FormDialogHeader title={t('admin.tenants.create')} onClose={create.isPending ? undefined : handleClose} />
       {created ? (
         <>
           <DialogContent>

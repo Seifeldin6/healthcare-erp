@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useRef, useState, type ReactNode } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Stack, Tab, Tabs, TextField, Typography,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, Grid, MenuItem, Stack, Tab, Tabs, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import EditOutlined from '@mui/icons-material/EditOutlined';
@@ -255,7 +256,7 @@ function SetPriceDialog({ entry, currency, onClose }: { entry: ModuleCatalogEntr
   return (
     <>
       <Dialog open={!confirming} onClose={onClose} fullWidth maxWidth="xs">
-        <DialogTitle>{t('platformBilling.prices.dialogTitle', { module: moduleLabel(entry.name) })}</DialogTitle>
+        <FormDialogHeader title={t('platformBilling.prices.dialogTitle', { module: moduleLabel(entry.name) })} onClose={onClose} />
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <TextField select label={t('platformBilling.common.period')} value={period} onChange={(e) => setPeriod(e.target.value as BillingPeriod)}>
@@ -451,7 +452,7 @@ function PlanDialog({ plan, onClose }: { plan: TenantPlanResponse | null; onClos
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="md">
-      <DialogTitle>{plan ? t('platformBilling.plans.editTitle', { code: plan.code }) : t('platformBilling.plans.createTitle')}</DialogTitle>
+      <FormDialogHeader title={plan ? t('platformBilling.plans.editTitle', { code: plan.code }) : t('platformBilling.plans.createTitle')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Grid container spacing={2}>

@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import { Controller, useForm, type Control } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -311,7 +312,7 @@ function CreateHospitalDialog({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <Dialog open={open} onClose={create.isPending ? undefined : handleClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('hospitalBookings.hospitals.createDialog.title')}</DialogTitle>
+      <FormDialogHeader title={t('hospitalBookings.hospitals.createDialog.title')} onClose={create.isPending ? undefined : handleClose} />
       <DialogContent>
         <Stack
           component="form"

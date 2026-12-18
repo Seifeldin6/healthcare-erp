@@ -1,6 +1,9 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
 import {
   Box,
+  Button,
+  Typography,
   Skeleton,
   Stack,
   useMediaQuery,
@@ -66,6 +69,34 @@ interface DataTableProps<T> {
   groupRows?: (row: T) => string;
   /** Label of a group row; defaults to the key itself. */
   renderGroupLabel?: (key: string, firstRow: T) => ReactNode;
+  /**
+   * Card header (reference look): the table's title on the start side,
+   * then `toolbar` (search, filters) and an Export button on the end side.
+   * Without a title the header shows the row count; `title={false}` hides it.
+   */
+  title?: ReactNode | false;
+  toolbar?: ReactNode;
+  /** Shows the "Export" button (CSV of the rows on screen). Default true. */
+  exportable?: boolean;
+}
+
+/** Writes the visible table as a UTF-8 CSV (with BOM, so Excel reads Arabic) and downloads it. */
+function exportTableCsv(table: HTMLTableElement | null, name: string) {
+  if (!table) return;
+  const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const headCells = [...table.querySelectorAll('thead th')];
+  const keep = headCells.map((th) => (th.textContent ?? '').trim() !== '');
+  const line = (cells: Element[]) => cells.filter((_, i) => keep[i] !== false).map((c) => esc((c.textContent ?? '').replace(/\s+/g, ' ').trim())).join(',');
+  const rows = [line(headCells), ...[...table.querySelectorAll('tbody tr')].filter((tr) => tr.children.length === headCells.length).map((tr) => line([...tr.children]))];
+  const blob = new Blob(['\uFEFF' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${name.replace(/[\\/:*?"<>|]+/g, '-') || 'export'}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 /**
@@ -109,8 +140,14 @@ export function DataTable<T>({
   selectedRowId,
   groupRows,
   renderGroupLabel,
+  title,
+  toolbar,
+  exportable = true,
 }: DataTableProps<T>) {
   const { t } = useTranslation();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const heading = title === false ? null : (title ?? null);
+  const showHeader = title !== false;
   // Literal query (MUI `down('md')` = max-width 899.95px): the theme
   // callback form needs a ThemeProvider, and pages render in tests
   // without one (renderWithProviders has no theme) — the app uses the
@@ -146,7 +183,7 @@ export function DataTable<T>({
 
   if (error) {
     return (
-      <Box sx={{ borderTop: '1px solid', borderBottom: '1px solid', borderColor: 'divider' }}>
+      <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: '4px', overflow: 'hidden', bgcolor: 'background.paper', boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)' }}>
         <ErrorState onRetry={onRetry} minHeight={180} />
       </Box>
     );
@@ -171,7 +208,38 @@ export function DataTable<T>({
   };
 
   return (
-    <Box sx={{ minWidth: 0, opacity: fetching && !loading ? 0.7 : 1, transition: 'opacity .15s', '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }} aria-busy={Boolean(loading || fetching)}>
+    <Box className="dt-card" sx={{ minWidth: 0, border: '1px solid', borderColor: 'divider', borderRadius: '4px', overflow: 'hidden', bgcolor: 'background.paper', boxShadow: '0 1px 2px rgba(16, 24, 40, 0.04)', opacity: fetching && !loading ? 0.7 : 1, transition: 'opacity .15s', '@media (prefers-reduced-motion: reduce)': { transition: 'none' } }} aria-busy={Boolean(loading || fetching)}>
+      {showHeader && (heading || toolbar || (rows && rows.length > 0)) && (
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: { xs: 1, sm: 2.5 }, px: 2, py: 1.25, minHeight: 52, borderBottom: '1px solid', borderColor: 'divider' }}>
+          {!heading && rows && rows.length > 0 && (
+            <Typography component="span" sx={{ ...numericSx, fontSize: 13, fontWeight: 600, color: 'text.secondary' }}>
+              {t('uiCommon.rowsShown', { count: rows.length })}
+            </Typography>
+          )}
+          {heading && (
+            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 700, color: 'text.primary', display: 'flex', alignItems: 'baseline', gap: 1 }}>
+              {heading}
+              {rows && rows.length > 0 && (
+                <Box component="span" sx={{ ...numericSx, fontSize: 12, fontWeight: 600, color: 'text.secondary', bgcolor: 'surface.line2', px: 0.75, borderRadius: '10px' }}>
+                  {rows.length}
+                </Box>
+              )}
+            </Typography>
+          )}
+          {toolbar && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', minWidth: 0 }}>{toolbar}</Box>}
+          {exportable && !useCards && sorted.length > 0 && (
+            <Button
+              variant="text"
+              size="small"
+              startIcon={<FileUploadOutlined />}
+              onClick={() => exportTableCsv(tableRef.current, typeof heading === 'string' ? heading : (caption ?? 'export'))}
+              sx={{ marginInlineStart: 'auto', fontWeight: 700 }}
+            >
+              {t('uiCommon.export')}
+            </Button>
+          )}
+        </Box>
+      )}
       {useCards ? (
         <Stack role="list" aria-label={caption} sx={{ gap: 0, borderTop: '1px solid', borderBottom: sorted.length ? '1px solid' : 0, borderColor: 'divider' }}>
           {sortable.length > 0 && !loading && (
@@ -228,7 +296,7 @@ export function DataTable<T>({
         </Stack>
       ) : (
         <TableContainer>
-          <Table size="medium" aria-label={caption} sx={{ minWidth: 560 }}>
+          <Table ref={tableRef} size="medium" aria-label={caption} sx={{ minWidth: 560 }}>
             <TableHead>
               <TableRow>
                 {columns.map((c) => {
@@ -314,11 +382,11 @@ export function DataTable<T>({
         </TableContainer>
       )}
       {!loading && sorted.length === 0 && (
-        <Box sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
-          <EmptyState title={emptyTitle ?? t('uiCommon.emptyTitle')} description={emptyDescription} action={emptyAction} minHeight={180} />
+        <Box>
+          <EmptyState title={emptyTitle ?? t('uiCommon.emptyTitle')} description={emptyDescription} action={emptyAction} minHeight={260} />
         </Box>
       )}
-      {footer && <Box sx={{ px: { xs: 0, sm: 0.5 }, pt: 1.5 }}>{footer}</Box>}
+      {footer && <Box sx={{ px: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider', fontSize: 12.5, color: 'text.secondary' }}>{footer}</Box>}
     </Box>
   );
 }

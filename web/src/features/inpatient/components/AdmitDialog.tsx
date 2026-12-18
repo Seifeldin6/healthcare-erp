@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, Divider, FormControlLabel, Grid, MenuItem, TextField, Typography,
+  Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, Divider, FormControlLabel, Grid, MenuItem, TextField, Typography,
 } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -136,7 +137,7 @@ export function AdmitDialog({ open, onClose, request, bedId }: AdmitDialogProps)
 
   return (
     <Dialog open={open} onClose={() => !admit.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('inpatient.admit.title')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.admit.title')} onClose={() => !admit.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={12}>

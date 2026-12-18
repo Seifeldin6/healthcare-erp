@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, Grid, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import { useTranslation } from 'react-i18next';
@@ -285,7 +286,7 @@ function OrderDialog({ admissionId, onClose }: { admissionId: string; onClose: (
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="md">
-      <DialogTitle>{t('inpatient.meds.newOrder')}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.meds.newOrder')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth required label={t('inpatient.meds.drug')} value={f.drugName} onChange={(e) => set('drugName', e.target.value.slice(0, 256))} /></Grid>
@@ -375,7 +376,7 @@ function AdministerDialog({ admission, target, onClose }: { admission: Admission
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('inpatient.meds.recordTitle', { drug: o.drugName })}</DialogTitle>
+      <FormDialogHeader title={t('inpatient.meds.recordTitle', { drug: o.drugName })} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Grid container spacing={2} sx={{ pt: 1 }}>
           <Grid size={{ xs: 12, sm: 6 }}>

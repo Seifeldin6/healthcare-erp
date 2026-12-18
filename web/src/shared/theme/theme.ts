@@ -44,6 +44,7 @@ interface ModeColors {
   onPrimarySolid: string;
   // surfaces
   chrome: string;
+  sidebar: string;
   surface: string;
   sunk: string;
   faceplate: string;
@@ -101,64 +102,65 @@ interface ModeColors {
 }
 
 const light: ModeColors = {
-  primary: '#0B5CAD',
-  primaryHover: '#094B8E',
-  primaryTint: '#E4EEF9',
-  primaryLine: '#AFC8E6',
-  primarySolid: '#0B5CAD',
-  primarySolidHover: '#094B8E',
+  primary: '#0B1F4B',
+  primaryHover: '#16306A',
+  primaryTint: '#EEF2F8',
+  primaryLine: '#C2CCE0',
+  primarySolid: '#0B1F4B',
+  primarySolidHover: '#1A3570',
   onPrimarySolid: '#FFFFFF',
   chrome: '#FFFFFF',
   surface: '#FFFFFF',
-  sunk: '#F6F8FB',
-  faceplate: '#EBF2FA',
-  faceplateLine: '#C9D9EC',
-  text: '#18222F',
-  text2: '#4E5B6B',
-  text3: '#717E8E',
-  line: '#DCE2E9',
-  line2: '#ECEFF3',
-  frame: '#C6D0DB',
-  rowHover: '#F8FAFC',
-  selectedHover: '#D8E6F6',
+  sunk: '#F9FAFB',
+  faceplate: '#FFFFFF',
+  faceplateLine: '#EAECF0',
+  text: '#101828',
+  text2: '#475467',
+  text3: '#667085',
+  line: '#EAECF0',
+  line2: '#F2F4F7',
+  frame: '#D0D5DD',
+  rowHover: '#F9FAFB',
+  selectedHover: '#E3E8F2',
   controlBg: '#FFFFFF',
-  controlBorder: '#C5CFDA',
-  controlBorderHover: '#9FAEBF',
-  inputBorder: '#BFC9D5',
-  inputBorderHover: '#9FAEBF',
-  overlayBorder: '#DCE2E9',
-  tooltip: '#18222F',
+  controlBorder: '#D0D5DD',
+  controlBorderHover: '#98A2B3',
+  inputBorder: '#D0D5DD',
+  inputBorderHover: '#98A2B3',
+  overlayBorder: '#EAECF0',
+  tooltip: '#101828',
   onTooltip: '#FFFFFF',
-  backdrop: 'rgba(24, 34, 47, 0.36)',
-  overlayShadow: '0 10px 28px -8px rgba(24, 34, 47, 0.28)',
-  disabled: '#A3ADB9',
-  disabledBg: '#ECEFF3',
-  occupied: '#0B5CAD',
-  ok: '#16794F',
-  okHover: '#11613F',
-  okFill: '#DDF0E5',
-  okLine: '#93C9AA',
-  okTint: '#EFF7F2',
-  okTintLine: '#C6E2D2',
-  warn: '#8A5300',
-  warnDot: '#C98A12',
-  warnFill: '#FBEBCB',
-  warnLine: '#E2BC74',
-  warnTint: '#FFF7E8',
-  alarm: '#BC2430',
-  alarmHover: '#9C1D27',
-  alarmSolid: '#BC2430',
+  backdrop: 'rgba(16, 24, 40, 0.45)',
+  overlayShadow: '0 12px 16px -4px rgba(16, 24, 40, 0.10), 0 4px 6px -2px rgba(16, 24, 40, 0.05)',
+  disabled: '#98A2B3',
+  disabledBg: '#F2F4F7',
+  occupied: '#0B1F4B',
+  ok: '#067647',
+  okHover: '#05603A',
+  okFill: '#DCFAE6',
+  okLine: '#75E0A7',
+  okTint: '#ECFDF3',
+  okTintLine: '#ABEFC6',
+  warn: '#B54708',
+  warnDot: '#F79009',
+  warnFill: '#FEF0C7',
+  warnLine: '#FEC84B',
+  warnTint: '#FFFAEB',
+  alarm: '#B42318',
+  alarmHover: '#912018',
+  alarmSolid: '#D92D20',
   onAlarmSolid: '#FFFFFF',
-  alarmTint: '#FDF1F2',
-  alarmLine: '#EDB3B8',
-  off: '#6E7A88',
-  offFill: '#F1F3F6',
-  offHatch: '#E3E7EC',
-  reservedFill: '#F1F6FC',
-  reservedLine: '#7FA6D3',
-  infoTint: '#F1F6FC',
-  neutralTint: '#F4F6F8',
+  alarmTint: '#FEF3F2',
+  alarmLine: '#FECDCA',
+  off: '#667085',
+  offFill: '#F2F4F7',
+  offHatch: '#E4E7EC',
+  reservedFill: '#EFF4FF',
+  reservedLine: '#84ADFF',
+  infoTint: '#EFF8FF',
+  neutralTint: '#F2F4F7',
   onSolid: '#FFFFFF',
+  sidebar: '#F8F9FB',
 };
 
 /** The approved eye-comfort deep-blue theme (soft slate-blue, off-white text). */
@@ -221,6 +223,7 @@ const blue: ModeColors = {
   infoTint: '#21324D',
   neutralTint: '#212C3F',
   onSolid: '#0F1828',
+  sidebar: '#151E2E',
 };
 
 /** Raw colour tokens for each ThemeMode ('dark' = the deep-blue theme). Prefer `theme.palette.*` in components. */
@@ -234,6 +237,8 @@ export const modeColors: Record<ThemeMode, ModeColors> = { light, dark: blue };
 export interface SurfacePalette {
   /** Sidebar + top bar background (white / #151E2E). */
   chrome: string;
+  /** Navigation sidebar background (#F8F9FB / #151E2E). */
+  sidebar: string;
   /** The page-header band every page opens with (#EBF2FA / #1F2C42). */
   faceplate: string;
   /** Rules inside and under the faceplate (#C9D9EC / #2F3F5A). */
@@ -410,7 +415,7 @@ export const numericAlignSx = {
 
 export const tokens = {
   /** Sidebar width in px (number: use as `width: tokens.sidebarWidth`). */
-  sidebarWidth: 240,
+  sidebarWidth: 264,
   /** Top bar (and sidebar brand row) height in px. */
   topBarHeight: 56,
   /**
@@ -523,8 +528,8 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
   };
   // Page titles: Noto first in Arabic (as in the mockups); Archivo 650 in English.
   const pageTitle = rtl
-    ? { fontFamily: fontStackArabic, fontWeight: 600, fontSize: '1.375rem', lineHeight: lh.heading, textWrap: 'balance' as const }
-    : { fontFamily: fontStack, fontWeight: 650, fontSize: '1.375rem', lineHeight: 1.3, letterSpacing: '-0.008em', textWrap: 'balance' as const };
+    ? { fontFamily: fontStackArabic, fontWeight: 800, fontSize: '1.75rem', lineHeight: lh.heading, textWrap: 'balance' as const }
+    : { fontFamily: fontStack, fontWeight: 800, fontSize: '1.75rem', lineHeight: 1.25, letterSpacing: '-0.015em', textWrap: 'balance' as const };
 
   // Resting elevations have no shadow; elevation 8+ (menus, popovers,
   // drawers, dialogs) gets the single crisp overlay shadow.
@@ -560,6 +565,7 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
       },
       surface: {
         chrome: c.chrome,
+        sidebar: c.sidebar,
         faceplate: c.faceplate,
         faceplateLine: c.faceplateLine,
         sunk: c.sunk,
@@ -669,10 +675,10 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
         defaultProps: { disableElevation: true },
         styleOverrides: {
           root: {
-            borderRadius: 6,
+            borderRadius: 5,
             minHeight: 36,
             paddingBlock: 0,
-            paddingInline: 14,
+            paddingInline: 16,
             whiteSpace: 'nowrap',
             boxShadow: 'none',
             backgroundImage: 'none',
@@ -686,6 +692,7 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
                 style: {
                   backgroundColor: c.primarySolid,
                   color: c.onPrimarySolid,
+                  fontWeight: 700,
                   '&:hover': { backgroundColor: c.primarySolidHover },
                 },
               },
@@ -841,27 +848,28 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
 
       /* ---------------- Overlays ---------------- */
       MuiPopover: {
-        styleOverrides: { paper: { ...overlayPaper, borderRadius: 6 } },
+        styleOverrides: { paper: { ...overlayPaper, borderRadius: 8 } },
       },
       MuiMenu: {
         styleOverrides: {
-          paper: { ...overlayPaper, borderRadius: 6, minWidth: 160 },
-          list: { padding: 4 },
+          paper: { ...overlayPaper, borderRadius: 8, minWidth: 200, marginTop: 4 },
+          list: { padding: 6 },
         },
       },
       MuiMenuItem: {
         styleOverrides: {
           root: {
-            borderRadius: 4,
-            minHeight: 36,
+            borderRadius: 6,
+            minHeight: 38,
             fontSize: 14,
-            paddingInline: 10,
-            gap: 8,
+            paddingInline: 12,
+            gap: 10,
             '&:hover': { backgroundColor: c.line2 },
             '&.Mui-selected': {
               backgroundColor: c.primaryTint,
               color: c.primary,
               fontWeight: 600,
+              '&::after': { content: '"✓"', marginInlineStart: 'auto', paddingInlineStart: 12, fontWeight: 700 },
               '&:hover, &.Mui-focusVisible': { backgroundColor: c.selectedHover },
             },
             '& .MuiListItemIcon-root': { minWidth: 28, color: c.text3 },
@@ -870,10 +878,10 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
       },
       MuiAutocomplete: {
         styleOverrides: {
-          paper: { ...overlayPaper, borderRadius: 6, marginTop: 4 },
+          paper: { ...overlayPaper, borderRadius: 8, marginTop: 4 },
           listbox: {
-            padding: 4,
-            '& .MuiAutocomplete-option': { borderRadius: 4, minHeight: 36, fontSize: 14 },
+            padding: 6,
+            '& .MuiAutocomplete-option': { borderRadius: 6, minHeight: 38, fontSize: 14, paddingInline: 12 },
             '& .MuiAutocomplete-option[aria-selected="true"]': { backgroundColor: c.primaryTint },
             '& .MuiAutocomplete-option[aria-selected="true"].Mui-focused': { backgroundColor: c.selectedHover },
           },
@@ -889,7 +897,7 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
       },
       MuiDialog: {
         styleOverrides: {
-          paper: { ...overlayPaper, borderRadius: 10 },
+          paper: { ...overlayPaper, borderRadius: 12 },
         },
       },
       MuiBackdrop: {
@@ -898,15 +906,16 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
         },
       },
       MuiDialogTitle: {
-        styleOverrides: { root: { fontSize: 18, fontWeight: 600, lineHeight: lh.heading, padding: '18px 24px 10px', backgroundImage: 'none' } },
+        styleOverrides: { root: { fontSize: 18, fontWeight: 700, lineHeight: lh.heading, padding: '18px 24px 16px', borderBottom: `1px solid ${c.line}`, backgroundImage: 'none' } },
       },
-      MuiDialogContent: { styleOverrides: { root: { paddingInline: 24 } } },
+      MuiDialogContent: { styleOverrides: { root: { paddingInline: 24, paddingTop: '20px !important', paddingBottom: 20 } } },
       MuiDialogActions: {
         styleOverrides: {
           root: {
-            padding: '12px 24px 16px',
+            padding: '14px 24px',
             gap: 8,
             borderTop: `1px solid ${c.line}`,
+            backgroundColor: c.sunk,
             '& > :not(style) ~ :not(style)': { marginLeft: 0 },
           },
         },
@@ -942,22 +951,22 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
       /* ---------------- Navigation ---------------- */
       MuiTabs: {
         styleOverrides: {
-          root: { minHeight: 42 },
+          root: { minHeight: 42, borderBottom: `1px solid ${c.line}` },
           indicator: ({ ownerState }) =>
             ownerState.orientation === 'vertical'
               ? { width: 3, borderRadius: '2px 0 0 2px' }
               : {
                   // 3px bar inset 8px from the tab edges (drawn inside the MUI indicator).
-                  height: 3,
+                  height: 2,
                   backgroundColor: 'transparent',
                   '&::after': {
                     content: '""',
                     position: 'absolute',
                     top: 0,
                     bottom: 0,
-                    left: 8,
-                    right: 8,
-                    borderRadius: '2px 2px 0 0',
+                    left: 0,
+                    right: 0,
+                    borderRadius: 0,
                     backgroundColor: c.primary,
                   },
                 },
@@ -969,7 +978,7 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
           root: {
             minHeight: 42,
             minWidth: 0,
-            paddingInline: 12,
+            paddingInline: 16,
             paddingBlock: 0,
             fontSize: 14,
             fontWeight: 500,
@@ -977,7 +986,7 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
             color: c.text2,
             gap: 6,
             '&:hover': { color: c.text },
-            '&.Mui-selected': { color: c.primary, fontWeight: 600 },
+            '&.Mui-selected': { color: c.primary, fontWeight: 700 },
           },
         },
       },
@@ -1042,8 +1051,8 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
       MuiTableCell: {
         styleOverrides: {
           root: {
-            height: 42,
-            paddingBlock: 6,
+            height: 52,
+            paddingBlock: 8,
             paddingInline: tableCellPadX,
             fontSize: 13.5,
             lineHeight: 1.4,
@@ -1051,26 +1060,27 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
           },
           // Sunk header with top + bottom rules: 12.5px secondary text, regular weight.
           head: {
-            height: 34,
+            height: 40,
             paddingBlock: 4,
-            fontSize: 12.5,
-            fontWeight: 500,
+            fontSize: 12,
+            fontWeight: 700,
             lineHeight: 1.3,
-            color: c.text2,
-            backgroundColor: c.sunk,
-            borderTop: `1px solid ${c.line}`,
+            color: dark ? c.text2 : '#344054',
+            backgroundColor: c.surface,
+            borderTop: 0,
             borderBottom: `1px solid ${c.line}`,
             whiteSpace: 'nowrap',
           },
           sizeSmall: { height: 36, paddingBlock: 4, paddingInline: 12 },
-          stickyHeader: { backgroundColor: c.sunk },
+          stickyHeader: { backgroundColor: c.surface },
           footer: { color: c.text2, fontSize: 13 },
         },
       },
       MuiTableRow: {
         styleOverrides: {
           root: {
-            '.MuiTableBody-root &:hover': { backgroundColor: c.rowHover },
+            '.MuiTableBody-root &:nth-of-type(even)': { backgroundColor: dark ? 'transparent' : '#FCFCFD' },
+            '.MuiTableBody-root &:hover': { backgroundColor: dark ? c.rowHover : '#F5F7FA' },
             '.MuiTableBody-root &:last-of-type > .MuiTableCell-root': { borderBottomColor: c.line },
             // Selected: tint + a 3px bar inside the first cell's inline-start edge.
             '&.Mui-selected': {
@@ -1103,9 +1113,11 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
             borderRadius: 6,
             backgroundColor: c.controlBg,
             '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: c.inputBorderHover },
-            '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: c.primary, borderWidth: 2 },
+            '&.Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: c.primary, borderWidth: 1 },
+            '&.Mui-focused': { boxShadow: `0 0 0 3px ${dark ? c.primaryTint : 'rgba(11, 31, 75, 0.10)'}` },
             '&.Mui-error .MuiOutlinedInput-notchedOutline': { borderColor: c.alarm },
             '&.Mui-disabled': { backgroundColor: c.sunk },
+            boxShadow: dark ? 'none' : '0 1px 2px rgba(16, 24, 40, 0.05)',
             '&.Mui-disabled .MuiOutlinedInput-notchedOutline': { borderColor: c.line },
             variants: [
               {
@@ -1118,8 +1130,8 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
           // Only the block padding changes, so MUI's adornment/multiline
           // rules (inline padding 0) still apply.
           input: {
-            paddingTop: 12,
-            paddingBottom: 12,
+            paddingTop: 11,
+            paddingBottom: 11,
             // No '&::placeholder' rule here: stylis' prefixer + stylis-plugin-rtl crash on
             // ::placeholder ("Cannot read properties of undefined (reading 'push')").
             // MUI's default placeholder (currentColor, 0.42 opacity) is used instead.
@@ -1130,17 +1142,35 @@ export function createAppTheme(mode: ThemeMode, direction: Direction): Theme {
           },
           notchedOutline: {
             borderColor: c.inputBorder,
-            // Notch width follows the 12px shrunk label below.
-            '& legend': { fontSize: '0.857em' },
+            // The label lives above the field: no notch in the border.
+            top: 0,
+            '& legend': { display: 'none' },
           },
         },
       },
+      // Labels sit ABOVE the field (static, never floating over the
+      // border): the professional form look. shrink=true keeps
+      // placeholders visible and the outline un-notched.
       MuiInputLabel: {
+        defaultProps: { shrink: true },
         styleOverrides: {
-          root: { color: c.text2, '&.Mui-focused': { color: c.primary }, '&.Mui-error': { color: c.alarm } },
+          root: {
+            position: 'static',
+            transform: 'none',
+            maxWidth: '100%',
+            whiteSpace: 'normal',
+            overflow: 'visible',
+            marginBottom: 6,
+            fontSize: 13,
+            fontWeight: 600,
+            lineHeight: 1.4,
+            color: dark ? c.text2 : '#344054',
+            '&.Mui-focused': { color: dark ? c.text2 : '#344054' },
+            '&.Mui-error': { color: c.alarm },
+            '& .MuiFormLabel-asterisk': { color: c.alarm },
+          },
           outlined: {
-            '&:not(.MuiInputLabel-shrink):not(.MuiInputLabel-sizeSmall)': { transform: 'translate(14px, 12px) scale(1)' },
-            '&.MuiInputLabel-shrink': { transform: 'translate(14px, -9px) scale(0.857)' },
+            '&, &.MuiInputLabel-shrink, &.MuiInputLabel-sizeSmall': { transform: 'none' },
           },
         },
       },

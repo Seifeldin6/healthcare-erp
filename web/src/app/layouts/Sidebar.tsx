@@ -1,5 +1,10 @@
-import { Fragment, useId } from 'react';
-import { Avatar, Box, Chip, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
+import { Fragment, useId, useState } from 'react';
+import { Avatar, Box, ButtonBase, Chip, List, ListItemButton, ListItemIcon, ListItemText, Typography } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import ExpandLess from '@mui/icons-material/ExpandLess';
+import ExpandMore from '@mui/icons-material/ExpandMore';
+import EastIcon from '@mui/icons-material/East';
+import WestIcon from '@mui/icons-material/West';
 import { NavLink } from 'react-router-dom';
 import { BrandLogo } from '@/shared/brand/BrandLogo';
 import { useTranslation } from 'react-i18next';
@@ -75,6 +80,17 @@ export function Sidebar({ onNavigate }: SidebarProps) {
   const { t } = useTranslation();
   const { check, entitlements, role, profile } = useAccess();
   const titleId = useId();
+  const theme = useTheme();
+  const Arrow = theme.direction === 'rtl' ? WestIcon : EastIcon;
+  // Groups the user folded away (reference look: caption with a chevron).
+  const [closed, setClosed] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (g: number) =>
+    setClosed((prev) => {
+      const next = new Set(prev);
+      if (next.has(g)) next.delete(g);
+      else next.add(g);
+      return next;
+    });
 
   // Role-dependent console title (decision 2026-12-08, TenantAdmin
   // title added 2026-12-09): SuperAdmin sees "Admin Unit", TenantAdmin
@@ -97,7 +113,7 @@ export function Sidebar({ onNavigate }: SidebarProps) {
     .toUpperCase();
 
   return (
-    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'surface.chrome', color: 'text.primary' }}>
+    <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: 'surface.sidebar', color: 'text.primary' }}>
       {/* Brand block: same height as the top bar so the two hairlines meet. */}
       <Box
         sx={{
@@ -107,8 +123,6 @@ export function Sidebar({ onNavigate }: SidebarProps) {
           alignItems: 'center',
           gap: '10px',
           px: '18px',
-          borderBottom: 1,
-          borderColor: 'divider',
         }}
       >
         <BrandLogo
@@ -134,15 +148,30 @@ export function Sidebar({ onNavigate }: SidebarProps) {
           const label = t(`nav.${item.labelKey}`);
           return (
             <Fragment key={item.id}>
-              {showCaption && (
-                <Typography
-                  component="div"
-                  sx={{ px: '10px', pt: index === 0 ? '8px' : '14px', pb: '4px', fontSize: 12.5, fontWeight: 500, lineHeight: 1.4, color: 'text.secondary' }}
+              {showCaption && index > 0 && (
+                <ButtonBase
+                  onClick={() => toggle(group)}
+                  aria-expanded={!closed.has(group)}
+                  sx={{
+                    width: '100%',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    px: '8px',
+                    pt: '16px',
+                    pb: '6px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    lineHeight: 1.4,
+                    color: 'text.primary',
+                    opacity: 0.72,
+                    textAlign: 'start',
+                  }}
                 >
-                  {t(`nav.${NAV_GROUPS[group]!.key}`)}
-                </Typography>
+                  <span>{t(`nav.${NAV_GROUPS[group]!.key}`)}</span>
+                  {closed.has(group) ? <ExpandMore sx={{ fontSize: 16, color: 'text.disabled' }} /> : <ExpandLess sx={{ fontSize: 16, color: 'text.disabled' }} />}
+                </ButtonBase>
               )}
-              <ListItemButton
+              {!closed.has(group) && <ListItemButton
                 component={NavLink}
                 to={pathFor(item)}
                 // The dashboard is the index route ("/app") — a prefix of
@@ -158,36 +187,40 @@ export function Sidebar({ onNavigate }: SidebarProps) {
                 sx={{
                   minHeight: 34,
                   py: '5px',
-                  px: '10px',
+                  px: '8px',
                   gap: '10px',
                   mb: '1px',
                   borderRadius: tokens.radius,
-                  color: 'text.secondary',
+                  color: 'text.primary',
                   alignItems: 'center',
                   transition: 'background-color 120ms, color 120ms',
-                  '&:hover': { bgcolor: 'surface.line2', color: 'text.primary' },
-                  // NavLink marks the current entry with `.active`.
+                  '& .current-arrow': { display: 'none' },
+                  '&:hover': { bgcolor: 'surface.line2' },
+                  // NavLink marks the current entry with `.active`: navy,
+                  // bold, with an arrow at the end — no pill.
                   '&.active': {
-                    bgcolor: 'primary.light',
+                    bgcolor: 'transparent',
                     color: 'primary.main',
-                    boxShadow: (th) => `inset 3px 0 0 ${th.palette.primary.main}`,
-                    '& .MuiListItemText-primary': { fontWeight: 600 },
+                    boxShadow: 'none',
+                    '& .MuiListItemText-primary': { fontWeight: 700 },
                     '& .MuiListItemIcon-root': { color: 'primary.main' },
-                    '&:hover': { bgcolor: 'surface.selectedHover' },
+                    '& .current-arrow': { display: 'block' },
+                    '&:hover': { bgcolor: 'surface.line2' },
                   },
                 }}
               >
-                <ListItemIcon sx={{ minWidth: 0, color: 'text.disabled', '& svg': { fontSize: 19 } }}>{item.icon}</ListItemIcon>
+                <ListItemIcon sx={{ minWidth: 0, color: 'text.secondary', '& svg': { fontSize: 18 } }}>{item.icon}</ListItemIcon>
                 {/* Labels wrap (never clip) so long Arabic names stay readable. */}
                 <ListItemText
                   primary={label}
                   slotProps={{
-                    primary: { sx: { fontSize: 14, fontWeight: 500, lineHeight: 1.45, whiteSpace: 'normal', overflowWrap: 'anywhere' } },
+                    primary: { sx: { fontSize: 13.5, fontWeight: 500, lineHeight: 1.45, whiteSpace: 'normal', overflowWrap: 'anywhere' } },
                   }}
                   sx={{ my: 0, flex: '0 1 auto' }}
                 />
                 {!available && <Chip size="small" label={t('common.soon')} sx={{ flexShrink: 0 }} />}
-              </ListItemButton>
+                <Arrow className="current-arrow" aria-hidden sx={{ fontSize: 16, marginInlineStart: 'auto', flexShrink: 0 }} />
+              </ListItemButton>}
             </Fragment>
           );
         })}

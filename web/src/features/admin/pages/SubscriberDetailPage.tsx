@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState, type ReactNode } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, Stack,
   TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -388,7 +389,7 @@ function ContactDialog({ tenantId, contact, onClose }: { tenantId: string; conta
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{contact ? t('ownerConsole.detail.editContact') : t('ownerConsole.detail.addContact')}</DialogTitle>
+      <FormDialogHeader title={contact ? t('ownerConsole.detail.editContact') : t('ownerConsole.detail.addContact')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('ownerConsole.detail.contactName')} value={name}

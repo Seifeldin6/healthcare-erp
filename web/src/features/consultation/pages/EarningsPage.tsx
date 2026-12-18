@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState, type ReactNode } from 'react';
 import {
-  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField,
+  Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, IconButton, MenuItem, Stack, TextField,
   Tooltip, Typography,
 } from '@mui/material';
 import AddCardOutlined from '@mui/icons-material/AddCardOutlined';
@@ -404,7 +405,7 @@ function PayoutAccountDialog({ current, onClose }: { current: PayoutAccountRespo
 
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{current ? t('payoutSelf.account.dialogTitleChange') : t('payoutSelf.account.dialogTitleAdd')}</DialogTitle>
+      <FormDialogHeader title={current ? t('payoutSelf.account.dialogTitleChange') : t('payoutSelf.account.dialogTitleAdd')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Alert severity="warning">{t('payoutSelf.account.holdWarning')}</Alert>

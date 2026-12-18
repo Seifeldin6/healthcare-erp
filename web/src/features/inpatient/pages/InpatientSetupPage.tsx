@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
-  Box, Button, ButtonBase, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Grid, MenuItem,
+  Box, Button, ButtonBase, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, Grid, MenuItem,
   Stack, Switch, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -133,7 +134,7 @@ function RoomTypeDialog({ value, onClose }: { value: RoomTypeResponse | null; on
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{value ? t('inpatient.setup.edit') : t('inpatient.setup.addRoomType')}</DialogTitle>
+      <FormDialogHeader title={value ? t('inpatient.setup.edit') : t('inpatient.setup.addRoomType')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('inpatient.common.code')} value={code} disabled={Boolean(value)} onChange={(e) => setCode(e.target.value)} helperText={t('inpatient.setup.codeHint')} slotProps={{ htmlInput: { dir: 'ltr' } }} />
@@ -255,7 +256,7 @@ function WardDialog({ branchId, value, onClose }: { branchId: string; value: War
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{value ? t('inpatient.setup.edit') : t('inpatient.setup.addWard')}</DialogTitle>
+      <FormDialogHeader title={value ? t('inpatient.setup.edit') : t('inpatient.setup.addWard')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('inpatient.common.code')} value={code} disabled={Boolean(value)} onChange={(e) => setCode(e.target.value)} helperText={t('inpatient.setup.codeHint')} slotProps={{ htmlInput: { dir: 'ltr' } }} />
@@ -287,7 +288,7 @@ function RoomDialog({ ward, roomTypes, onClose }: { ward: WardResponse; roomType
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{t('uiInpatient.setup.addRoomTo', { ward: ward.name })}</DialogTitle>
+      <FormDialogHeader title={t('uiInpatient.setup.addRoomTo', { ward: ward.name })} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('inpatient.common.code')} value={code} onChange={(e) => setCode(e.target.value)} helperText={t('inpatient.setup.codeHint')} slotProps={{ htmlInput: { dir: 'ltr' } }} />
@@ -315,7 +316,7 @@ function BedDialog({ roomId, bed, onClose }: { roomId: string; bed: BedBoardBed 
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{bed ? t('inpatient.setup.edit') : t('inpatient.setup.addBed')}</DialogTitle>
+      <FormDialogHeader title={bed ? t('inpatient.setup.edit') : t('inpatient.setup.addBed')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField required label={t('inpatient.setup.label')} value={label} onChange={(e) => setLabel(e.target.value.slice(0, 50))} />

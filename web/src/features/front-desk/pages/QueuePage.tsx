@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Tooltip, Typography,
+  Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, IconButton, MenuItem, Stack, TextField, Tooltip, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import CampaignOutlined from '@mui/icons-material/CampaignOutlined';
@@ -382,7 +383,7 @@ function CareTeamDialog({ booking, onClose }: { booking: BookingResponse; onClos
   });
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>{t('frontDesk.queue.nurses')}</DialogTitle>
+      <FormDialogHeader title={t('frontDesk.queue.nurses')} onClose={onClose} />
       <DialogContent>
         <Typography sx={{ fontSize: 13.5, color: 'text.secondary', mb: 1.5 }}>{booking.patientName ?? booking.bookingNumber}</Typography>
         <Stack spacing={1}>

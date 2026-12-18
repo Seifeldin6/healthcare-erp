@@ -1,3 +1,4 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +9,6 @@ import {
   Dialog,
   DialogActions,
   DialogContent,
-  DialogTitle,
   TextField,
 } from '@mui/material';
 
@@ -50,7 +50,7 @@ export function RejectConsultationDialog({
 
   return (
     <Dialog open={open} onClose={loading ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('consultation.reject.title')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.reject.title')} onClose={loading ? undefined : onClose} />
       <DialogContent>
         <form
           id="reject-consultation-form"

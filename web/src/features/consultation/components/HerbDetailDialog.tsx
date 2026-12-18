@@ -1,4 +1,5 @@
-import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
+import { Box, Button, Dialog, DialogActions, DialogContent, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { StatusBadge } from '@/shared/components/StatusBadge';
 import { ChipList, GroupLabel } from './detailUi';
@@ -38,7 +39,7 @@ export function HerbDetailDialog({ open, herb, onClose }: HerbDetailDialogProps)
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{t('consultation.herbs.detail.title')}</DialogTitle>
+      <FormDialogHeader title={t('consultation.herbs.detail.title')} onClose={onClose} />
       <DialogContent>
         <Stack spacing={2.5}>
           <Stack spacing={0.5} sx={{ pb: 2, borderBottom: '1px solid', borderColor: 'divider' }}>

@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, IconButton, MenuItem, Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
@@ -94,8 +95,7 @@ function WorkingHoursCard({ doctorId, branchId, readOnly }: { doctorId: string; 
   const { t } = useTranslation();
   const q = useQuery({ queryKey: frontDeskKeys.workingHours(doctorId, branchId), queryFn: () => frontDeskApi.workingHours(doctorId, branchId) });
   return (
-    <DeskSection id="rules-hours" title={t('frontDesk.rules.hours')}>
-      <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: -1, mb: 1.5, maxWidth: 760 }}>{t('frontDesk.rules.hoursHint')}</Typography>
+    <DeskSection id="rules-hours" title={t('frontDesk.rules.hours')} note={t('frontDesk.rules.hoursHint')}>
       {q.isPending ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => void q.refetch()} minHeight={120} /> : <HoursEditor key={JSON.stringify(q.data.days)} data={q.data} readOnly={readOnly} />}
     </DeskSection>
   );
@@ -111,7 +111,7 @@ function HoursEditor({ data, readOnly }: { data: DoctorWorkingHoursResponse; rea
   });
   const update = (i: number, patch: Partial<WorkingHoursDay>) => setDays((s) => s.map((d, j) => (j === i ? { ...d, ...patch } : d)));
   return (
-    <Box sx={{ maxWidth: 760 }}>
+    <Box>
       <Typography sx={{ fontSize: 12.5, color: 'text.secondary' }}>{t('frontDesk.rules.timeZone', { tz: data.timeZone })}</Typography>
       {days.length === 0 ? (
         <EmptyState icon={<ScheduleOutlined />} title={t('frontDesk.rules.noHours')} description={readOnly ? undefined : t('uiDesk.rules.noHoursHint')} minHeight={120} />
@@ -137,9 +137,9 @@ function HoursEditor({ data, readOnly }: { data: DoctorWorkingHoursResponse; rea
       )}
       {!valid && <Alert severity="warning" sx={{ mt: 1.5 }}>{t('frontDesk.rules.invalidInterval')}</Alert>}
       {!readOnly && (
-        <Stack direction="row" sx={{ justifyContent: 'space-between', mt: 1.5, gap: 1, flexWrap: 'wrap' }}>
+        <Stack direction="row" sx={{ mt: 2, gap: 1, flexWrap: 'wrap' }}>
           <Button variant="outlined" startIcon={<AddOutlined />} disabled={days.length >= 28} onClick={() => setDays((s) => [...s, { dayOfWeek: 'Saturday', start: '09:00', end: '17:00' }])}>{t('frontDesk.rules.addInterval')}</Button>
-          <Button variant="contained" disabled={!valid || save.isPending} onClick={() => save.mutate()}>{t('frontDesk.common.save')}</Button>
+          <Button variant="contained" disabled={!valid || save.isPending} onClick={() => save.mutate()} sx={{ minWidth: 110 }}>{t('frontDesk.common.save')}</Button>
         </Stack>
       )}
     </Box>
@@ -158,10 +158,9 @@ function FollowUpCard({ doctorId, canEdit }: { doctorId: string; canEdit: boolea
     invalidate: [frontDeskKeys.followUp(doctorId)], errorCodes: FRONT_DESK_ERRORS, success: 'frontDesk.rules.followUpSaved', onSuccess: () => setDays(null),
   });
   return (
-    <DeskSection id="rules-follow-up" title={t('frontDesk.rules.followUp')}>
-      <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: -1, mb: 1.5, maxWidth: 760 }}>{t('frontDesk.rules.followUpHint')}</Typography>
+    <DeskSection id="rules-follow-up" title={t('frontDesk.rules.followUp')} note={t('frontDesk.rules.followUpHint')}>
       {q.isPending ? <LoadingState /> : q.isError ? <ErrorState onRetry={() => void q.refetch()} minHeight={100} /> : (
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'flex-start' } }}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'flex-end' } }}>
           <TextField size="small" type="number" name="freeFollowUpDays" label={t('frontDesk.rules.followUpDays')} value={value} disabled={!canEdit} onChange={(e) => setDays(e.target.value)}
             error={days !== null && !valid} helperText={days !== null && !valid ? t('uiDesk.rules.followUpInvalid') : undefined}
             slotProps={{ htmlInput: { min: 0, max: 90, dir: 'ltr', inputMode: 'numeric' } }} sx={{ width: 200 }} />
@@ -284,7 +283,7 @@ function BlockDialog({ doctorId, branchId, onClose }: { doctorId: string; branch
   });
   return (
     <Dialog open onClose={() => !create.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('frontDesk.rules.addBlock')}</DialogTitle>
+      <FormDialogHeader title={t('frontDesk.rules.addBlock')} onClose={() => !create.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <TextField select label={t('frontDesk.rules.kind')} value={kind} onChange={(ev) => setKind(ev.target.value as ScheduleBlockKind)}

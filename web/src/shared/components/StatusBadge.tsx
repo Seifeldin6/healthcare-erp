@@ -66,23 +66,22 @@ export function StatusBadge({ tone, label, testId, indicator }: StatusBadgeProps
       sx={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: '6px',
+        gap: '5px',
         height: 22,
         px: '8px',
         maxWidth: '100%',
         borderRadius: tokens.radiusSm,
-        border: '1px solid',
-        borderColor: t.line,
+        border: 0,
         bgcolor: t.tint,
         color: t.text,
-        fontSize: 12.5,
-        fontWeight: 600,
+        fontSize: 12,
+        fontWeight: 700,
         lineHeight: 1,
         whiteSpace: 'nowrap',
         verticalAlign: 'middle',
       }}
     >
-      {indicator !== 'none' && <StatusIndicator tone={tone} shape={indicator ?? 'dot'} size={indicator ? 10 : 7} />}
+      {indicator && indicator !== 'none' && <StatusIndicator tone={tone} shape={indicator ?? 'dot'} size={indicator ? 10 : 7} />}
       <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
         {label}
       </Box>

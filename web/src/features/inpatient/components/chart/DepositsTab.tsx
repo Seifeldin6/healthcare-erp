@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useState } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, TextField, Tooltip,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, FormControlLabel, IconButton, MenuItem, Stack, TextField, Tooltip,
 } from '@mui/material';
 import LocalPrintshopOutlined from '@mui/icons-material/LocalPrintshopOutlined';
 import PrintOutlined from '@mui/icons-material/PrintOutlined';
@@ -141,7 +142,7 @@ function MoneyDialog({ kind, admissionId, balance, currency, onClose }: { kind: 
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="xs">
-      <DialogTitle>{kind === 'deposit' ? t('inpatient.deposits.record') : t('inpatient.deposits.refund')}</DialogTitle>
+      <FormDialogHeader title={kind === 'deposit' ? t('inpatient.deposits.record') : t('inpatient.deposits.refund')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           {kind === 'refund' && <Alert severity="info">{t('inpatient.deposits.refundHint')}</Alert>}

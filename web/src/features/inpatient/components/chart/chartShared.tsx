@@ -1,5 +1,6 @@
+import { PageSection } from '@/shared/components/PageSection';
 import type { ReactNode } from 'react';
-import { Alert, Box, Stack, Typography } from '@mui/material';
+import { Alert, Box, Typography } from '@mui/material';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/shared/api/errors';
@@ -12,34 +13,16 @@ import { tokens } from '@/shared/theme/theme';
  * optional count/meta and action) over the content. Sections are separated
  * by a hairline rule, not boxed in cards.
  */
-export function ChartSection({ title, meta, action, children, first }: {
+export function ChartSection({ title, meta, action, children }: {
   title: string;
   /** A quiet note or badge beside the title (e.g. "5 readings since yesterday"). */
   meta?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
-  /** Drop the top rule (the first section on the surface). */
+  /** Kept for callers; every section is now its own card. */
   first?: boolean;
 }) {
-  return (
-    <Box
-      component="section"
-      sx={{
-        pt: first ? 0 : '14px',
-        borderTop: first ? 0 : '1px solid',
-        borderColor: 'divider',
-      }}
-    >
-      <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', minHeight: 34, mb: '8px' }}>
-        <Stack direction="row" sx={{ alignItems: 'center', gap: 1.25, flexWrap: 'wrap', minWidth: 0 }}>
-          <Typography component="h2" sx={{ fontSize: 16, fontWeight: 600, lineHeight: 1.4 }}>{title}</Typography>
-          {meta && <Box sx={{ fontSize: 12.5, color: 'text.secondary' }}>{meta}</Box>}
-        </Stack>
-        {action}
-      </Stack>
-      {children}
-    </Box>
-  );
+  return <PageSection title={title} note={meta} actions={action}>{children}</PageSection>;
 }
 
 /** A chart read; 403 means the caller is not on the care team (or outside the read window). */

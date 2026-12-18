@@ -1,6 +1,7 @@
+import { FormDialogHeader } from '@/shared/components/FormDialogParts';
 import { useMemo, useState } from 'react';
 import {
-  Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Grid, IconButton, MenuItem,
+  Alert, Box, Button, Dialog, DialogActions, DialogContent, Divider, Grid, IconButton, MenuItem,
   Stack, TextField, Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
@@ -324,7 +325,7 @@ function ChangePlanDialog({ data, onClose }: { data: TenantSubscriptionResponse;
   });
   return (
     <Dialog open onClose={() => !save.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>{t('adminTenantsX.plan.change')}</DialogTitle>
+      <FormDialogHeader title={t('adminTenantsX.plan.change')} onClose={() => !save.isPending && onClose()} />
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('adminTenantsX.plan.current', { name: data.plan.name })}</Typography>
@@ -462,7 +463,7 @@ function RecordPaymentDialog({ data, onClose, onRecorded }: { data: TenantSubscr
 
   return (
     <Dialog open onClose={() => !record.isPending && onClose()} fullWidth maxWidth="md">
-      <DialogTitle>{t('adminTenantsX.record.title', { name: data.tenantName })}</DialogTitle>
+      <FormDialogHeader title={t('adminTenantsX.record.title', { name: data.tenantName })} onClose={() => !record.isPending && onClose()} />
       <DialogContent>
         {catalog.isPending ? <LoadingState minHeight={160} /> : catalog.isError ? (
           <ErrorState description={t('adminTenantsX.record.catalogFailed')} onRetry={() => void catalog.refetch()} minHeight={160} />
